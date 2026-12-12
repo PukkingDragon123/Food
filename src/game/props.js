@@ -153,7 +153,18 @@ export class PropKit {
         if (/lemon/i.test(m.name) && m.map) {
           // the scan ships a near-zero roughness map and doubled specular: it rendered as a mirror (white or olive).
           // Waxy, dimpled peel instead; the vertex colours on the cup only drive the pith shader.
-          m.color.setRGB(2.15, 2.5, 1.6); m.roughness = 0.46; m.roughnessMap = null; m.metalnessMap = null; m.metalness = 0;
+          // its albedo also swings from murky to blown-out, so only its luminance is kept and remapped onto a fresh
+          // lemon's range (linear albedo stays under 0.85: lit faces no longer burn to white)
+          m.color.setRGB(1, 1, 1); m.roughness = 0.44; m.roughnessMap = null; m.metalnessMap = null; m.metalness = 0;
+          m.onBeforeCompile = (sh) => {
+            sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+              #ifdef USE_MAP
+              vec4 lt = texture2D(map, vMapUv);
+              float ll = smoothstep(0.06, 0.42, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
+              diffuseColor.rgb *= mix(vec3(0.46, 0.30, 0.012), vec3(0.84, 0.64, 0.035), ll);
+              #endif`);
+          };
+          m.customProgramCacheKey = () => 'lemon-skin-v1';
           m.vertexColors = false;
           if (m.specularColor) { m.specularColor.setRGB(1, 1, 1); m.specularIntensity = 0.55; }
           if (m.normalScale) m.normalScale.setScalar(1.4);

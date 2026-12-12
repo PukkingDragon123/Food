@@ -70,7 +70,6 @@ sol = cup.modifiers.new('peel', 'SOLIDIFY')
 sol.thickness = 0.0056; sol.offset = -1; sol.use_rim = True; sol.use_even_offset = True; sol.use_quality_normals = True
 sol.vertex_group = 'thick'; sol.thickness_vertex_group = 0.18
 sol.material_offset = 1; sol.material_offset_rim = 1
-bv = cup.modifiers.new('rim', 'BEVEL'); bv.width = 0.0006; bv.segments = 2; bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(50)
 bpy.ops.object.convert(target='MESH')
 bpy.ops.object.shade_smooth()
 me = cup.data
@@ -87,6 +86,13 @@ for v in me.vertices:
     depth.append(t)
     col.data[v.index].color = (t, t, t, 1)
 inner_ids = [i for i, t in enumerate(depth) if t > 0.03]
+# pith is a sponge, not card: its cut face and wall wander a little in and out
+me.calc_normals_split() if hasattr(me, 'calc_normals_split') else None
+for v in me.vertices:
+    t = depth[v.index]
+    if t > 0.05:
+        n = noise.noise(v.co * 320.0) * 0.7 + noise.noise(v.co * 760.0 + Vector((3, 1, 7))) * 0.3
+        v.co += v.normal * n * 0.00018 * min(1.0, t * 2)
 
 # --- the hollow, as a signed distance field: the game fills it with flesh, then with cheesecake
 # Grid axes are three.js axes (x = blender x, y = blender z, z = -blender y), so the game samples it directly.

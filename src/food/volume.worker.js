@@ -183,7 +183,7 @@ const OPS = {
   setGrid(v, o) { v.grid = { dims: o.dims, data: o.data instanceof Int16Array ? o.data : new Int16Array(o.data), unit: o.unit, off: o.off || [0, 0, 0] }; },
   /** Fill the baked hollow up to a level. grow: push the surface into the wall so nothing gaps at the pith.
    *  pattern 'lemon': juice cells in wedge segments round the long axis (axis:[y,z], n segments), white membranes
-   *  and core. Otherwise a plain colour. {level, grow, k, color, mat, pattern, axis, n, lump, empty} */
+   *  and core. Otherwise a plain colour. {level, grow, k, color, mat, pattern, axis, n, lump, empty, men, menW} */
   fill(v, o) {
     const G = v.grid;
     if (!G) return;
@@ -197,7 +197,9 @@ const OPS = {
       let dc = 0.01;
       if (gi >= 0 && gj >= 0 && gk >= 0 && gi < gx && gj < gy && gk < gz) dc = G.data[(gk * gy + gj) * gx + gi] * G.unit;
       else if (gi >= 0 && gk >= 0 && gi < gx && gk < gz && gj >= gy) dc = -0.002;          // above the grid: open top
-      let d = o.empty ? 0.01 : smax(dc - grow, y - lv, k);
+      // men: the filling creeps up the wall in a soft meniscus instead of rounding off into a gap
+      const lvl = o.men ? lv + o.men * Math.exp(-Math.max(0, -dc) / (o.menW ?? 0.0018)) : lv;
+      let d = o.empty ? 0.01 : smax(dc - grow, y - lvl, k);
       if (lump) d += fbm(x * 120, y * 120, z * 120) * lump;
       d = Math.min(d, v.band);
       if (d < v.h * 2.5 && o.color) {

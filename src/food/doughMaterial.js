@@ -138,11 +138,11 @@ export function createDoughMaterial(opts = {}) {
           // powder (blush, cocoa dust) keeps its soft airbrushed falloff
           float pa = mix(smoothstep(0.32, 0.62, vPaint.a + (n2 - 0.5) * 0.06), vPaint.a, isPowder);
           alb = mix(alb, pc, pa);
-          rough = mix(rough, 0.36 + n2 * 0.1, isChoc * pa);
+          rough = mix(rough, 0.13 + n2 * 0.05, isChoc * pa);   // tempered chocolate pearls: glassy, a sharp window highlight, black in between
           rough = mix(rough, 0.48, isIcing * pa);
           rough = mix(rough, 0.92, isPowder * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
-          gCoat = isChoc * pa * 0.3 + uGloss;
+          gCoat = isChoc * pa * 0.55 + uGloss;
           // caramel: syrupy amber before the oven, sets darker and glassy after
           alb = mix(alb, pc * mix(vec3(1.0), vec3(0.74, 0.55, 0.36), bakeMix), isCaramel * pa);
           rough = mix(rough, 0.14 + n2 * 0.08, isCaramel * pa);
