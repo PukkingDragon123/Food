@@ -30,6 +30,7 @@ function fbm(x, y, z, o = 3) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o;
 const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 const smax = (a, b, k) => -smin(-a, -b, k);
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 function sdEllipsoid(px, py, pz, rx, ry, rz) {
   const k0 = Math.hypot(px / rx, py / ry, pz / rz);
@@ -203,17 +204,22 @@ const OPS = {
         let r = o.color[0], g = o.color[1], b = o.color[2];
         if (lemon) {
           const dy = ay - y, dz = z - az, rho = Math.hypot(dy, dz), th = Math.atan2(dz, dy);
+          // segment walls: radial sheets round the axis (seen in any cross cut) ...
           const seg = (th / (2 * Math.PI)) * NS + 0.5;
-          const f = Math.abs(seg - Math.round(seg));                    // 0 on a membrane
-          const wob = vnoise(x * 160, rho * 400, 3) * 0.06;
-          const mem = clamp(1 - (f + wob) / (0.035 + 0.0006 / Math.max(rho, 0.002)), 0, 1);
-          const core = clamp(1 - rho / 0.0032, 0, 1);
-          // juice sacs: long teardrops pointing at the axis, each a little different in colour
-          const sac = vnoise(x * 520, rho * 1500, th * 26);
-          const t = 0.82 + sac * 0.32;
-          r = Math.min(255, 240 * t); g = Math.min(255, 206 * t); b = 88 * (0.7 + sac * 0.6);
-          const w = Math.max(mem, core);
-          r += (250 - r) * w; g += (243 - g) * w; b += (214 - b) * w;
+          const f = Math.abs(seg - Math.round(seg));
+          const memA = clamp(1 - (f + vnoise(x * 160, rho * 400, 3) * 0.05) / (0.03 + 0.0005 / Math.max(rho, 0.002)), 0, 1);
+          // ... and, in a long cut, the walls of the segments beside the knife show as lines from tip to tip
+          const ex = clamp(1 - (x - o.cx) * (x - o.cx) / (o.hx * o.hx), 0.02, 1), Rl = Math.sqrt(ex) * (o.hr ?? 0.026);
+          const u = rho / Math.max(Rl, 1e-4) + vnoise(x * 220, 7, z * 90) * 0.05;
+          const memB = Math.max(clamp(1 - Math.abs(u - 0.42) / 0.035, 0, 1), clamp(1 - Math.abs(u - 0.78) / 0.03, 0, 1)) * 0.85;
+          const core = clamp(1 - rho / (0.0026 + 0.0012 * ex), 0, 1);
+          // juice sacs: slim teardrops pointing at the core, each its own shade of yellow
+          const sac = vnoise(x * 1500, rho * 380, th * 30 + z * 400);
+          const edge = smoothstep(0.55, 0.0, Math.abs(vnoise(x * 1500 + 9, rho * 380, th * 30 + z * 400 + 4) - 0.5));
+          const t = 0.88 + sac * 0.26 - edge * 0.06;
+          r = Math.min(255, 238 * t); g = Math.min(255, 192 * t); b = 52 * (0.6 + sac * 0.9);
+          const w = Math.max(memA, memB, core);
+          r += (248 - r) * w; g += (238 - g) * w; b += (196 - b) * w;
         }
         v.col[n * 3] = r; v.col[n * 3 + 1] = g; v.col[n * 3 + 2] = b;
         v.mat[n] = o.mat ?? 0;

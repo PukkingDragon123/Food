@@ -28,9 +28,13 @@ const grid = (s) => s.k.kit.lemonGrid;
 const cupLevel = (G, inset = 0) => G.cut - G.origin[1] - inset;           // the cut plane in volume-local y
 const axisOf = (G) => [G.cut - G.origin[1], -G.origin[2]];
 
+/** Flesh up to just under the cut: juice sacs in segments, the core and the segment walls white. */
+const fleshOp = (G) => ({ op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006,
+  cx: -G.origin[0], hx: (G.dims[0] - 1) * G.h / 2 - 0.002, hr: (G.dims[2] - 1) * G.h / 2 - 0.003 });
+
 function fleshLook(v) {
   const u = v.material.userData.uniforms;
-  u.uSpecks.value = 0; u.uWet.value = 1; u.uGloss.value = 0.55; u.uGrain.value = 0.35; u.uPores.value = 0; u.uSubK.value = 3.2;
+  u.uSpecks.value = 0; u.uWet.value = 1; u.uGloss.value = 0.6; u.uGrain.value = 0.35; u.uPores.value = 0; u.uSubK.value = 1.6;
   v.material.sheen = 0.15;
 }
 
@@ -48,7 +52,7 @@ async function makeCup(s, flesh = true) {
   v.group.position.set(...G.origin);
   cup.body.add(v.group);
   await v.create([{ op: 'setGrid', dims: G.dims, data: G.data, unit: G.unit },
-    flesh ? { op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006 } : { op: 'fill', empty: true }]);
+    flesh ? fleshOp(G) : { op: 'fill', empty: true }]);
   if (flesh) fleshLook(v); else cakeLook(v, true);
   return { cup, vol: v };
 }
@@ -544,7 +548,7 @@ export async function skipLemon(s, ph) {
   if (idx > order.indexOf('hollow')) await A.vol.ops([{ op: 'fill', empty: true }]);
   A.cup.position.set(at.x, at.y, at.z - 0.042); A.cup.quaternion.copy(yaw(-3));
   Bc.cup.position.set(at.x + 0.004, at.y, at.z + 0.042); Bc.cup.quaternion.copy(yaw(3));
-  if (idx === order.indexOf('hollow')) await Bc.vol.ops([{ op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006 }]).then(() => fleshLook(Bc.vol));
+  if (idx === order.indexOf('hollow')) await Bc.vol.ops([fleshOp(G)]).then(() => fleshLook(Bc.vol));
   s.state.cups = [A, Bc];
   s.state.cookies = s.state.cups.map((c) => ({ vol: c.vol, holder: c.cup, shape: 'lemon seal', face: new V3(0, 0, 1), container: 'LemonCup' }));
   if (idx > order.indexOf('hollow')) {
