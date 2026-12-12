@@ -631,24 +631,6 @@ def stations():
 
 
 
-def import_ph(name, loc, rot=0.0, scale=1.0, tagname=None):
-    """Import a Poly Haven glTF, parent under an empty at loc (blender coords)."""
-    path = os.path.join(ROOT, 'assets_src', 'models', name, name + '.gltf')
-    if not os.path.exists(path):
-        print('missing', name); return None
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=path)
-    new = [o for o in bpy.data.objects if o not in before]
-    root = empty('PH_' + name + f'_{len(before)}', loc)
-    for o in new:
-        if o.parent is None:
-            o.parent = root
-    root.rotation_euler = (0, 0, rot)
-    root.scale = (scale, scale, scale)
-    if tagname: tag(root, prop=tagname)
-    return root
-
-
 def props():
     W = M
     # --- Poly Haven dressing
@@ -673,34 +655,14 @@ def props():
     import_ph('food_pears_asian_01', (2.68, 0.25, 0.9), 2.0)
     import_ph('mantel_clock_01', (4.0, 2.98, 0.438), 0.0)
     import_ph('hanging_picture_frame_01', (0.01, 0.55, 1.45), -1.5708)
-    # --- dish drainer with plates and cups (left end of counter)
-    wire = mat('RackWire', (0.85, 0.85, 0.86), 0.25, 1.0)
-    rx0, rx1, ry0, ry1, rz = 0.24, 0.43, 2.66, 3.12, 0.851
-    for x in (rx0, rx1):
-        tube(f'Rack_Side{x:.2f}', [(x, ry0, rz + 0.01), (x, ry0, rz + 0.16), (x, ry1, rz + 0.16), (x, ry1, rz + 0.01)], 0.003, wire, bevel_res=1)
-    for k in range(9):
-        y = ry0 + (ry1 - ry0) * k / 8
-        tube(f'Rack_Bar{k}', [(rx0, y, rz + 0.02), (rx1, y, rz + 0.02)], 0.0025, wire, bevel_res=1)
-        tube(f'Rack_Tine{k}', [(rx0 + 0.02, y, rz + 0.02), (rx0 + 0.02, y, rz + 0.1)], 0.002, wire, bevel_res=1)
-    box('Rack_Tray', (rx1 - rx0 + 0.02, ry1 - ry0 + 0.02, 0.012), (rx0 - 0.01, ry0 - 0.01, rz), mat('TrayPlastic', (0.92, 0.92, 0.9), 0.3), bevel=0.005)
-    plate_w = mat('PlateGlazeWhite', (0.93, 0.92, 0.88), 0.12, coat=0.8, coat_rough=0.05)
-    plate_b = mat('PlateGlazeIndigo', (0.22, 0.3, 0.48), 0.15, coat=0.8)
-    for k, (y, m_, r) in enumerate([(2.74, plate_w, 0.11), (2.78, plate_b, 0.1), (2.82, plate_w, 0.11), (2.86, plate_w, 0.09)]):
-        pl = lathe(f'Rack_Plate{k}', [(0.0, 0.0), (r * 0.55, 0.0), (r * 0.6, 0.003), (r * 0.62, 0.008), (r * 0.95, 0.016), (r, 0.02), (r * 0.98, 0.022), (r * 0.6, 0.012), (0.0, 0.01)], (0, 0, 0), m_, steps=40)
-        pl.location = (rx0 + 0.11, y, rz + 0.02 + r); pl.rotation_euler = (math.radians(90 - 8), 0, 0)
-    for k, (y, m_) in enumerate([(2.98, plate_w), (3.06, mat('CupMustard', (0.82, 0.6, 0.24), 0.2, coat=0.7))]):
-        cup = lathe(f'Rack_Cup{k}', [(0.0, 0.0), (0.03, 0.0), (0.034, 0.004), (0.04, 0.07), (0.042, 0.08), (0.039, 0.08), (0.036, 0.008), (0.0, 0.006)], (0, 0, 0), m_, steps=32)
-        cup.location = (rx0 + 0.09, y, rz + 0.1); cup.rotation_euler = (math.radians(180), 0, 0)
+    # --- dish rack standing in the sink basin, the way small Japanese kitchens use it (Sketchfab, CC-BY: see CREDITS_sketchfab.tsv)
+    import_glb('sketchfab/dish_rack/dish_rack.glb', (0.70, 2.90, 0.664), 0.0, 0.8, drop=('Cube',))
     # sink side: dish soap + sponge
-    lathe('DishSoap', [(0.0, 0.0), (0.028, 0.0), (0.03, 0.01), (0.03, 0.15), (0.022, 0.17), (0.012, 0.175), (0.012, 0.19), (0.006, 0.2), (0.0, 0.2)], (1.08, 3.12, 0.851), mat('SoapBottle', (0.55, 0.78, 0.62), 0.15, coat=0.5), steps=24)
+    import_ph('multi_cleaner_bottle', (1.08, 3.12, 0.851), 0.35, 0.82)
     box('Sponge', (0.09, 0.06, 0.035), (1.02, 3.0, 0.851), mat('SpongeYellow', (0.95, 0.78, 0.25), 0.9), bevel=0.008, segs=3)
     box('Sponge_Scour', (0.09, 0.06, 0.008), (1.02, 3.0, 0.886), mat('SpongeGreen', (0.2, 0.42, 0.25), 0.95), bevel=0.003)
-    # kettle on left burner
-    kprof = [(0.0, 0.0), (0.075, 0.0), (0.085, 0.01), (0.09, 0.04), (0.085, 0.1), (0.06, 0.14), (0.035, 0.155), (0.034, 0.16), (0.0, 0.162)]
-    lathe('Kettle_Body', kprof, (1.74, 2.94, 1.04), mat('KettleCream', (0.9, 0.86, 0.76), 0.25, coat=0.9, coat_rough=0.08), steps=48)
-    lathe('Kettle_Knob', [(0.0, 0.0), (0.012, 0.0), (0.014, 0.012), (0.008, 0.02), (0.0, 0.022)], (1.74, 2.94, 1.2), M['blackmatte'], steps=24)
-    tube('Kettle_Spout', [(1.81, 2.94, 1.08), (1.86, 2.94, 1.12), (1.89, 2.94, 1.16)], 0.011, mat('KettleCream', (0.9, 0.86, 0.76), 0.25), res=8)
-    tube('Kettle_Handle', [(1.69, 2.94, 1.17), (1.7, 2.94, 1.26), (1.78, 2.94, 1.26), (1.79, 2.94, 1.17)], 0.008, mat('KettleWood', (0.42, 0.28, 0.17), 0.5), res=10)
+    # cast-iron tetsubin on the left burner (Sketchfab, CC-BY)
+    import_glb('sketchfab/tetsubin/tetsubin.glb', (1.74, 2.94, 1.036), 0.5, 0.0058, drop=('Cube',))
     # bottles near stove (soy, oil, mirin) + salt pot
     for k, (x, col, h) in enumerate([(1.52, (0.12, 0.05, 0.03), 0.2), (1.465, (0.85, 0.7, 0.3), 0.24), (1.415, (0.65, 0.45, 0.25), 0.18)]):
         lathe(f'Bottle{k}', [(0.0, 0.0), (0.026, 0.0), (0.027, 0.01), (0.027, h * 0.65), (0.012, h * 0.82), (0.011, h), (0.0, h)], (x, 3.13, 0.851), mat(f'BottleGlass{k}', col, 0.08, coat=0.5), steps=24)
@@ -730,11 +692,8 @@ def props():
             o.rotation_euler = (math.radians(90), 0, 0)
     box('Fridge_Memo', (0.1, 0.002, 0.14), (2.47, 2.564, 1.12), M['paper'], bevel=0.0005)
     tag(empty('Fridge_RecipeSlot', (2.75, 2.562, 1.15)), slot='recipe')
-    # wall clock above partition (DK side)
-    lathe('WallClock_Rim', [(0.0, 0.0), (0.15, 0.0), (0.155, 0.01), (0.15, 0.035), (0.0, 0.035)], (0, 0, 0), M['oak2'], steps=64).location = (3.34, 1.5, 2.2)
-    bpy.data.objects['WallClock_Rim'].rotation_euler = (0, math.radians(-90), 0)
-    cyl('WallClock_Face', 0.135, 0.002, (3.305, 1.5, 2.2), mat('ClockFace', (0.96, 0.94, 0.88), 0.4), axis='X', verts=64)
-    bpy.data.objects['WallClock_Face'].location = (3.305 - 0.002, 1.5, 2.2)
+    # wall clock above partition (DK side); its hands are driven by the real time in apartment.js
+    import_ph('wall_clock', (3.34, 1.5, 2.218), -math.pi / 2, 0.7)   # in the band above the doorway, clear of head and trim
     # genkan: umbrella stand with wet umbrella, sneakers
     lathe('UmbrellaStand', [(0.0, 0.0), (0.09, 0.0), (0.095, 0.4), (0.09, 0.41), (0.0, 0.41)], (1.15, 0.12, -0.12), mat('StandSteel', (0.25, 0.27, 0.28), 0.35, 0.8), steps=32)
     tube('Umbrella_Shaft', [(1.15, 0.12, -0.08), (1.14, 0.13, 0.75)], 0.006, M['chrome'])
@@ -745,14 +704,9 @@ def props():
         sh.rotation_euler = (0, 0, rot)
         box(f'Sneaker{k}_Sole', (0.105, 0.275, 0.02), (x - 0.052, 0.448, -0.12), M['rubber'], bevel=0.008, segs=3).rotation_euler = (0, 0, rot)
     # moving boxes (just moved in!) in main room corner
-    card = mat('CardboardBox', (0.66, 0.5, 0.33), 0.85)
-    tape = mat('PackTape', (0.78, 0.64, 0.42), 0.35)
-    for k, (x, y, z, sx, sy, sz, rot) in enumerate([(3.62, 0.15, 0.0, 0.5, 0.4, 0.35, 0.05), (3.64, 0.17, 0.35, 0.42, 0.34, 0.3, -0.12), (4.2, 0.12, 0.0, 0.45, 0.45, 0.4, 0.2)]):
-        e = empty(f'MoveBox{k}', (x + sx / 2, y + sy / 2, z))
-        box(f'MoveBox{k}_Body', (sx, sy, sz), (x, y, z), card, bevel=0.006, segs=2, parent=e)
-        box(f'MoveBox{k}_Tape', (0.05, sy + 0.002, 0.002), (x + sx / 2 - 0.025, y - 0.001, z + sz), tape, bevel=0.0005, parent=e)
-        box(f'MoveBox{k}_TapeF', (0.05, 0.002, 0.08), (x + sx / 2 - 0.025, y - 0.002, z + sz - 0.08), tape, bevel=0.0005, parent=e)
-        e.rotation_euler = (0, 0, rot)
+    import_ph('cardboard_box_01', (3.87, 0.36, 0.007), math.pi / 2 + 0.05)
+    import_ph('cardboard_box_01', (3.9, 0.37, 0.349), math.pi / 2 - 0.14, 0.86)
+    import_ph('cardboard_box_01', (4.43, 0.36, 0.007), 0.2, 0.95)
 
 import kitchen, furniture, rooms
 floorplate(); walls(); kitchen.build(M)

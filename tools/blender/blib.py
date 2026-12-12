@@ -52,7 +52,9 @@ def _gltf_output_group():
     if name in bpy.data.node_groups:
         return bpy.data.node_groups[name]
     g = bpy.data.node_groups.new(name, 'ShaderNodeTree')
-    g.interface.new_socket('Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+    # the same inputs the glTF importer's own group has: imports later in the build reuse this group by name
+    for sock in ('Occlusion', 'Thickness', 'Dispersion', 'Iridescence Factor', 'Iridescence Thickness Minimum'):
+        g.interface.new_socket(sock, in_out='INPUT', socket_type='NodeSocketFloat')
     g.nodes.new('NodeGroupInput')
     return g
 
@@ -339,3 +341,75 @@ def export_glb(path, objects=None, draco=False):
         export_texcoords=True, export_normals=True, export_extras=True, export_yup=True,
         export_lights=False, export_cameras=False, export_image_format='WEBP', export_image_quality=88,
         export_draco_mesh_compression_enable=draco)
+
+
+def import_ph(name, loc, rot=0.0, scale=1.0, tagname=None):
+    """Import a Poly Haven glTF, parent under an empty at loc (blender coords)."""
+    path = os.path.join(ROOT, 'assets_src', 'models', name, name + '.gltf')
+    if not os.path.exists(path):
+        print('missing', name); return None
+    before = set(bpy.data.objects)
+    imgs0 = set(bpy.data.images)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    _rgb_images([i for i in bpy.data.images if i not in imgs0])
+    root = empty('PH_' + name + f'_{len(before)}', loc)
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+    root.rotation_euler = (0, 0, rot)
+    root.scale = (scale, scale, scale)
+    if tagname: tag(root, prop=tagname)
+    return root
+
+
+def _rgb_images(imgs):
+    """The WebP exporter cannot write 1-channel images (greyscale PNGs some downloads ship): copy them into RGB."""
+    import numpy as np
+    for img in imgs:
+        try:
+            img.pixels[0]                      # images load lazily; depth is only known once loaded
+        except Exception:
+            continue
+        if img.depth not in (8, 16):           # 8 = grey, 16 = grey+alpha (byte buffers report channels=4)
+            continue
+        w, h = img.size
+        rgba = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(rgba)
+        rgba = rgba.reshape(-1, 4)
+        if img.depth == 8:
+            rgba[:, 3] = 1.0
+        rgb = bpy.data.images.new(img.name + '_rgb', w, h, alpha=img.depth == 16)
+        rgb.colorspace_settings.name = img.colorspace_settings.name
+        rgb.pixels.foreach_set(rgba.ravel()); rgb.pack()
+        img.user_remap(rgb)
+        print('RGB-FIXED', img.name, img.depth, '->', rgb.depth)
+
+
+def import_glb(rel, loc, rot=0.0, scale=1.0, drop=(), name=None, pre=None):
+    """Import a downloaded model (assets_src/<rel>, e.g. Sketchfab GLB), drop unwanted parts by name, then sit it
+    at loc: footprint centred on loc.xy, lowest point at loc.z. Downloads come in any unit and pivot."""
+    path = os.path.join(ROOT, 'assets_src', rel)
+    if not os.path.exists(path):
+        print('missing', rel); return None
+    before = set(bpy.data.objects)
+    imgs0 = set(bpy.data.images)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    _rgb_images([i for i in bpy.data.images if i not in imgs0])
+    for o in [o for o in new if any(d in o.name for d in drop)]:
+        new.remove(o); bpy.data.objects.remove(o, do_unlink=True)
+    if pre:
+        bpy.context.view_layer.update()
+        pre(new)                               # pose parts in the model's own space (close a lid, open a door)
+    root = empty(name or ('SK_' + os.path.splitext(os.path.basename(path))[0]), (0, 0, 0))
+    for o in new:
+        if o.parent is None:
+            o.parent = root
+    root.rotation_euler = (0, 0, rot)
+    root.scale = (scale, scale, scale)
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in new if o.type == 'MESH' for c in o.bound_box]
+    mn = Vector([min(p[i] for p in pts) for i in range(3)]); mx = Vector([max(p[i] for p in pts) for i in range(3)])
+    root.location = (loc[0] - (mn.x + mx.x) / 2, loc[1] - (mn.y + mx.y) / 2, loc[2] - mn.z)
+    print('PLACED', root.name, 'size', tuple(round(v, 3) for v in (mx - mn)))
+    return root

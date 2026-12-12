@@ -2,7 +2,7 @@
 microwave, toaster oven, rice cooker, pantry. Object names/pivots are read by src/world/apartment.js."""
 import bpy, bmesh, math, random
 from mathutils import Vector, Matrix
-from blib import mat, box, cyl, lathe, tube, empty, tag, link_parent, apply_mods, box_uv, mesh_obj, _finish
+from blib import mat, box, cyl, lathe, tube, empty, tag, link_parent, apply_mods, box_uv, mesh_obj, _finish, import_ph, import_glb
 from craft import (rrect, circle2, slab, sweep, loft, shell, bevel_mod, jitter, vcolor, planar_uv, decal_mat,
                    vcol_mat, join, origin_to, screw, bar_pull, text_mesh, resample)
 
@@ -322,6 +322,29 @@ def hood_and_upper():
         frame_door(f'Cab_Upper{i}', xa, xb, 2.124, 2.388, 2.831, hg, M['oak2'])
 
 
+def close_hinged_lid(objs, prefixes=('FutaMetal', 'FutaPlastic', 'FutaTop', 'Uchibuta')):
+    """The downloaded rice cooker is modelled with its lid flung open. Swing it shut about its hinge: the lid's
+    axis is the least-variance direction of its vertices (outer side faces back while open), the hinge is the
+    lowest band of the open lid; rotate so the axis points straight up again."""
+    import numpy as np
+    from mathutils import Matrix
+    lid = [o for o in objs if o.type == 'MESH' and o.name.startswith(prefixes)]
+    if not lid:
+        return
+    P = np.array([tuple(o.matrix_world @ v.co) for o in lid for v in o.data.vertices])
+    w, V = np.linalg.eigh(np.cov((P - P.mean(0)).T))
+    n = Vector(V[:, 0])
+    if n.y < 0:
+        n = -n
+    piv = Vector(P[P[:, 2] < P[:, 2].min() + 0.04 * (P[:, 2].max() - P[:, 2].min())].mean(0))
+    M_ = Matrix.Translation(piv) @ n.rotation_difference(Vector((0, 0, 1))).to_matrix().to_4x4() @ Matrix.Translation(-piv)
+    for o in lid:
+        o.matrix_world = M_ @ o.matrix_world
+    bpy.context.view_layer.update()
+    Q = [o.matrix_world @ Vector(c) for o in lid for c in o.bound_box]
+    print('LID closed', [round(min(q[i] for q in Q), 3) for i in range(3)], [round(max(q[i] for q in Q), 3) for i in range(3)])
+
+
 # =================================================================== fridge
 def fridge():
     x0, x1, y0, y1, H = 2.36, 2.92, 2.58, 3.2, 1.45
@@ -428,8 +451,10 @@ def range_rack():
     for i, z in enumerate([0.05, 0.45, 0.86, 1.24, 1.6]):
         wire_shelf(f'Rack_Shelf{i}', x0, x1, y0, y1, z)
     toaster_oven(x0 + 0.01, y0 + 0.04, 0.878)
-    microwave(x0 + 0.01, y0 + 0.04, 1.258)
-    rice_cooker(3.14, 2.99, 0.468)
+    # retro wood-panel microwave (Poly Haven, CC0) in place of the modelled one
+    import_ph('vintage_microwave', ((x0 + x1) / 2, y0 + 0.2, 1.257), 0.0, 0.33)
+    # Japanese rice cooker, lid up (Sketchfab, CC-BY) in place of the modelled one
+    import_glb('sketchfab/rice_cooker_jp/rice_cooker_jp.glb', (3.14, 2.97, 0.468), 0.0, 0.135, drop=('Cube',), pre=close_hinged_lid)
 
 
 def microwave(x0, y0, z0):

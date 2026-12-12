@@ -113,6 +113,7 @@ export class Apartment {
       this.sun.intensity = 0.32;
     }
     this._hinges();
+    this._clock();
     this._stations();
     return this;
   }
@@ -278,8 +279,39 @@ export class Apartment {
     rt.dispose(); pm.dispose(); this.scene.remove(cc);
   }
 
+  /** The wall clock (Poly Haven) has separate hands: find how each is posed, then keep it on real local time. */
+  _clock() {
+    const find = (re) => { let o = null; this.scene.traverse((x) => { if (!o && re.test(x.name)) o = x; }); return o; };
+    const body = find(/^wall_clock(_\d+)?$/), hands = { h: find(/^wall_clock_hours_hand/), m: find(/^wall_clock_minute_hand/), s: find(/^wall_clock_second_hand/) };
+    if (!body || !hands.h || !hands.m || !hands.s) return;
+    this.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3(), c = new THREE.Vector3();
+    box.setFromObject(body).getCenter(c);
+    const n = new THREE.Vector3(-1, 0, 0), up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(0, 0, 1);   // face looks into the room (-x)
+    this.clockHands = Object.entries(hands).map(([k, o]) => {
+      const tip = box.setFromObject(o).getCenter(new THREE.Vector3()).sub(c);
+      const rest = Math.atan2(tip.dot(right), tip.dot(up));                    // clockwise from twelve
+      const pq = o.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      return { k, o, rest, q0: o.quaternion.clone(), axis: n.clone().applyQuaternion(pq) };
+    });
+    this._tick = -1;
+  }
+
+  _clockUpdate() {
+    const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000;
+    if (Math.floor(s) === this._tick) return;
+    this._tick = Math.floor(s);                                                  // the second hand steps, like a real quartz movement
+    const sec = Math.floor(s), min = d.getMinutes() + sec / 60, hr = (d.getHours() % 12) + min / 60;
+    const ang = { s: sec / 60, m: min / 60, h: hr / 12 };
+    for (const h of this.clockHands) {
+      const q = new THREE.Quaternion().setFromAxisAngle(h.axis, -(ang[h.k] * Math.PI * 2 - h.rest));
+      h.o.quaternion.copy(q).multiply(h.q0);
+    }
+  }
+
   update(dt) {
     this.time += dt;
+    if (this.clockHands) this._clockUpdate();
     this.rainMaps?.update(dt, this.rain);
     this.curtainUniforms.uTime.value = this.time;
     for (const h of Object.values(this.hinges)) h.update(dt);

@@ -13,3 +13,4 @@ assets_src/fonts/*.ttf
 assets_src/hdri/
 __pycache__/
 release/
+assets_src/sketchfab/
