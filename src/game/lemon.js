@@ -274,11 +274,12 @@ export async function phaseLemonMix(s) {
 
 // ------------------------------------------------------------------ fill
 /** A ribbon of batter falling from the bowl's lip: a tapered lathe that thins as it falls, rippling as it pours. */
-function batterStream() {
+/** A falling ribbon of liquid, one unit tall (scale y = drop height): batter, cream, water. */
+export function batterStream(rgb = CAKE, r0 = 0.0034, matOpts = null) {
   const prof = [];
-  for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(0.0034 * (1 - t * 0.5) + Math.sin(t * 9) * 0.0002, -t)); }
+  for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(r0 * (1 - t * 0.5) + Math.sin(t * 9) * r0 * 0.06, -t)); }
   const geo = new THREE.LatheGeometry(prof, 14);
-  const mat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...CAKE.map((c) => c / 255), THREE.SRGBColorSpace), roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.3 });
+  const mat = new THREE.MeshPhysicalMaterial(matOpts || { color: new THREE.Color().setRGB(...rgb.map((c) => c / 255), THREE.SRGBColorSpace), roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.3 });
   const u = { uT: { value: 0 } };
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uT = u.uT;

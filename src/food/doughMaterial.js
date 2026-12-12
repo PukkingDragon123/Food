@@ -172,7 +172,7 @@ export function createDoughMaterial(opts = {}) {
           rough = mix(rough, 0.48, isIcing * pa);
           rough = mix(rough, 0.92, isPowder * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
-          gCoat = isChoc * pa * 0.4 + uGloss;
+          gCoat = isChoc * pa * 0.12 + uGloss * (1. - isChoc * pa);
           gChoc = isChoc * pa;
           // caramel: syrupy amber before the oven, sets darker and glassy after
           alb = mix(alb, pc * mix(vec3(1.0), vec3(0.74, 0.55, 0.36), bakeMix), isCaramel * pa);
@@ -213,8 +213,8 @@ export function createDoughMaterial(opts = {}) {
         #endif
         // chocolate pearls: a black body with one crisp highlight, not a bronze mirror of the warm room
         material.specularF90 = mix(material.specularF90, 0.35, gChoc);
-        material.specularColor *= 1. - 0.55 * gChoc;
-        material.specularColorBlended *= 1. - 0.55 * gChoc;
+        material.specularColor *= 1. - 0.7 * gChoc;
+        material.specularColorBlended *= 1. - 0.7 * gChoc;
         #ifdef USE_CLEARCOAT
         material.clearcoatRoughness = 0.18;
         #endif`);

@@ -180,6 +180,7 @@ const OPS = {
     });
   },
   /** A baked hollow (signed distance grid, aligned with this volume's voxels) kept for later fills. {dims, data(Int16), unit, off:[i,j,k]} */
+  clear(v) { v.d.fill(v.band); v.paint.fill(0); v.mat.fill(0); v.flour.fill(0); },
   setGrid(v, o) { v.grid = { dims: o.dims, data: o.data instanceof Int16Array ? o.data : new Int16Array(o.data), unit: o.unit, off: o.off || [0, 0, 0] }; },
   /** Fill the baked hollow up to a level. grow: push the surface into the wall so nothing gaps at the pith.
    *  pattern 'lemon': juice cells in wedge segments round the long axis (axis:[y,z], n segments), white membranes
@@ -276,11 +277,13 @@ const OPS = {
       const R = r * (1 + rg * Math.cos(T * th + tw * sAt));
       const d = (rho - R) * 0.8;
       const before = v.d[n];
-      if (o.color && d < Math.max(before, 0) + v.h * 1.5) {
+      if ((o.color || o.paint) && d < Math.max(before, 0) + v.h * 1.5) {
         const w = clamp(1.2 - d / (v.h * 1.5), 0, 1);
-        for (let c = 0; c < 3; c++) v.col[n * 3 + c] = v.col[n * 3 + c] * (1 - w) + o.color[c] * w;
+        if (o.color) for (let c = 0; c < 3; c++) v.col[n * 3 + c] = v.col[n * 3 + c] * (1 - w) + o.color[c] * w;
         if (o.mat != null && w > 0.5) v.mat[n] = o.mat;
-        v.paint[n * 4 + 3] *= 1 - w;
+        // cream piped onto a baked shell carries its own colour as paint, so the oven's browning never reaches it
+        if (o.paint) for (let c = 0; c < 4; c++) v.paint[n * 4 + c] = v.paint[n * 4 + c] * (1 - w) + o.paint[c] * w;
+        else v.paint[n * 4 + 3] *= 1 - w;
       }
       v.d[n] = smin(before, d, k);
     });
@@ -718,6 +721,14 @@ const OPS = {
   puff(v, o) {
     const rise = o.rise ?? 0.8, sp = o.spread ?? 0.3, wall = o.wall ?? 0.0028, sd = o.seed ?? 3;
     const bx = o.base?.[0] ?? (v.nx - 1) * v.h / 2, bz = o.base?.[1] ?? (v.nz - 1) * v.h / 2;
+    if (o.grow) {
+      // one moment of the oven's rise: up and out, the foot held by the paper; no hollow yet
+      v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, out) => {
+        const foot = clamp(y / 0.006, 0, 1), s = 1 + sp * (0.35 + 0.65 * foot);
+        out[0] = bx + (x - bx) / s; out[1] = y / (1 + rise); out[2] = bz + (z - bz) / s; return true;
+      });
+      return;
+    }
     // steam inflates the middle more than the foot, which stays stuck to the paper
     v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, out) => {
       const foot = clamp(y / 0.006, 0, 1);
@@ -750,6 +761,24 @@ const OPS = {
       const s = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz + vnoise(x * 700, y * 700, z * 700) * 0.00008;
       v.d[n] = smax(v.d[n], s, k);
     });
+  },
+  /** Cream piped into a baked choux: fills the hollow the oven left (cells that were dough before the hollow was
+   *  carved, now empty) up to a level, joining the cavity walls with no gap. {level, paint, mat, color} */
+  creamFill(v, o) {
+    const h = v.h, d = v.d, lv = o.level;
+    for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
+      const n = v.idx(i, j, k);
+      if (v.depth0[n] <= 1 || d[n] <= -h * 0.5) continue;           // never dough, or still dough
+      const y = j * h;
+      const c = Math.max(-d[n], y - lv);
+      if (c >= d[n]) continue;
+      d[n] = c;
+      if (c < h * 1.5) {
+        if (o.color) for (let q = 0; q < 3; q++) v.col[n * 3 + q] = o.color[q];
+        if (o.paint) for (let q = 0; q < 4; q++) v.paint[n * 4 + q] = o.paint[q];
+        if (o.mat != null) v.mat[n] = o.mat;
+      }
+    }
   },
   /** Bite: scalloped ellipsoid removed; returns crumb spawn points. */
   bite(v, o, post, out) { // {c, dir:[x,y,z], r}

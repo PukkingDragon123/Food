@@ -14,35 +14,41 @@ import { AlmondSpines } from './almonds.js';
 import { phaseScoop, phaseDivide, phaseSealShape, skipSeal } from './seal.js';
 import { phasePlate, phasePhoto, phaseEat } from './finish.js';
 import { phaseHalve, phaseHollow, phaseLemonMix, phaseFill, phaseChill, phaseLemonDecorate, skipLemon } from './lemon.js';
+import { phaseChoux, phasePipe, phaseCraquelin, phasePuffCut, phaseWhip, phasePuffFill, phasePuffDecorate, skipPuff } from './puff.js';
 
 const FLOW = {
   bear: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'],
   hedgehog: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'],
   seal: ['recipe', 'gather', 'unpack', 'scoop', 'knead', 'divide', 'shape', 'decorate', 'plate', 'photo', 'eat'],
   lemon: ['recipe', 'gather', 'unpack', 'halve', 'hollow', 'mix', 'fill', 'chill', 'decorate', 'plate', 'photo', 'eat'],
+  puff: ['recipe', 'gather', 'unpack', 'choux', 'egg', 'pipe', 'craquelin', 'bake', 'cut', 'whip', 'fill', 'decorate', 'plate', 'photo', 'eat'],
 };
 const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, shape: 4, almonds: 5, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_HH = { ...NOTE_OF, decorate: 6 };
 const NOTE_OF_SEAL = { recipe: 0, gather: 0, unpack: 0, scoop: 1, knead: 2, divide: 3, shape: 4, decorate: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_LEMON = { recipe: 0, gather: 0, unpack: 0, halve: 1, hollow: 2, mix: 3, fill: 4, chill: 5, decorate: 6, plate: 7, photo: 7, eat: 7 };
-const NOTES = { bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON };
+const NOTE_OF_PUFF = { recipe: 0, gather: 0, unpack: 0, choux: 1, egg: 2, pipe: 3, craquelin: 3, bake: 4, cut: 5, whip: 5, fill: 6, decorate: 6, plate: 7, photo: 7, eat: 7 };
+const NOTES = { bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON, puff: NOTE_OF_PUFF };
 
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
   Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
   Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
   ShiroAn: [1.6, 1.53, 8], Lemon: [1.36, 1.43, 10], CreamCheese: [1.74, 1.44, -6], KuroGoma: [1.48, 1.56, 5],
+  CreamJug: [1.76, 1.42, 200], Cherries: [1.36, 1.44, 0],
 };
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
   hedgehog: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Almonds', 'ChocoChips'], extra: [], line: ['Flour, sugar, the caramel almonds, chocolate.', '粉と砂糖、キャラメルアーモンド、チョコ'] },
   seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'], fline: ['The jar of bean paste. Middle shelf.', '白あんの瓶。まんなかの段'] },
+  puff: { fridge: ['Butter', 'Eggs', 'CreamJug', 'Cherries'], pantry: ['Flour', 'Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Flour, sugar, chocolate and the sesame paste.', '粉、砂糖、チョコ、黒ごまペースト'], fline: ['Butter, eggs, the cream jug and the cherries.', 'バター、たまご、生クリーム、さくらんぼ'] },
   lemon: { fridge: ['Lemon', 'CreamCheese'], pantry: ['Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Sugar, chocolate, and my black sesame paste.', '砂糖、チョコ、黒ごまペースト'], fline: ['A lemon and the cream cheese. Middle shelf.', 'レモンとクリームチーズ。まんなかの段'] },
 };
 const LABEL = {
   Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
   Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'], ShiroAn: ['white bean paste', '白あん'],
   Lemon: ['lemon', 'レモン'], CreamCheese: ['cream cheese', 'クリームチーズ'], KuroGoma: ['black sesame paste', '黒ごまペースト'],
+  CreamJug: ['fresh cream', '生クリーム'], Cherries: ['glacé cherries', 'さくらんぼ'],
 };
 
 /** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
@@ -147,6 +153,7 @@ export class CookieSession {
     }
     if (this.recipe === 'seal') { await skipSeal(this, ph); return; }
     if (this.recipe === 'lemon') { await skipLemon(this, ph); return; }
+    if (this.recipe === 'puff') { await skipPuff(this, ph); return; }
     // batched: one worker round trip per stage instead of one per stroke
     const swirl = (n, r, step, o) => Array.from({ length: n }, (_, i) => { const a = i * step; return { op: 'smudge', c: [0.105 + Math.cos(a) * r, 0.013, 0.105 + Math.sin(a) * r], r: 0.02, delta: [-Math.sin(a) * 0.006, 0, Math.cos(a) * 0.006], flourKeep: 0.9, ...o }; });
     const BOWLC = { c: [0.105, 0.002, 0.105], r0: 0.0465, ax: 0.0565, ay: 0.0814 };
@@ -374,8 +381,13 @@ CookieSession.prototype.phase_shape = function () { return this.recipe === 'seal
 CookieSession.prototype.phase_halve = function () { return phaseHalve(this); };
 CookieSession.prototype.phase_hollow = function () { return phaseHollow(this); };
 CookieSession.prototype.phase_mix = function () { return phaseLemonMix(this); };
-CookieSession.prototype.phase_fill = function () { return phaseFill(this); };
+CookieSession.prototype.phase_fill = function () { return this.recipe === 'puff' ? phasePuffFill(this) : phaseFill(this); };
+CookieSession.prototype.phase_choux = function () { return phaseChoux(this); };
+CookieSession.prototype.phase_pipe = function () { return phasePipe(this); };
+CookieSession.prototype.phase_craquelin = function () { return phaseCraquelin(this); };
+CookieSession.prototype.phase_whip = function () { return phaseWhip(this); };
+CookieSession.prototype.phase_cut = function () { return this.recipe === 'puff' ? phasePuffCut(this) : phaseCut(this); };
 CookieSession.prototype.phase_chill = function () { return phaseChill(this); };
-CookieSession.prototype.phase_decorate = function () { return this.recipe === 'lemon' ? phaseLemonDecorate(this) : phaseDecorate(this); };
+CookieSession.prototype.phase_decorate = function () { return this.recipe === 'lemon' ? phaseLemonDecorate(this) : this.recipe === 'puff' ? phasePuffDecorate(this) : phaseDecorate(this); };
 
 export { FLOW };

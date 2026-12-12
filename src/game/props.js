@@ -27,7 +27,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso)]);
     return this;
   }
 
@@ -120,6 +120,40 @@ export class PropKit {
     });
   }
 
+  /** puff.glb (tools/blender/build_puff.py): brass pan, cream jug, glacé cherries, piping bag. */
+  async _loadPuff(aniso) {
+    const g = await loadGLTF('/assets/models/puff.glb').catch(() => null);
+    if (!g) return;
+    // glacé cherry: the scan's fresh fruit, candied: one glossy syrup red for fruit and stem alike
+    const glace = (m) => {
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0, specularIntensity: 0.8 });
+      n.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+          #ifdef USE_MAP
+          vec4 ct = texture2D(map, vMapUv);
+          float cl = smoothstep(0.02, 0.5, dot(ct.rgb, vec3(0.5, 0.4, 0.1)));
+          diffuseColor.rgb = mix(vec3(0.20, 0.004, 0.006), vec3(0.78, 0.035, 0.03), cl);
+          #endif`);
+      };
+      n.customProgramCacheKey = () => 'glace-cherry-v1';
+      return n;
+    };
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const fix = (m) => {
+        if (m.map) m.map.anisotropy = Math.min(8, aniso);
+        if (m.name === 'Cherry') return glace(m);
+        if (m.name === 'NozzleSteel' || m.name === 'brass_pan_01') m.envMapIntensity = 1.5;
+        if (m.name === 'PipingBagFilm') { m.side = THREE.DoubleSide; m.envMapIntensity = 1.3; o.renderOrder = 3; }
+        if (m.name === 'FreshCream') return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.98, 0.97, 0.93, THREE.SRGBColorSpace), roughness: 0.32, sheen: 0.4, sheenRoughness: 0.4, sheenColor: new THREE.Color(1, 1, 0.97) });
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+    });
+  }
+
   /** lemon.glb (tools/blender/build_lemon.py): whole lemon, half-lemon cup + its baked hollow, knife, spoon, cream cheese. */
   async _loadLemon(aniso) {
     const g = await loadGLTF('/assets/models/lemon.glb').catch(() => null);
@@ -161,7 +195,7 @@ export class PropKit {
               #ifdef USE_MAP
               vec4 lt = texture2D(map, vMapUv);
               float ll = smoothstep(0.06, 0.42, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
-              diffuseColor.rgb *= mix(vec3(0.58, 0.40, 0.014), vec3(0.93, 0.72, 0.04), ll);
+              diffuseColor.rgb *= mix(vec3(0.66, 0.47, 0.016), vec3(0.97, 0.78, 0.045), ll);
               #endif`);
           };
           m.customProgramCacheKey = () => 'lemon-skin-v2';

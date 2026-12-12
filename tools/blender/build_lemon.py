@@ -24,7 +24,7 @@ src = next(o for o in bpy.data.objects if o.type == 'MESH')
 bpy.context.view_layer.objects.active = src; src.select_set(True)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 bm = bmesh.new(); bm.from_mesh(src.data)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00005)   # the scan is split along its UV seams; weld it whole
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00022)   # the scan is split along its UV seams; weld it whole
 bm.to_mesh(src.data); bm.free()
 # lay it down: long axis along x, then rest it on z=0, centred
 src.data.transform(Matrix.Rotation(math.radians(90), 4, 'Y'))

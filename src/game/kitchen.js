@@ -93,6 +93,20 @@ export class Kitchen {
       this.p.Knife.quaternion.copy(yaw(-4));
       place('Spoon', B(2.18, 2.72, 0.85), 92);
     }
+    // seal cream puffs: the pan waits on the right burner, handle angled out; cream and cherries at the back of the
+    // fridge's middle shelf; the piping bag lies on the counter
+    if (this.kit.src.Pan) {
+      place('Pan', B(2.06, 2.95, 1.0), 145);
+      place('CreamJug', B(2.57, 3.0, 0.556), 160);
+      place('Cherries', B(2.77, 3.0, 0.556), 20);
+      const bag = place('PipingBag', B(0.98, 2.76, 0.85), 8);
+      bag.body.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+      bag.body.position.set(0.12, 0.034, 0);
+      bag.userData.home = { pos: bag.position.clone(), quat: bag.quaternion.clone(), bodyQ: bag.body.quaternion.clone(), bodyP: bag.body.position.clone() };
+      const pc = bag.parts.PipingBag_Cream;
+      if (pc) { pc.material = pc.material.clone(); pc.visible = false; }
+      pin(this.kit.make('RecipeCard'), 'puff', B(2.74, 2.552, 0.97), 3, 'seal cream puffs', 'あざらしシュークリーム');
+    }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste
       const kg = place('KuroGoma', B(0.22, 2.14, 1.318), -20);

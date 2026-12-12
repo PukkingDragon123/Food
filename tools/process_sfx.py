@@ -17,7 +17,8 @@ OUT = os.path.join(ROOT, 'public', 'assets', 'sfx')
 
 # key: loop length in seconds
 LOOPS = {'rain_ambience': 26, 'fridge_hum': 12, 'oven_hum': 10, 'city_jp': 26, 'birds': 22, 'clock_tick': 8,
-         'timer_tick': 6, 'whisk': 5, 'spoon_stir': 5, 'rolling_pin': 4, 'pour_sugar': 4}
+         'timer_tick': 6, 'whisk': 5, 'spoon_stir': 5, 'rolling_pin': 4, 'pour_sugar': 4,
+         'boil': 10, 'tap_water': 5, 'gas_burner': 6}
 ALSO_LOOP = {'knead': 5}            # kept as one-shots too (squelch accents) plus a '<key>_loop' bank
 MUSIC = {'piano': 150, 'guitar': 150}
 # one-shot max length (s), merge gap (s) inside one event, max variations

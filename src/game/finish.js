@@ -45,7 +45,10 @@ export async function phasePlate(s) {
   for (let i = 0; i < 6; i++) { const a = i * 2.1 + 0.9; spots.push({ x: Math.cos(a) * R * 0.75, z: Math.sin(a) * R * 0.75, lift: 0.0065 + i * 0.001, tilt: 0.11, yaw: Math.random() * 6 }); }
   const cookies = s.state.cookies.filter((c) => c.vol && !c.eaten);
   // character pieces sit flat, side by side, and turn to look at you; cut-out cookies stack and lean
-  if (s.recipe === 'lemon') {
+  if (s.recipe === 'puff') {
+    spots.length = 0;
+    spots.push({ x: -0.036, z: 0.006, lift: 0, tilt: 0, yaw: 0 }, { x: 0.037, z: -0.008, lift: 0, tilt: 0, yaw: 0 });
+  } else if (s.recipe === 'lemon') {
     spots.length = 0;
     spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
   } else if (cookies.some((c) => c.face)) {
@@ -71,7 +74,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);
@@ -250,6 +253,15 @@ export async function phasePhoto(s) {
       const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.holder.matrixWorld);
       return { shape: c.shape, container: c.container || null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray() };
     }));
+    for (const c of s.state.plated) {
+      if (!c.lid) continue;
+      const d = await c.lid.vol.exportData();
+      const buf = {};
+      for (const key of ['d', 'col', 'paint', 'mat', 'expo', 'depth0', 'flour']) buf[key] = await pack(new Uint8Array(d[key].buffer.slice(0)));
+      const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.lid.vol.mesh.matrixWorld);
+      const garnish = c.cherry ? [{ prop: 'Cherry', matrix: new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.cherry.matrixWorld).toArray() }] : [];
+      cookies.push({ shape: 'puff lid', container: null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray(), meshSpace: true, garnish });
+    }
     const id = 'dish_' + Date.now();
     await save.set('dishes', id, { id, recipe: s.recipe, plate: plate.name || 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
     const photos = await save.all('photos').catch(() => []);
@@ -412,7 +424,10 @@ export async function phaseEat(s) {
       const reach = Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55);
       const bc = new THREE.Vector3(ctr.x, midY, ctr.z).addScaledVector(out, reach + r * 0.42);
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
-      const soft = s.recipe === 'seal';               // bean paste: a quiet, dense bite, nothing to shatter
+      const soft = s.recipe === 'seal' || s.recipe === 'puff';   // bean paste, cream: a quiet bite, nothing to shatter
+      if (c.cherry?.visible) { c.cherry.visible = false; s.audio.play('squeeze', { vol: 0.3, rate: 1.6 }); if (eaten === 0) setTimeout(() => s.say('Cherry first. Always.', 'さくらんぼから。いつも'), 300); }
+      if (c.extra) for (const xv of c.extra) { const wp = v.mesh.localToWorld(bc.clone()); const xl = xv.mesh.worldToLocal(wp); const xd = new THREE.Vector3(-out.x, 0, -out.z).transformDirection(v.mesh.matrixWorld).transformDirection(xv.mesh.matrixWorld.clone().invert()); xv.ops([{ op: 'bite', c: [xl.x, xl.y, xl.z], dir: [xd.x, xd.y, xd.z], r: r * 1.1 }]); }
+      if (s.recipe === 'puff') setTimeout(() => s.audio.play('cookie_bite', { vol: 0.35, rate: 1.3 }), 40);
       if (soft) s.audio.play('squeeze', { vol: big ? 0.55 : 0.4, rate: big ? 0.7 : 0.85 });
       else s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
       s.rig.shake(soft ? 0.001 : big ? 0.004 : 0.0025);
@@ -434,7 +449,7 @@ export async function phaseEat(s) {
       tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
       if (!soft) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
       bites++;
-      if (bites === 1 && eaten === 0) setTimeout(() => (soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
+      if (bites === 1 && eaten === 0) setTimeout(() => (s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
       h?.remove();
       const inf = await v.info();
       if (inf.volume < info0.volume * 0.16) {
@@ -448,6 +463,7 @@ export async function phaseEat(s) {
     follow();
     c.eaten = true;
     v.dispose();
+    if (c.extra) c.extra.forEach((xv) => xv.dispose());
     if (cup) {
       // the empty peel goes back where it was
       await arc(c.holder, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat) }, { dur: 0.7, height: 0.05, squash: 0.03 });
@@ -466,7 +482,7 @@ export async function phaseEat(s) {
   const gain = (first ? 800 : 0) + eaten * 60;
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
-  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts' }[s.recipe] || 'cutout_cookies';
+  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry' }[s.recipe] || 'cutout_cookies';
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
   s.ov.showYen(prof.data.yen, gain);

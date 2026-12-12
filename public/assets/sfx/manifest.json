@@ -4,6 +4,11 @@
   "birds_1.ogg",
   "birds_2.ogg"
  ],
+ "boil": [
+  "boil_0.ogg",
+  "boil_1.ogg",
+  "boil_2.ogg"
+ ],
  "butter_knife": [
   "butter_knife_0.mp3",
   "butter_knife_1.mp3",
@@ -156,6 +161,11 @@
   "furin_2.mp3",
   "furin_3.mp3",
   "furin_4.mp3"
+ ],
+ "gas_burner": [
+  "gas_burner_0.ogg",
+  "gas_burner_1.ogg",
+  "gas_burner_2.ogg"
  ],
  "guitar": [
   "guitar_0.mp3",
@@ -318,6 +328,11 @@
   "spoon_stir_0.ogg",
   "spoon_stir_1.ogg",
   "spoon_stir_2.ogg"
+ ],
+ "tap_water": [
+  "tap_water_0.ogg",
+  "tap_water_1.ogg",
+  "tap_water_2.ogg"
  ],
  "tape": [
   "tape_0.mp3",

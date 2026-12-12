@@ -95,7 +95,14 @@ export const RECIPE_LEMON = {
     ['チーズと砂糖、果汁をまぜる', 'mix cheese, sugar and the juice'], ['レモンカップに流しこむ', 'pour into the lemon cups'],
     ['冷蔵庫で3時間', 'chill for three hours'], ['チョコの目、ごまの口もと', 'chocolate eyes, a sesame muzzle']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON };
+export const RECIPE_PUFF = {
+  title: 'あざらしシュークリーム', en: 'seal cream puffs', foot: '焼いている間は、扉をあけないで',
+  items: [['薄力粉', 'cake flour', '30g'], ['バター', 'butter', '25g'], ['水', 'water', '60ml'], ['たまご', 'egg', '1こ'], ['生クリーム', 'fresh cream', '200ml'], ['さくらんぼ', 'cherries', '2こ']],
+  steps: [['お湯とバターをわかし、粉をねる', 'boil water & butter, beat in flour'], ['たまごをまぜる', 'beat in the egg'],
+    ['しぼって、クッキー生地をのせる', 'pipe; top with craquelin'], ['190度でふくらむまで焼く', 'bake until puffed'],
+    ['横に切って、生クリームをホイップ', 'slice; whip the cream'], ['クリームであざらし、さくらんぼ', 'a cream seal, a cherry on top']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();

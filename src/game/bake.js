@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
+import { puffRise, puffFinish } from './puff.js';
 
 /** Browning for a bake of `min` minutes at 170°C: 12 is golden, 8 pale, 16 dark. */
 export const bakeAmount = (min) => Math.min(1.7, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
@@ -46,7 +47,9 @@ function ovenBits(apt) {
 export async function phaseBake(s) {
   const apt = s.game.apartment, k = s.k, tray = k.p.Tray, N = apt.nodes;
   const bits = ovenBits(apt);
-  s.say('Into the toaster oven. One-seventy.', 'トースターへ。170度');
+  const puff = s.recipe === 'puff';
+  if (puff) s.say('Toaster oven, one-ninety. And do NOT open the door.', 'トースターで190度。扉はあけないで');
+  else s.say('Into the toaster oven. One-seventy.', 'トースターへ。170度');
   await s.station('oven', { duration: 1.7 });
   // door
   const door = N.Oven_Door;
@@ -71,15 +74,16 @@ export async function phaseBake(s) {
   await s.station('ovenClose', { duration: 1.0 });
   // temperature: she sets it, the dial clicks round
   const temp = N.Oven_DialTemp, timer = N.Oven_DialTime;
-  const tTarget = -((170 - 80) / (250 - 80)) * (Math.PI * 1.5);
+  const tTarget = -(((puff ? 190 : 170) - 80) / (250 - 80)) * (Math.PI * 1.5);
   await tween(0.7, (e) => { temp.rotation.z = tTarget * e; }, ease.out);
   for (let i = 0; i < 4; i++) s.audio.play('knob', { vol: 0.25, rate: 1.2, delay: i * 0.1 });
   // timer: wind it by dragging around the knob; one minute per tick, 15 at most
-  s.say('Twelve minutes. Wind the timer.', 'タイマーを12分に');
+  if (puff) s.say('Twenty-five minutes. Wind the timer all the way.', 'タイマーを25分に');
+  else s.say('Twelve minutes. Wind the timer.', 'タイマーを12分に');
   const tc = () => timer.getWorldPosition(new THREE.Vector3());
   h = s.hint('drag the timer round', 'タイマーを回す', tc, { offset: [26, -40] });
   const g2 = s.ov.gesture('circle', { anchor: tc, size: 26 });
-  const MAXA = (300 * Math.PI) / 180, PER = MAXA / 15;
+  const MAXA = (300 * Math.PI) / 180, PER = MAXA / (puff ? 30 : 15);
   let ang = 0, minutes = 0;
   const screenAngle = () => {
     const c = s.ov.project(tc());
@@ -103,39 +107,43 @@ export async function phaseBake(s) {
       onUp: () => {
         a0 = null;
         const m = Math.round(ang / PER);
-        if (m >= 4) { off(); res(m); }
-        else if (m > 0) s.say('Longer. Cookies are not toast.', 'もっと長く。トーストじゃないんだから');
+        if (m >= (puff ? 18 : 4)) { off(); res(m); }
+        else if (m > 0) s.say(puff ? 'Longer. Choux needs time to set, or it collapses.' : 'Longer. Cookies are not toast.', puff ? 'もっと長く。しぼんじゃう' : 'もっと長く。トーストじゃないんだから');
       },
     });
   });
   h.remove(); g2.remove();
-  if (minutes < 10) s.say('Pale and soft it is.', '白っぽめ、やわらかめね');
-  else if (minutes > 13) s.say('Dark and toasty. Brave.', 'こんがり濃いめ。勇気あるね');
-  // bake: elements glow, the timer winds back down, the cookies brown and spread
-  const amt = bakeAmount(minutes);
+  const eqMin = puff ? minutes * 12 / 25 : minutes;     // choux bakes hotter and longer: browning on the cookie scale
+  if (eqMin < 10) s.say('Pale and soft it is.', '白っぽめ、やわらかめね');
+  else if (eqMin > 13) s.say('Dark and toasty. Brave.', 'こんがり濃いめ。勇気あるね');
+  // bake: elements glow, the timer winds back down, the cookies brown and spread (choux: rise, then go hollow)
+  const amt = bakeAmount(eqMin);
   await Promise.all(s.state.cookies.map((c) => c.vol.ops([{ op: 'prepBake' }], { nomesh: true })));
   const hum = s.audio.loop('oven_hum', { vol: 0.35, bus: 'sfx' });
   const tick = s.audio.loop('timer_tick', { vol: 0.22, bus: 'sfx' });
   if (bits.lamp) bits.lamp.emissiveIntensity = 2.5;
   tidyTable(s);
-  const dur = 4 + minutes * 0.55;
-  let spread = false, sniffed = false;
+  const dur = 4 + eqMin * 0.55 + (puff ? 3 : 0);
+  let spread = false, sniffed = false, rises = 0, risePend = false;
   await tween(dur, (e, t) => {
     const heat = Math.min(1, t * 6) * (t > 0.97 ? (1 - t) / 0.03 : 1);
     if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 2.2 * heat * (0.92 + Math.sin(t * 90) * 0.04);
     apt.ovenHeat = heat;
     timer.rotation.z = -ang * (1 - t);
     const b = amt * Math.pow(t, 1.2);
-    for (const c of s.state.cookies) { const u = c.vol.material.userData.uniforms; u.uBake.value = b; u.uDone.value = Math.min(1, (minutes / 11) * t); }
+    for (const c of s.state.cookies) { const u = c.vol.material.userData.uniforms; u.uBake.value = b; u.uDone.value = Math.min(1, (eqMin / 11) * t); }
+    if (puff && !risePend && rises < 4 && t > 0.12 + rises * 0.13) { risePend = true; puffRise(s, rises++).then(() => { risePend = false; }); }
     s.almonds?.setToast(Math.min(1, b / 1.1));
-    if (!spread && t > 0.5) {
+    if (puff && !spread && t > 0.8 && rises >= 4 && !risePend) { spread = true; puffFinish(s, amt); }
+    if (!puff && !spread && t > 0.5) {
       spread = true;
       const sp = (s.recipe === 'hedgehog' ? 0.03 : 0.05) * Math.min(1, minutes / 10);
       for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 }]).then(() => s.almonds?.follow(c, sp, 0.06));
     }
-    if (!sniffed && t > 0.62) { sniffed = true; s.audio.play('sniff', { vol: 0.4 }); s.say('Butter smell. Finally.', 'バターのにおい。やっと'); }
+    if (!sniffed && t > 0.62) { sniffed = true; s.audio.play('sniff', { vol: 0.4 }); s.say(puff ? 'They are standing up. Look. LOOK.' : 'Butter smell. Finally.', puff ? 'ふくらんできた。見て、見て' : 'バターのにおい。やっと'); }
   }, ease.linear);
   hum.stop(0.6); tick.stop(0.1);
+  if (puff && !spread) { while (risePend) await wait(0.05); while (rises < 4) await puffRise(s, rises++); await puffFinish(s, amt); }
   if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 0;
   apt.ovenHeat = 0;
   if (bits.lamp) bits.lamp.emissiveIntensity = 0;
