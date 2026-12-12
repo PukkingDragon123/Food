@@ -46,6 +46,8 @@ M = dict(
     silicone=mat('P_Silicone', (0.62, 0.30, 0.26), 0.58, sheen=0.3),
     sil_handle=mat('P_SiliconeHandle', (0.84, 0.79, 0.70), 0.55, sheen=0.2),
     beech=mat('P_Beech', tex='white_oak_veneer', tint=(1.0, 0.9, 0.78), normal=0.4),
+    hinoki=vcol_mat('P_Hinoki', (1, 1, 1), 0.58, tex='oak_veneer_02', normal=0.3),   # pale, fine straight grain: reads as hinoki against the oak table
+    bamboo=vcol_mat('P_Bamboo', (0.86, 0.72, 0.47), 0.48, coat=0.15),
     tray=mat('P_TrayAlu', (0.78, 0.77, 0.75), 0.42, 1.0),
     parchment=mat('P_Parchment', (0.95, 0.93, 0.88), 0.66, sheen=0.25),
     glaze=vcol_mat('P_Kohiki', (1, 1, 1), 0.22, tex='kohiki', coat=0.5),
@@ -636,18 +638,19 @@ def bear_cutter():
 def baking_tray():
     root = prop_root('Tray', (0, 2), kind='tool', tool='tray')
     n = 112
-    secs = [(rr_ring(0.200, 0.130, 0.012, n), 0.0012), (rr_ring(0.212, 0.142, 0.014, n), 0.0), (rr_ring(0.250, 0.180, 0.016, n), 0.0),
-            (rr_ring(0.256, 0.186, 0.018, n), 0.0015), (rr_ring(0.262, 0.192, 0.021, n), 0.006), (rr_ring(0.272, 0.202, 0.026, n), 0.016),
-            (rr_ring(0.281, 0.211, 0.029, n), 0.0178)]
+    # toaster-oven tray (the apartment's oven cavity is 25 cm wide): 23 x 21 cm over the bead
+    secs = [(rr_ring(0.148, 0.130, 0.012, n), 0.0012), (rr_ring(0.160, 0.142, 0.014, n), 0.0), (rr_ring(0.198, 0.180, 0.016, n), 0.0),
+            (rr_ring(0.204, 0.186, 0.018, n), 0.0015), (rr_ring(0.210, 0.192, 0.021, n), 0.006), (rr_ring(0.220, 0.202, 0.026, n), 0.016),
+            (rr_ring(0.229, 0.211, 0.029, n), 0.0178)]
     tr = loft('Tray_Pan', secs, M['tray'], cap_bottom=True, smooth=40)
     shell(tr, 0.0008, offset=1.0)
-    bead_path = [(x, y, 0.0178) for x, y in rr_ring(0.284, 0.214, 0.030, n)]
+    bead_path = [(x, y, 0.0178) for x, y in rr_ring(0.232, 0.214, 0.030, n)]
     bead = sweep('Tray_Bead', bead_path, [(0.0016 * math.cos(a), 0.0016 * math.sin(a)) for a in [TAU * k / 10 for k in range(10)]], M['tray'], closed=True)
     pan = join([tr, bead], 'Tray')
     local(root, pan)
 
     def parch(u, v):
-        x, y = lerp(-0.121, 0.121, u), lerp(-0.086, 0.086, v)
+        x, y = lerp(-0.095, 0.095, u), lerp(-0.086, 0.086, v)
         ex = min(u, 1 - u)
         z = 0.0019 + 0.0005 * noise.noise(Vector((x * 60, y * 60, 0.5))) + 0.0002 * noise.noise(Vector((x * 300, y * 300, 2.0))) + 0.004 * max(0.0, 1 - ex / 0.07) ** 2
         return (x, y, z)
@@ -880,6 +883,47 @@ def recipe_card():
     return root
 
 
+def pastry_board():
+    """Hinoki pastry board: rounded-rect slab, eased edges, a faint wash of use toward the middle."""
+    root = prop_root('Board', (6, 1), kind='tool', tool='board', surface='work')
+    W, D, H, e, n = 0.34, 0.25, 0.016, 0.0042, 96
+    prof = [(e * 0.72, 0.0), (e * 0.22, 0.0011), (0.0, 0.003), (0.0, H - 0.0042), (e * 0.28, H - 0.0011), (e * 0.74, H - 0.0002), (e, H)]
+    secs = [(rr_ring(W - 2 * i, D - 2 * i, 0.012 - i, n), z) for i, z in prof]
+    bd = loft('Board_Hinoki', secs, M['hinoki'], cap_bottom=True, cap_top=True, smooth=40, uv=0.42)
+
+    def col(p):
+        c = Vector(p.center)
+        r = math.hypot(c.x / (W * 0.5), c.y / (D * 0.5))
+        w = 0.9 + 0.08 * smooth01((r - 0.25) / 0.6) + 0.02 * noise.noise(c * 40)     # a soft wash of use in the middle
+        heart = 0.05 * smooth01(noise.noise(Vector((c.y * 22, 0.3, 1.7))) * 2.2)     # faint pink heartwood streaks along the grain
+        side = 0.04 if abs(p.normal.z) < 0.5 else 0.0                                # planed edges catch more light
+        return [min(1, w + side), min(1, (w + side) * (0.965 - heart * 0.4)), min(1, (w + side) * (0.86 - heart))]
+    vcolor(bd, col)
+    local(root, bd)
+    return root
+
+
+def skewer():
+    """Bamboo skewer (takegushi) for drawing faces: machined shaft, conical point, eased cut end."""
+    root = prop_root('Skewer', (7, 1), kind='tool', tool='skewer')
+    L, R = 0.15, 0.00125
+    prof = [(0.0, 0.0), (R * 0.75, 0.0), (R, 0.0004)] + [(R, L * t) for t in (0.2, 0.5, 0.8)] + \
+           [(R, L - 0.024), (R * 0.82, L - 0.017), (R * 0.5, L - 0.009), (R * 0.18, L - 0.0025), (0.0, L)]
+    sk = lathe2('Skewer', prof, 14, M['bamboo'], uvf=lambda u, j, p, a: (u, p[1] * 4), smooth=70)
+
+    def fib(p):
+        c = Vector(p.center)
+        a = math.atan2(c.y, c.x)
+        w = 0.9 + 0.08 * noise.noise(Vector((math.cos(a) * 3, math.sin(a) * 3, c.z * 6))) + 0.05 * math.sin(a * 9)
+        tip = smooth01((c.z - (L - 0.02)) / 0.02)
+        return [w * (1 - 0.1 * tip), w * (0.98 - 0.12 * tip), w * (0.95 - 0.18 * tip)]
+    vcolor(sk, fib)
+    sk.rotation_euler = (0, math.radians(90), 0)
+    sk.location = (-L / 2, 0, R)
+    local(root, sk)
+    return root
+
+
 # ------------------------------------------------------------------ build
 flour_bag()
 pillow_bag('Sugar', (1, 0), 0.14, 0.21, 0.019, M['sugar'], 'sugar', 1000)
@@ -900,6 +944,8 @@ kitchen_scale()
 basket()
 notepad()
 recipe_card()
+pastry_board()
+skewer()
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'assets_src', 'props.blend'))
 export_glb(OUT)

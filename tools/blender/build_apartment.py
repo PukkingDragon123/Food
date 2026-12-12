@@ -652,6 +652,13 @@ def import_ph(name, loc, rot=0.0, scale=1.0, tagname=None):
 def props():
     W = M
     # --- Poly Haven dressing
+    # the stock texture prints a red flame band that reads as a pot on fire; tools/recolor_pot.py
+    # paints it out (keeps the original alongside as *_orig.jpg)
+    tex = os.path.join(ROOT, 'assets_src', 'models', 'pot_enamel_01', 'textures', 'pot_enamel_01_diff_1k')
+    if os.path.exists(tex + '.jpg') and not os.path.exists(tex + '_orig.jpg'):
+        import shutil, subprocess
+        shutil.copy(tex + '.jpg', tex + '_orig.jpg')
+        subprocess.run(['python3', '-I', os.path.join(ROOT, 'tools', 'recolor_pot.py'), tex + '_orig.jpg', tex + '.jpg'], check=True)
     import_ph('pot_enamel_01', (2.06, 2.94, 1.035), 0.6)
     import_ph('wooden_cutting_board', (1.36, 2.92, 0.851), 1.2)
     import_ph('potted_plant_04', (3.14, 2.98, 1.618), 0.3)
@@ -699,7 +706,9 @@ def props():
         lathe(f'Bottle{k}', [(0.0, 0.0), (0.026, 0.0), (0.027, 0.01), (0.027, h * 0.65), (0.012, h * 0.82), (0.011, h), (0.0, h)], (x, 3.13, 0.851), mat(f'BottleGlass{k}', col, 0.08, coat=0.5), steps=24)
         cyl(f'BottleCap{k}', 0.012, 0.02, (x, 3.13, 0.851 + h), mat('CapRed', (0.75, 0.15, 0.12), 0.4), verts=16)
     # paper towel holder under upper cabinet
-    tube('Towel_Rod', [(1.52, 2.88, 2.06), (1.52, 2.88, 2.06)], 0.001, M['chrome'])
+    tube('Towel_Rod', [(0.862, 3.12, 1.3), (1.138, 3.12, 1.3)], 0.0042, M['chrome'], res=2)
+    for k, x in enumerate((0.856, 1.144)):     # bent-wire brackets screwed to the wall
+        tube(f'Towel_Bracket{k}', [(x, 3.12, 1.3), (x, 3.16, 1.33), (x, 3.198, 1.335)], 0.0032, M['chrome'], res=4)
     cyl('PaperTowel', 0.055, 0.24, (1.0, 3.12, 1.3), M['paper'], axis='X', verts=32)
     cyl('PaperTowel_Core', 0.02, 0.242, (0.999, 3.12, 1.3), mat('Cardboard', (0.62, 0.48, 0.32), 0.9), axis='X', verts=16)
     # fridge magnets (cute shapes) + a little memo

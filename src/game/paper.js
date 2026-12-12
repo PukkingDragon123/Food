@@ -1,0 +1,165 @@
+/**
+ * Printed and handwritten surfaces drawn onto canvases that texture the 3D props:
+ * the fridge recipe card (on a real paper scan), the memo pad, and the kitchen scale's LCD.
+ */
+const INK = '#26303f', RED = '#b8483c', PENCIL = '#55504a';
+let paperImg = null;
+const loadPaper = () => paperImg || (paperImg = new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/assets/ui/paper.jpg'; }));
+
+function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909), (s ^= s >>> 16) >>> 0) / 4294967296); }
+
+/** Handwriting: each glyph gets its own small baseline drift, tilt and pressure. */
+export function hand(ctx, text, x, y, { font = 'Klee', size = 40, weight = 400, color = INK, seed = 1, jitter = 1, spacing = 0, align = 'left', alpha = 0.92 } = {}) {
+  const r = rnd(seed);
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textBaseline = 'alphabetic';
+  const glyphs = [...text];
+  const widths = glyphs.map((g) => ctx.measureText(g).width + spacing);
+  const total = widths.reduce((a, b) => a + b, 0);
+  let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+  const drift = (r() - 0.5) * size * 0.04;
+  glyphs.forEach((g, i) => {
+    const dy = Math.sin(i * 0.7 + r() * 2) * size * 0.025 * jitter + drift * i * 0.05;
+    const rot = (r() - 0.5) * 0.06 * jitter;
+    ctx.globalAlpha = alpha * (0.86 + r() * 0.14);
+    ctx.fillStyle = color;
+    ctx.translate(cx, y + dy); ctx.rotate(rot);
+    ctx.fillText(g, 0, 0);
+    ctx.rotate(-rot); ctx.translate(-cx, -(y + dy));
+    cx += widths[i];
+  });
+  ctx.restore();
+  return total;
+}
+
+/** Pencil-ish stroke through points with a little wobble (check marks, underlines). */
+export function stroke(ctx, pts, { color = RED, width = 5, seed = 3, upto = 1 } = {}) {
+  const r = rnd(seed);
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.globalAlpha = 0.85;
+  ctx.beginPath();
+  const n = Math.max(2, Math.floor(pts.length * upto));
+  for (let i = 0; i < n; i++) {
+    const [x, y] = pts[i];
+    const jx = (r() - 0.5) * width * 0.25, jy = (r() - 0.5) * width * 0.25;
+    if (i === 0) ctx.moveTo(x + jx, y + jy); else ctx.lineTo(x + jx, y + jy);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function fibers(ctx, w, h, seed, a = 0.035) {
+  const r = rnd(seed);
+  ctx.save();
+  for (let i = 0; i < 900; i++) {
+    ctx.globalAlpha = a * r();
+    ctx.strokeStyle = r() < 0.5 ? '#8a7a60' : '#ffffff';
+    ctx.lineWidth = 0.6 + r();
+    const x = r() * w, y = r() * h, l = 4 + r() * 16, t = r() * Math.PI;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t) * l, y + Math.sin(t) * l); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------ recipe card
+export const RECIPE = {
+  title: 'くまさんクッキー', en: 'little bear butter cookies',
+  items: [['無塩バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['卵', 'egg', '1こ'], ['薄力粉', 'flour', '110g'], ['ココア', 'cocoa', 'ひとふり']],
+  steps: [['バターと砂糖をふんわり混ぜる', 'cream butter + sugar till fluffy'], ['卵を割り入れて、よく混ぜる', 'crack in the egg, mix'],
+    ['粉を入れて、さっくりまとめる', 'fold in flour, bring together'], ['こねて、のばして、型でぬく', 'knead, roll, cut'],
+    ['ココア生地でお顔をつける', 'faces from cocoa dough'], ['170℃で12分', 'bake 170°C, 12 min']],
+};
+
+export async function drawRecipeCard(ctx, W, H) {
+  const img = await loadPaper();
+  ctx.fillStyle = '#f3ead8'; ctx.fillRect(0, 0, W, H);
+  if (img) { ctx.globalAlpha = 0.9; ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, W, H); ctx.globalAlpha = 1; }
+  fibers(ctx, W, H, 7);
+  // faint ruled lines like a recipe index card
+  ctx.strokeStyle = 'rgba(120,150,190,0.28)'; ctx.lineWidth = 2;
+  for (let y = 300; y < H - 40; y += 62) { ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(190,90,80,0.35)'; ctx.beginPath(); ctx.moveTo(96, 230); ctx.lineTo(96, H - 30); ctx.stroke();
+  hand(ctx, RECIPE.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11 });
+  hand(ctx, RECIPE.en, W / 2, 212, { font: 'Caveat', size: 50, color: PENCIL, align: 'center', seed: 12 });
+  stroke(ctx, [[W * 0.22, 236], [W * 0.5, 230], [W * 0.78, 238]], { color: RED, width: 4, seed: 4 });
+  let y = 290;
+  RECIPE.items.forEach(([jp, en, q], i) => {
+    hand(ctx, jp, 120, y, { size: 44, seed: 20 + i });
+    const w = hand(ctx, en, 120 + 44 * jp.length + 18, y, { font: 'Caveat', size: 36, color: PENCIL, seed: 30 + i });
+    ctx.fillStyle = 'rgba(38,48,63,0.5)';
+    for (let x = 120 + 44 * jp.length + w + 34; x < W - 210; x += 14) ctx.fillRect(x, y - 8, 4, 4);
+    hand(ctx, q, W - 70, y, { size: 44, align: 'right', seed: 40 + i });
+    y += 62;
+  });
+  y += 30;
+  const circ = '①②③④⑤⑥';
+  RECIPE.steps.forEach(([jp, en], i) => {
+    hand(ctx, circ[i], 104, y, { size: 44, color: RED, seed: 50 + i });
+    hand(ctx, jp, 162, y, { size: 40, seed: 60 + i });
+    hand(ctx, en, 166, y + 40, { font: 'Caveat', size: 34, color: PENCIL, seed: 70 + i });
+    y += 92;
+  });
+  hand(ctx, 'あまさ ひかえめでも おいしい', W - 70, H - 46, { size: 34, color: RED, align: 'right', seed: 90 });
+}
+
+// ------------------------------------------------------------------ memo pad
+export function drawNotepad(ctx, W, H, { title, steps, now, done = [], progress = 1 } = {}) {
+  ctx.fillStyle = '#fbf8f1'; ctx.fillRect(0, 0, W, H);
+  fibers(ctx, W, H, 3, 0.03);
+  ctx.strokeStyle = 'rgba(110,160,200,0.30)'; ctx.lineWidth = 1.5;
+  for (let x = 24; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 24; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  hand(ctx, title || 'メモ', 54, 104, { size: 58, weight: 600, seed: 5 });
+  (steps || []).forEach((s, i) => {
+    const y = 210 + i * 104;
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.globalAlpha = 0.8;
+    ctx.strokeRect(54, y - 34, 36, 36); ctx.globalAlpha = 1;
+    const isNow = i === now;
+    hand(ctx, s[0], 112, y, { size: 42, weight: isNow ? 600 : 400, seed: 100 + i, color: i < now ? 'rgba(38,48,63,0.55)' : INK });
+    if (s[1]) hand(ctx, s[1], 114, y + 40, { font: 'Caveat', size: 32, color: PENCIL, seed: 120 + i });
+    if (done[i]) stroke(ctx, [[58, y - 18], [70, y - 4], [96, y - 46]], { width: 6, seed: 7 + i, upto: i === now - 1 ? progress : 1 });
+    if (isNow) stroke(ctx, [[36, y - 14], [44, y - 14]], { color: RED, width: 8, seed: 9 });
+  });
+}
+
+// ------------------------------------------------------------------ scale LCD
+const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
+function digit(ctx, ch, x, y, w, h, on, ghost) {
+  const t = w * 0.17, sk = w * 0.12;
+  const P = (px, py) => [x + px + (1 - py / h) * sk, y + py];
+  const segs = {
+    a: [[t * 0.6, 0], [w - t * 0.6, 0], [w - t * 1.4, t], [t * 1.4, t]],
+    d: [[t * 1.4, h - t], [w - t * 1.4, h - t], [w - t * 0.6, h], [t * 0.6, h]],
+    g: [[t * 0.9, h / 2], [t * 1.6, h / 2 - t / 2], [w - t * 1.6, h / 2 - t / 2], [w - t * 0.9, h / 2], [w - t * 1.6, h / 2 + t / 2], [t * 1.6, h / 2 + t / 2]],
+    f: [[0, t * 0.6], [t, t * 1.4], [t, h / 2 - t * 0.6], [0, h / 2 - t * 0.1]],
+    e: [[0, h / 2 + t * 0.1], [t, h / 2 + t * 0.6], [t, h - t * 1.4], [0, h - t * 0.6]],
+    b: [[w - t, t * 1.4], [w, t * 0.6], [w, h / 2 - t * 0.1], [w - t, h / 2 - t * 0.6]],
+    c: [[w - t, h / 2 + t * 0.6], [w, h / 2 + t * 0.1], [w, h - t * 0.6], [w - t, h - t * 1.4]],
+  };
+  const lit = SEG[ch] ?? '';
+  for (const [k, poly] of Object.entries(segs)) {
+    const isOn = on && lit.includes(k);
+    if (!isOn && !ghost) continue;
+    ctx.fillStyle = isOn ? 'rgba(24,32,26,0.92)' : 'rgba(24,32,26,0.06)';
+    ctx.beginPath(); poly.forEach(([px, py], i) => { const [qx, qy] = P(px, py); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); }); ctx.closePath(); ctx.fill();
+  }
+}
+
+export function drawLCD(ctx, W, H, { on = false, grams = 0, unit = 'g', blink = false } = {}) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  if (on) { g.addColorStop(0, '#b4bca2'); g.addColorStop(1, '#9ea78b'); } else { g.addColorStop(0, '#5b6153'); g.addColorStop(1, '#4b5045'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const txt = on ? (blink ? '8888' : String(Math.max(-999, Math.min(9999, Math.round(grams)))).padStart(4, ' ')) : '    ';
+  const dw = W * 0.15, dh = H * 0.62, x0 = W * 0.1, y0 = H * 0.19;
+  [...txt].forEach((ch, i) => digit(ctx, ch, x0 + i * dw * 1.28, y0, dw, dh, on, true));
+  if (on) {
+    ctx.fillStyle = 'rgba(24,32,26,0.85)'; ctx.font = `600 ${H * 0.28}px ZenMaru`; ctx.fillText(unit, W * 0.86, H * 0.78);
+    ctx.font = `500 ${H * 0.12}px ZenMaru`; ctx.fillText('▲0', W * 0.06, H * 0.16);
+  }
+  // glass sheen
+  const s = ctx.createLinearGradient(0, 0, W, H);
+  s.addColorStop(0, 'rgba(255,255,255,0.10)'); s.addColorStop(0.45, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = s; ctx.fillRect(0, 0, W, H);
+}

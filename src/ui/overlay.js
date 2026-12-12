@@ -147,6 +147,9 @@ export class Overlay {
         } else if (it.type === 'drag-down') {
           pts = [[s.x, s.y - S], [s.x + 4, s.y], [s.x, s.y + S]];
           tip = [s.x + 2, s.y - S + ph * 2 * S];
+        } else if (it.type === 'drag-up') {
+          pts = [[s.x, s.y + S], [s.x - 4, s.y], [s.x, s.y - S]];
+          tip = [s.x - 2, s.y + S - ph * 2 * S];
         } else if (it.type === 'back-forth') {
           pts = [[s.x - S, s.y], [s.x, s.y - 6], [s.x + S, s.y]];
           const k = Math.sin(it.t * 3) * 0.5 + 0.5; tip = [s.x - S + k * 2 * S, s.y - Math.sin(k * Math.PI) * 6];

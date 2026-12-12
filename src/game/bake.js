@@ -1,0 +1,159 @@
+import * as THREE from 'three';
+import { B } from '../core/assets.js';
+import { TABLE_Y, yaw } from './kitchen.js';
+import { tween, wait, arc, ease } from './motion.js';
+
+/** Browning for a bake of `min` minutes at 170°C: 12 is golden, 8 pale, 16 dark. */
+export const bakeAmount = (min) => Math.min(1.7, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
+
+/** Apply a bake to every cookie (dev skip path, or the end of the time-lapse). */
+export async function bakeCookies(s, minutes, instant = false) {
+  const amt = bakeAmount(minutes), cs = s.state.cookies;
+  await Promise.all(cs.map((c) => c.vol.ops([{ op: 'prepBake' }], { nomesh: true })));
+  if (instant) {
+    for (const c of cs) { const u = c.vol.material.userData.uniforms; u.uBake.value = amt; u.uDone.value = Math.min(1, minutes / 11); }
+    await Promise.all(cs.map((c) => c.vol.ops([{ op: 'finishBake', amount: amt, spread: 0.05 * Math.min(1, minutes / 10), sink: 0.06 }])));
+  }
+  s.state.bake = { minutes, amount: amt };
+}
+
+/** While the oven works, the table gets cleared for plating (tools back to the counter by the sink). */
+function tidyTable(s) {
+  const k = s.k;
+  const put = (name, x, y, z, deg) => { const o = k.p[name]; if (!o) return; k.scene.attach(o); o.position.copy(B(x, y, z)); o.quaternion.copy(yaw(deg)); };
+  put('Scale', 0.52, 2.86, 0.85, 8);
+  const bowl = k.p.Bowl, sc = k.p.Scale;
+  bowl.position.set(sc.position.x, sc.position.y + 0.0265, sc.position.z);
+  put('Board', 0.95, 2.95, 0.85, 3);
+  if (s.sheetPivot) { s.sheet.dispose(); s.sheetPivot.removeFromParent(); s.sheetPivot = null; s.sheet = null; }
+  if (s.state.face) { s.state.face.vol.dispose(); s.state.face.pivot.removeFromParent(); s.state.face = null; }
+  put('Skewer', 2.08, 2.66, 0.85, 12);
+  put('ChocoChips', 1.12, 1.36, TABLE_Y, 3);
+  put('Strawberry', 1.27, 1.40, TABLE_Y, 6);
+}
+
+function ovenBits(apt) {
+  if (apt._ovenBits) return apt._ovenBits;
+  const bits = { lamp: null, glass: apt.ovenGlass };
+  apt.scene.traverse((o) => { if (o.isMesh && o.material?.name === 'OvenLamp') bits.lamp = o.material; });
+  if (bits.lamp) bits.lamp.emissive = new THREE.Color(1, 0.3, 0.1);
+  return (apt._ovenBits = bits);
+}
+
+export async function phaseBake(s) {
+  const apt = s.game.apartment, k = s.k, tray = k.p.Tray, N = apt.nodes;
+  const bits = ovenBits(apt);
+  s.say('Into the toaster oven. One-seventy.', 'トースターへ。170度');
+  await s.station('oven', { duration: 1.7 });
+  // door
+  const door = N.Oven_Door;
+  const handle = () => door.localToWorld(new THREE.Vector3(0, 0.18, 0.03));
+  let h = s.hint('open the door', '扉をあける', handle, { offset: [-150, -40] });
+  const g = s.ov.gesture('drag-down', { anchor: handle, size: 34 });
+  await s.click(door, 'oven door', 'トースターの扉');
+  h.remove(); g.remove();
+  apt.hinges.Oven_Door.toggle(true);
+  await wait(0.5);
+  // tray: lift off the table, in front of the oven, slide onto the rack
+  const slot = N.Oven_TraySlot.getWorldPosition(new THREE.Vector3());
+  const front = slot.clone().add(new THREE.Vector3(0, 0.025, 0.3));
+  await arc(tray, { pos: front, quat: yaw(0) }, { dur: 1.2, height: 0.16, squash: 0 });
+  s.audio.play('tray', { vol: 0.35, rate: 1.1 });
+  await tween(0.6, (e) => tray.position.lerpVectors(front, slot.clone().add(new THREE.Vector3(0, -0.0012, 0)), e), ease.inOut);
+  s.audio.play('tray', { vol: 0.5, rate: 0.9 });
+  k.scene.attach(tray);
+  await wait(0.25);
+  apt.hinges.Oven_Door.toggle(false);
+  await wait(0.45);
+  await s.station('ovenClose', { duration: 1.0 });
+  // temperature: she sets it, the dial clicks round
+  const temp = N.Oven_DialTemp, timer = N.Oven_DialTime;
+  const tTarget = -((170 - 80) / (250 - 80)) * (Math.PI * 1.5);
+  await tween(0.7, (e) => { temp.rotation.z = tTarget * e; }, ease.out);
+  for (let i = 0; i < 4; i++) s.audio.play('knob', { vol: 0.25, rate: 1.2, delay: i * 0.1 });
+  // timer: wind it by dragging around the knob; one minute per tick, 15 at most
+  s.say('Twelve minutes. Wind the timer.', 'タイマーを12分に');
+  const tc = () => timer.getWorldPosition(new THREE.Vector3());
+  h = s.hint('drag the timer round', 'タイマーを回す', tc, { offset: [26, -40] });
+  const g2 = s.ov.gesture('circle', { anchor: tc, size: 26 });
+  const MAXA = (300 * Math.PI) / 180, PER = MAXA / 15;
+  let ang = 0, minutes = 0;
+  const screenAngle = () => {
+    const c = s.ov.project(tc());
+    return Math.atan2(s.input.px.y - c.y, s.input.px.x - c.x);
+  };
+  minutes = await new Promise((res) => {
+    let a0 = null, ang0 = 0;
+    const off = k.clickable(timer, {
+      label: 'timer', jp: 'タイマー', lift: 0,
+      onDown: () => { a0 = screenAngle(); ang0 = ang; g2.remove(); },
+      onDrag: () => {
+        if (a0 == null) return;
+        let d = screenAngle() - a0;
+        if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2;
+        const na = THREE.MathUtils.clamp(ang0 + d, 0, MAXA);
+        const m0 = Math.round(ang / PER), m1 = Math.round(na / PER);
+        if (m1 !== m0) s.audio.play('knob', { vol: 0.3, rate: 1 + m1 * 0.015 });
+        ang = na; timer.rotation.z = -ang;
+        h.el.innerHTML = `${m1} min<small>${m1}分</small>`;
+      },
+      onUp: () => {
+        a0 = null;
+        const m = Math.round(ang / PER);
+        if (m >= 4) { off(); res(m); }
+        else if (m > 0) s.say('Longer. Cookies are not toast.', 'もっと長く。トーストじゃないんだから');
+      },
+    });
+  });
+  h.remove(); g2.remove();
+  if (minutes < 10) s.say('Pale and soft it is.', '白っぽめ、やわらかめね');
+  else if (minutes > 13) s.say('Dark and toasty. Brave.', 'こんがり濃いめ。勇気あるね');
+  // bake: elements glow, the timer winds back down, the cookies brown and spread
+  const amt = bakeAmount(minutes);
+  await Promise.all(s.state.cookies.map((c) => c.vol.ops([{ op: 'prepBake' }], { nomesh: true })));
+  const hum = s.audio.loop('oven_hum', { vol: 0.35, bus: 'sfx' });
+  const tick = s.audio.loop('timer_tick', { vol: 0.22, bus: 'sfx' });
+  if (bits.lamp) bits.lamp.emissiveIntensity = 2.5;
+  tidyTable(s);
+  const dur = 4 + minutes * 0.55;
+  let spread = false, sniffed = false;
+  await tween(dur, (e, t) => {
+    const heat = Math.min(1, t * 6) * (t > 0.97 ? (1 - t) / 0.03 : 1);
+    if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 2.2 * heat * (0.92 + Math.sin(t * 90) * 0.04);
+    apt.ovenHeat = heat;
+    timer.rotation.z = -ang * (1 - t);
+    const b = amt * Math.pow(t, 1.2);
+    for (const c of s.state.cookies) { const u = c.vol.material.userData.uniforms; u.uBake.value = b; u.uDone.value = Math.min(1, (minutes / 11) * t); }
+    if (!spread && t > 0.5) {
+      spread = true;
+      for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: 0.05 * Math.min(1, minutes / 10), sink: 0.06 }]);
+    }
+    if (!sniffed && t > 0.62) { sniffed = true; s.audio.play('sniff', { vol: 0.4 }); s.say('Butter smell. Finally.', 'バターのにおい。やっと'); }
+  }, ease.linear);
+  hum.stop(0.6); tick.stop(0.1);
+  if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 0;
+  apt.ovenHeat = 0;
+  if (bits.lamp) bits.lamp.emissiveIntensity = 0;
+  s.audio.play('oven_ding', { vol: 0.7 });
+  s.state.bake = { minutes, amount: amt };
+  await wait(0.8);
+  apt.hinges.Oven_Door.toggle(true);
+  await wait(0.6);
+  // out onto the table to cool, steam curling off
+  await tween(0.55, (e) => tray.position.lerpVectors(slot, front, e), ease.inOut);
+  s.audio.play('tray', { vol: 0.45 });
+  const rest = B(1.98, 1.49, TABLE_Y);
+  await arc(tray, { pos: rest, quat: yaw(1) }, { dur: 1.2, height: 0.16, squash: 0.02 });
+  k.scene.attach(tray);
+  apt.hinges.Oven_Door.toggle(false);
+  s.audio.play('tray', { vol: 0.5, rate: 0.85 });
+  const steamEnd = performance.now() + 5000;
+  const steam = s.game.engine.add(() => {
+    if (performance.now() > steamEnd) { steam(); return; }
+    if (Math.random() < 0.35) {
+      const c = s.state.cookies[(Math.random() * s.state.cookies.length) | 0];
+      if (c) s.bowl._spawnDust(c.holder.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.008, 0)), 1, 0.03);
+    }
+  });
+  s.game.profile.stat('baked');
+}

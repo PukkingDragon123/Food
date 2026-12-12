@@ -5,6 +5,7 @@ import {
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { PainterlyEffect } from './painterly.js';
+import { isAwake } from './activity.js';
 
 /** Renderer + post stack + main loop. Single shared engine for every scene. */
 export class Engine {
@@ -12,7 +13,13 @@ export class Engine {
     const r = this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: true,
     });
-    this.quality = Math.min(window.devicePixelRatio || 1, 1.75);
+    const qp = new URLSearchParams(location.search);
+    this.lite = qp.has('lite');     // ?lite: functional tests on a software rasteriser (no AO/brush/AA, lazy shadows)
+    // resolution scale: starts at the screen's density (capped) and adapts to the GPU at runtime
+    this.maxQuality = this.lite ? 0.3 : qp.has('fast') ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.quality = this.maxQuality;
+    this.adaptive = !this.lite && !qp.has('fast') && !qp.has('fixed');
+    this._ft = { sum: 0, n: 0, best: 1, cool: 2, ceil: this.maxQuality };
     r.setPixelRatio(this.quality);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -35,18 +42,22 @@ export class Engine {
       aoRadius: 0.22, distanceFalloff: 0.35, intensity: 2.2, color: new THREE.Color(0x1a0f08),
       halfRes: true, depthAwareUpsampling: true, aoSamples: 12, denoiseSamples: 8, denoiseRadius: 10, gammaCorrection: false,
     });
-    comp.addPass(ao);
+    if (!this.lite) comp.addPass(ao);
 
     this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 1.0, focusRange: 0.6, bokehScale: 0.0, resolutionScale: 0.5 });
     this.bloom = new BloomEffect({ intensity: 0.22, luminanceThreshold: 0.86, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.72 });
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-    comp.addPass(new EffectPass(this.camera, this.dof, this.bloom, this.tone));
+    comp.addPass(this.lite ? new EffectPass(this.camera, this.tone) : new EffectPass(this.camera, this.dof, this.bloom, this.tone));
 
     const paper = new THREE.TextureLoader().load('/assets/ui/paper_grain.png');
     this.painterly = new PainterlyEffect(paper);
-    comp.addPass(new EffectPass(this.camera, this.painterly));
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
-    comp.addPass(new EffectPass(this.camera, this.smaa));
+    if (!this.lite) {
+      comp.addPass(new EffectPass(this.camera, this.painterly));
+      comp.addPass(new EffectPass(this.camera, this.smaa));
+    }
+    r.shadowMap.autoUpdate = false;     // see activity.js: shadows re-render while things move
+    this._frame = 0;
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -80,11 +91,40 @@ export class Engine {
 
   _loop() {
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 1 / 20);
+    const raw = this.timer.getDelta();
+    const dt = Math.min(raw, 1 / 20);
     this.time += dt;
     for (const fn of this.updaters) fn(dt, this.time);
     if (this.camera.aspect !== this.width / this.height) { this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix(); }
+    if (isAwake() || this._frame % 24 === 0) this.renderer.shadowMap.needsUpdate = true;
+    this._frame++;
     this.composer.render(dt);
+    if (this.adaptive) this._adapt(this.timer.getDelta() || 0, raw);
+  }
+
+  /**
+   * Adaptive resolution: hold ~60 fps (or the display's rate if slower is impossible) by scaling the
+   * render resolution between 55% and the screen density. Steps are rare and small so they never pulse.
+   */
+  _adapt(_, raw) {
+    const f = this._ft;
+    if (!(raw > 0) || raw > 0.25) return;                      // tab switches and loading stalls
+    f.best = Math.min(f.best * 1.0005 + 1e-5, raw);              // ~ the display's frame interval
+    f.sum += raw; f.n++;
+    f.cool -= raw;
+    if (f.cool > 0 || f.n < 45) return;
+    const avg = f.sum / f.n;
+    f.sum = 0; f.n = 0;
+    const target = Math.max(f.best, 1 / 60) * 1.12;
+    let q = this.quality;
+    if (avg > target * 1.08) { q = Math.max(0.55, q * Math.max(0.8, Math.sqrt(target / avg))); f.ceil = Math.min(f.ceil, this.quality); }
+    else if (avg < target * 0.92 && q < f.ceil) q = Math.min(f.ceil, q * 1.06);
+    else if (avg < target * 0.92 && q < this.maxQuality) { f.ceil = Math.min(this.maxQuality, f.ceil + 0.05); return; }
+    if (Math.abs(q - this.quality) < 0.02) return;
+    this.quality = q;
+    this.renderer.setPixelRatio(q);
+    this.resize();
+    f.cool = 2.5;
   }
 
   /** Focus (depth of field) in meters; bokeh 0 disables. */
@@ -99,8 +139,6 @@ export class Engine {
   aoScale(dist) {
     const r = Math.min(0.22, Math.max(0.012, dist * 0.16));
     Object.assign(this.ao.configuration, { aoRadius: r, distanceFalloff: r * 1.6, intensity: dist < 0.5 ? 1.6 : 2.2 });
-    // the brush softens room-scale shots; on close food it would smear crumbs and sugar
-    if (this.painterly) this.painterly.uniforms.get('uPaint').value = dist < 0.5 ? 0.16 : dist < 1.2 ? 0.3 : 0.42;
   }
 
   snapshot(type = 'image/jpeg', q = 0.92) { return this.renderer.domElement.toDataURL(type, q); }

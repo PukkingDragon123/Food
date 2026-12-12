@@ -1,0 +1,324 @@
+import * as THREE from 'three';
+import { B } from '../core/assets.js';
+import { Kitchen, TABLE_Y, yaw } from './kitchen.js';
+import { Bowl } from './bowl.js';
+import { Scale } from './scale.js';
+import { tween, wait, arc, ease, updateTweens } from './motion.js';
+import { canvasMaterial } from './props.js';
+import { drawRecipeCard, drawNotepad, RECIPE } from './paper.js';
+import { phaseCream, phaseEgg, phaseFlour } from './prep.js';
+import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './board.js';
+import { phaseBake } from './bake.js';
+import { phasePlate, phasePhoto, phaseEat } from './finish.js';
+
+const PHASES = ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
+const NOTE_STEPS = [['材料をそろえる', 'gather ingredients'], ...RECIPE.steps];
+const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
+
+// where each ingredient rests on the prep table (Blender xy, yaw)
+export const HOME = {
+  Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
+  Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3],
+};
+const REQUIRED = { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'] };
+const OPTIONAL = { pantry: ['Strawberry', 'ChocoChips'] };
+const LABEL = {
+  Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
+  Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'],
+};
+
+/** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
+export class CookieSession {
+  constructor(game) {
+    this.game = game;
+    this.state = { have: new Set(), cookies: [], bake: 0 };
+  }
+
+  async init() {
+    const g = this.game;
+    g.engine.add((dt) => updateTweens(dt));
+    this.k = await new Kitchen(g).setup();
+    this.bowl = await new Bowl(g, this.k).init();
+    this.scale = new Scale(g, this.k, () => this.bowl.grams);
+    setupCutters(this);
+    g.rig.parallax = 0.25;            // close work: the view should not drift with the hand
+    const cardMesh = Object.values(this.k.p.RecipeCard.parts).find((o) => o.userData.canvas === 'recipe');
+    if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9 }); await drawRecipeCard(c.ctx, 1050, 1480); c.tex.needsUpdate = true; }
+    const pageMesh = Object.values(this.k.p.Notepad.parts).find((o) => o.userData.canvas === 'notepad');
+    if (pageMesh) this.page = canvasMaterial(pageMesh, 824, 1128, { rough: 0.92 });
+    this.note(0);
+    return this;
+  }
+
+  // ------------------------------------------------------------------ helpers
+  get rig() { return this.game.rig; }
+  get ov() { return this.game.overlay; }
+  get audio() { return this.game.audio; }
+  get input() { return this.game.input; }
+  station(name, opts) { return this.rig.goToStation(this.game.apartment.stations[name], opts); }
+  view(f, opts = {}) { return this.rig.goTo(f.pos, f.target, { fov: f.fov, ...opts }); }
+
+  /** The hedgehog's lines. Until she is on set, her voice comes from just beside the view. */
+  say(text, jp = '', o = {}) {
+    const cam = this.game.engine.camera;
+    const anchor = o.anchor || (() => cam.localToWorld(new THREE.Vector3(0.12, 0.07, -0.5)));
+    return this.ov.say(text, { jp, anchor, voice: 'squeak', ...o });
+  }
+
+  hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }
+
+  /** Memo pad on the table: tick off finished steps with a pencil stroke. */
+  note(i) {
+    this.noteIdx = i;
+    if (!this.page) return;
+    const done = NOTE_STEPS.map((_, k) => k < i);
+    const draw = (p) => { drawNotepad(this.page.ctx, 824, 1128, { title: 'くまさんクッキー', steps: NOTE_STEPS, now: i, done, progress: p }); this.page.tex.needsUpdate = true; };
+    if (i > 0) { tween(0.6, (k) => draw(k), ease.out); this.audio.play('page_turn', { vol: 0.12, rate: 1.4 }); } else draw(1);
+  }
+
+  /** Resolve when obj is clicked (with hover lift + label). */
+  click(obj, label, jp, o = {}) {
+    return new Promise((res) => {
+      const off = this.k.clickable(obj, { label, jp, ...o, onClick: (hit) => { off(); res(hit); } });
+    });
+  }
+
+  anyClick() { return new Promise((res) => { const off = this.input.on((t) => { if (t === 'up') { off(); res(); } }); }); }
+
+  // ------------------------------------------------------------------ run
+  async run(from = 'recipe') {
+    const start = Math.max(0, PHASES.indexOf(from));
+    if (start > 0) await this.skipTo(PHASES[start]);
+    for (let i = start; i < PHASES.length; i++) {
+      const ph = PHASES[i];
+      this.phase = ph;
+      this.note(NOTE_OF[ph]);
+      window.__phase = ph;
+      await this['phase_' + ph]();
+    }
+  }
+
+  /** Dev/test: arrange the world as if earlier phases were played. */
+  async skipTo(ph) {
+    const idx = PHASES.indexOf(ph);
+    const k = this.k;
+    if (idx > PHASES.indexOf('unpack')) {
+      for (const n of [...REQUIRED.fridge, ...REQUIRED.pantry]) this._putHome(n);
+      this.state.have = new Set([...REQUIRED.fridge, ...REQUIRED.pantry]);
+      k.p.Basket.position.copy(B(2.42, 1.3, 0)); k.p.Basket.quaternion.copy(yaw(-30));
+    }
+    // batched: one worker round trip per stage instead of one per stroke
+    const swirl = (n, r, step, o) => Array.from({ length: n }, (_, i) => { const a = i * step; return { op: 'smudge', c: [0.105 + Math.cos(a) * r, 0.013, 0.105 + Math.sin(a) * r], r: 0.02, delta: [-Math.sin(a) * 0.006, 0, Math.cos(a) * 0.006], flourKeep: 0.9, ...o }; });
+    const BOWLC = { c: [0.105, 0.002, 0.105], r0: 0.0465, ax: 0.0565, ay: 0.0814 };
+    if (idx > PHASES.indexOf('cream')) {
+      this.scale.power(true);
+      this.bowl.parts = { butter: 50, sugar: 40 }; this.bowl.grams = 90;
+      await this.bowl.ops([{ op: 'ball', c: [0.105, 0.016, 0.1], r: [0.03, 0.014, 0.024], color: [238, 214, 150], lump: 0.0015, k: 0 },
+        { op: 'ball', c: [0.11, 0.024, 0.1], r: [0.03, 0.012, 0.028], color: [250, 246, 236], lump: 0.001, k: 0.006 }, { op: 'contain', ...BOWLC },
+        ...swirl(40, 0.03, 0.7, { mix: 0.4, toward: [251, 238, 204], towardK: 0.08, puff: 0.00005, bowl: BOWLC })], { nomesh: true });
+    }
+    if (idx > PHASES.indexOf('egg')) {
+      this.bowl.parts.egg = 50; this.bowl.grams += 50;
+      await this.bowl.ops([{ op: 'ball', c: [0.1, 0.03, 0.11], r: [0.03, 0.007, 0.026], color: [236, 178, 64], lump: 0.0004, k: 0.008 }, { op: 'contain', ...BOWLC },
+        ...swirl(30, 0.035, 0.8, { mix: 0.5, bowl: BOWLC })], { nomesh: true });
+    }
+    if (idx > PHASES.indexOf('flour')) {
+      this.bowl.parts.flour = 110; this.bowl.grams += 110;
+      await this.bowl.ops([{ op: 'ball', c: [0.105, 0.03, 0.105], r: [0.045, 0.02, 0.045], color: [240, 222, 182], lump: 0.002, k: 0.01 }, { op: 'contain', ...BOWLC }], { nomesh: true });
+      this.state.doughInfo = await this.bowl.gather();
+    } else await this.bowl.vol.remesh();
+    const { skipBoard } = await import('./board.js');
+    await skipBoard(this, ph);
+  }
+
+  _putHome(name) {
+    const o = this.k.p[name], h = HOME[name];
+    this.scene().attach(o);
+    o.position.copy(B(h[0], h[1], TABLE_Y)); o.quaternion.copy(yaw(h[2]));
+    if (name === 'Eggs' && o.parts.Eggs_Lid) this._eggLidHinge(o);
+  }
+
+  scene() { return this.k.scene; }
+
+  // ------------------------------------------------------------------ phases: recipe
+  async phase_recipe() {
+    const { k } = this;
+    await this.station('fridge', { duration: 1.8 });
+    this.say("Recipe's on the fridge. Read it before you touch anything.", 'レシピは冷蔵庫。さわる前に読んでね');
+    const cardPos = () => k.card.getWorldPosition(new THREE.Vector3());
+    const h = this.hint('read the recipe', 'レシピを読む', cardPos, { circle: 46 });
+    await this.click(k.card, 'recipe card', 'レシピ');
+    h.remove();
+    this.audio.play('page_turn', { vol: 0.4 });
+    const home = { parent: k.card.parent, pos: k.card.position.clone(), quat: k.card.quaternion.clone() };
+    const cam = this.game.engine.camera;
+    const readPose = () => {
+      const pos = cam.localToWorld(new THREE.Vector3(0.0, -0.005, -0.235));
+      const m = new THREE.Matrix4().lookAt(pos, cam.position, cam.up);
+      const quat = new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+      return { pos, quat };
+    };
+    await arc(k.card, readPose, { dur: 0.75, height: 0.03, squash: 0 });
+    const follow = this.game.engine.add(() => { const p = readPose(); k.card.position.lerp(p.pos, 0.2); k.card.quaternion.slerp(p.quat, 0.2); });
+    await wait(0.4);
+    const h2 = this.hint('click to pin it back', 'クリックでもどす', () => cam.localToWorld(new THREE.Vector3(0.05, -0.085, -0.3)));
+    await this.anyClick();
+    h2.remove(); follow();
+    await arc(k.card, () => {
+      home.parent.updateWorldMatrix(true, false);
+      const pos = home.pos.clone().applyMatrix4(home.parent.matrixWorld);
+      const quat = home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat);
+      return { pos, quat };
+    }, { dur: 0.7, height: 0.02, squash: 0 });
+    home.parent.attach(k.card);
+    this.audio.play('wood_tap', { vol: 0.35, rate: 1.6 });
+    this.ov.setRecipe('くまさんクッキー', 'little bear cookies', NOTE_STEPS.map((s) => s[0]));
+    this.ov.setStep(0);
+    this.ov.tuck(true);
+  }
+
+  // ------------------------------------------------------------------ phases: gather
+  holdBasket() {
+    const b = this.k.p.Basket, cam = this.game.engine.camera;
+    const pose = () => ({ pos: cam.localToWorld(new THREE.Vector3(0.2, -0.36, -0.62)),
+      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, -0.25, 0.04))) });
+    this.basketSlots = [];
+    return arc(b, pose, { dur: 0.9, height: 0.25, squash: 0 }).then(() => {
+      cam.attach(b);
+      this.audio.play('cloth', { vol: 0.3 });
+    });
+  }
+
+  /** Lay an item flat in the basket, stacking on whatever is already there. */
+  basketPose(item) {
+    const b = this.k.p.Basket;
+    const lie = ['Flour', 'Sugar', 'ChocoChips', 'Strawberry'].includes(item.name);
+    const q = lie ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.3)) : yaw((Math.random() - 0.5) * 30);
+    const tmp = item.clone(); tmp.position.set(0, 0, 0); tmp.quaternion.copy(q); tmp.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(tmp);
+    const size = bb.getSize(new THREE.Vector3());
+    const slots = [[-0.09, 0.02], [0.09, -0.03], [-0.07, -0.05], [0.1, 0.05], [0.0, 0.0], [-0.1, 0.06], [0.06, 0.0]];
+    const [sx, sz] = slots[this.basketSlots.length % slots.length];
+    let floor = (b.tags.inner_floor ?? 0.012);
+    for (const s of this.basketSlots) {
+      if (Math.abs(s.x - sx) < (s.w + size.x) / 2 && Math.abs(s.z - sz) < (s.d + size.z) / 2) floor = Math.max(floor, s.top);
+    }
+    const local = new THREE.Vector3(sx, floor - bb.min.y, sz);
+    this.basketSlots.push({ x: sx, z: sz, w: size.x, d: size.z, top: floor + size.y });
+    return { local, quat: q };
+  }
+
+  async toBasket(name) {
+    const item = this.k.p[name], b = this.k.p.Basket;
+    const { local, quat } = this.basketPose(item);
+    this.audio.play(name === 'Eggs' ? 'tray' : name === 'Cocoa' ? 'wood_tap' : 'paper_bag', { vol: 0.35, rate: 1.2 });
+    await arc(item, () => ({ pos: b.localToWorld(local.clone()), quat: b.getWorldQuaternion(new THREE.Quaternion()).multiply(quat) }), { dur: 0.75, height: 0.16, spin: 0.6, squash: 0.06 });
+    b.attach(item);
+    this.audio.play(name === 'Eggs' ? 'plate_set' : 'cardboard', { vol: 0.4, rate: name === 'Eggs' ? 1.6 : 1 });
+    this.state.have.add(name);
+  }
+
+  async collect(names, optional = []) {
+    const { k } = this;
+    const all = [...names, ...optional];
+    const offs = [];
+    const need = new Set(names);
+    let doneRes;
+    const done = new Promise((r) => { doneRes = r; });
+    for (const n of all) {
+      const [en, jp] = LABEL[n];
+      offs.push(k.clickable(k.p[n], { label: en + (optional.includes(n) ? ' (extra)' : ''), jp, onClick: () => {
+        offs[all.indexOf(n)]?.();
+        need.delete(n);
+        this.toBasket(n).then(() => { if (!need.size) doneRes(); });
+      } }));
+    }
+    await done;
+    return () => offs.forEach((f) => f());
+  }
+
+  async phase_gather() {
+    const { apt } = { apt: this.game.apartment }, k = this.k;
+    await this.holdBasket();
+    // fridge
+    const door = apt.nodes.Fridge_Door;
+    const handlePos = () => door.localToWorld(new THREE.Vector3(-0.5, 0.15, 0.06));
+    let h = this.hint('open the fridge', '冷蔵庫をあける', handlePos);
+    const g = this.ov.gesture('tap', { anchor: handlePos, size: 40 });
+    await this.click(door, 'fridge', '冷蔵庫');
+    h.remove(); g.remove();
+    apt.hinges.Fridge_Door.toggle(true);
+    this.station('fridgeIn', { duration: 1.2 });
+    this.say('Butter and eggs. Top shelf.', 'バターとたまご。上の段ね');
+    let release = await this.collect(REQUIRED.fridge);
+    release();
+    apt.hinges.Fridge_Door.toggle(false);
+    // pantry
+    await this.station('pantry', { duration: 1.6 });
+    const pdoor = apt.nodes.Pantry_DoorR;
+    h = this.hint('open the pantry', '棚をあける', () => pdoor.getWorldPosition(new THREE.Vector3()));
+    await new Promise((res) => {
+      const offs = ['Pantry_DoorL', 'Pantry_DoorR'].map((n) => this.k.clickable(apt.nodes[n], { label: 'pantry', jp: 'パントリー', onClick: () => { offs.forEach((f) => f()); res(); } }));
+    });
+    h.remove();
+    apt.hinges.Pantry_DoorL.toggle(true); apt.hinges.Pantry_DoorR.toggle(true);
+    this.station('pantryIn', { duration: 1.1 });
+    this.say('Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ');
+    release = await this.collect(REQUIRED.pantry, OPTIONAL.pantry);
+    const basketPos = () => k.p.Basket.getWorldPosition(new THREE.Vector3());
+    h = this.hint('to the table', 'テーブルへ', basketPos, { offset: [-150, -60] });
+    this.say("That's everything. Table.", 'これでぜんぶ。テーブルへ');
+    await this.click(k.p.Basket, 'to the table', 'テーブルへ');
+    release(); h.remove();
+    apt.hinges.Pantry_DoorL.toggle(false); apt.hinges.Pantry_DoorR.toggle(false);
+  }
+
+  // ------------------------------------------------------------------ phases: unpack
+  _eggLidHinge(pack) {
+    const lid = pack.parts.Eggs_Lid;
+    if (!lid || lid.userData.pivot) return;
+    lid.geometry.computeBoundingBox();
+    const bb = lid.geometry.boundingBox;
+    const pivot = new THREE.Group();
+    pivot.position.set(lid.position.x, lid.position.y + bb.min.y, lid.position.z + bb.min.z);   // back edge
+    lid.parent.add(pivot);
+    pivot.attach(lid);
+    lid.userData.pivot = pivot;
+  }
+
+  async phase_unpack() {
+    const k = this.k, b = k.p.Basket;
+    const tablePose = { pos: B(1.98, 1.46, TABLE_Y), quat: yaw(84) };
+    this.station('prep', { duration: 1.9 });
+    await arc(b, tablePose, { dur: 1.2, height: 0.2, squash: 0.03 });
+    this.scene().attach(b);
+    this.audio.play('tray', { vol: 0.4, rate: 0.8 });
+    this.say('Unpack. Everything has a spot.', 'ならべてね');
+    const items = [...this.state.have];
+    await new Promise((res) => {
+      let left = items.length;
+      for (const n of items) {
+        const off = k.clickable(k.p[n], { label: LABEL[n][0], jp: LABEL[n][1], onClick: () => {
+          off();
+          const h = HOME[n];
+          arc(k.p[n], { pos: B(h[0], h[1], TABLE_Y), quat: yaw(h[2]) }, { dur: 0.7, height: 0.12, squash: 0.05 }).then(() => {
+            this.scene().attach(k.p[n]);
+            if (n === 'Eggs') this._eggLidHinge(k.p[n]);
+            this.audio.play(n === 'Eggs' ? 'plate_set' : 'cardboard', { vol: 0.35, rate: 1.1 });
+            if (--left === 0) res();
+          });
+        } });
+      }
+    });
+    await arc(b, { pos: B(2.42, 1.3, 0), quat: yaw(-30) }, { dur: 1.0, height: 0.1, squash: 0.02 });
+    this.scene().attach(b);
+    this.audio.play('cardboard', { vol: 0.3, rate: 0.7 });
+  }
+}
+
+for (const [name, fn] of Object.entries({ phaseCream, phaseEgg, phaseFlour, phaseKnead, phaseRoll, phaseCut, phaseDecorate, phaseBake, phasePlate, phasePhoto, phaseEat })) {
+  const key = 'phase_' + name.slice(5).toLowerCase();
+  CookieSession.prototype[key] = function () { return fn(this); };
+}
+
+export { PHASES };

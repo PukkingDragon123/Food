@@ -1,0 +1,12 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { readFileSync } from 'node:fs';
+const [file, matName, webp] = process.argv.slice(2);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+const doc = await io.read(file);
+const mat = doc.getRoot().listMaterials().find((m) => m.getName() === matName);
+const tex = mat.getBaseColorTexture();
+console.log('old', tex.getMimeType(), tex.getSize(), tex.getImage().byteLength);
+tex.setImage(new Uint8Array(readFileSync(webp))).setMimeType('image/webp');
+console.log('new', tex.getSize(), tex.getImage().byteLength);
+await io.write(file, doc);

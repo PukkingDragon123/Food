@@ -2,9 +2,8 @@ import { Effect, EffectAttribute, BlendFunction } from 'postprocessing';
 import { Uniform, Vector2, Vector3, RepeatWrapping } from 'three';
 
 /**
- * Crumbcraft "soft painterly finish": a light-touch generalized Kuwahara (paint
- * flattening that preserves edges), warm ink edges, paper tooth & pigment
- * granulation, split-tone grade, halation-friendly vignette and film grain.
+ * Crumbcraft final grade: a clean, photographic finish (gentle split tone, soft S-curve, light vignette,
+ * fine film grain). The paint/paper looks only switch on for memories (photo replays).
  * Runs after tone mapping (display-referred).
  */
 const frag = /* glsl */`
@@ -47,36 +46,26 @@ vec3 kuwahara(vec2 uv) {
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // subtle lens chromatic fringe toward the edges
-  vec2 cd = (uv - 0.5) * 0.0016;
-  vec3 base = vec3(texture2D(inputBuffer, uv + cd).r, inputColor.g, texture2D(inputBuffer, uv - cd).b) * uExposure;
-  vec3 col = mix(base, kuwahara(uv) * uExposure, uPaint);
-
-  // warm ink edges from luminance gradient (soft, sparse)
-  vec2 px = 1.0 / uRes;
+  vec3 base = inputColor.rgb * uExposure;
+  vec3 col = base;
   float l = luma(base);
-  float lx = luma(texture2D(inputBuffer, uv + vec2(px.x * 1.5, 0.)).rgb) - luma(texture2D(inputBuffer, uv - vec2(px.x * 1.5, 0.)).rgb);
-  float ly = luma(texture2D(inputBuffer, uv + vec2(0., px.y * 1.5)).rgb) - luma(texture2D(inputBuffer, uv - vec2(0., px.y * 1.5)).rgb);
-  float edge = smoothstep(0.06, 0.32, length(vec2(lx, ly)));
-  col = mix(col, col * vec3(0.62, 0.5, 0.42), edge * uInk);
-
-  // paper tooth: pigment settles in paper valleys, more in mid/darks
-  vec2 puv = uv * uRes / 1024.0;
-  float paper = texture2D(uPaper, puv).r;
-  float gran = (paper - 0.5) * uPaperAmt;
-  col *= 1.0 + gran * (0.55 + 0.9 * (1.0 - l));
-  col += (paper - 0.5) * uPaperAmt * 0.05;
+  // the soft paint and paper looks are reserved for memories (photo replays); live play stays photographic
+  if (uPaint > 0.001) col = mix(col, kuwahara(uv) * uExposure, uPaint);
+  if (uPaperAmt > 0.001) {
+    float paper = texture2D(uPaper, uv * uRes / 1024.0).r;
+    col *= 1.0 + (paper - 0.5) * uPaperAmt * (0.55 + 0.9 * (1.0 - l));
+  }
 
   // split tone grade (input is linear, post tone-map): cool shadows, warm creamy highlights, no lift
   float lc = luma(col);
-  col = mix(col, col * uShadowTint, (1.0 - smoothstep(0.0, 0.16, lc)) * 0.55);
-  col = mix(col, col * uHighTint, smoothstep(0.22, 0.9, lc) * 0.5);
+  col = mix(col, col * uShadowTint, (1.0 - smoothstep(0.0, 0.16, lc)) * 0.3);
+  col = mix(col, col * uHighTint, smoothstep(0.22, 0.9, lc) * 0.3);
   // gentle filmic S-curve in display space
   vec3 pc = pow(max(col, 0.0), vec3(1.0 / 2.2));
-  pc = mix(pc, pc * pc * (3.0 - 2.0 * pc), 0.16);
+  pc = mix(pc, pc * pc * (3.0 - 2.0 * pc), 0.08);
   col = pow(pc, vec3(2.2));
   lc = luma(col);
-  col = max(mix(vec3(lc), col, 1.07), 0.0);
+  col = max(mix(vec3(lc), col, 1.04), 0.0);
 
   // memory mode: faded film, warm, soft
   if (uMemory > 0.001) {
@@ -104,11 +93,11 @@ export class PainterlyEffect extends Effect {
       blendFunction: BlendFunction.NORMAL,
       attributes: EffectAttribute.CONVOLUTION,
       uniforms: new Map([
-        ['uPaint', new Uniform(0.42)],
-        ['uInk', new Uniform(0.22)],
-        ['uPaperAmt', new Uniform(0.07)],
-        ['uGrain', new Uniform(0.028)],
-        ['uVignette', new Uniform(0.55)],
+        ['uPaint', new Uniform(0)],
+        ['uInk', new Uniform(0)],
+        ['uPaperAmt', new Uniform(0)],
+        ['uGrain', new Uniform(0.012)],
+        ['uVignette', new Uniform(0.32)],
         ['uTime', new Uniform(0)],
         ['uMemory', new Uniform(0)],
         ['uExposure', new Uniform(1)],

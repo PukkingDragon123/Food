@@ -8,8 +8,6 @@ assets_src/*.blend1
 assets_src/textures/
 assets_src/models/
 assets_src/*.blend
-# rebuilt by tools/blender/build_apartment.py (committed once the detailed rebuild lands)
-public/assets/models/apartment.glb
 public/assets/lightmaps/
 assets_src/fonts/*.ttf
 assets_src/hdri/

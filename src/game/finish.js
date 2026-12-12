@@ -1,0 +1,358 @@
+import * as THREE from 'three';
+import { B } from '../core/assets.js';
+import { TABLE_Y, yaw } from './kitchen.js';
+import { tween, wait, arc, ease } from './motion.js';
+import { save, pack } from '../core/save.js';
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _rc = new THREE.Raycaster();
+const PLATE_AT = () => B(1.6, 1.13, TABLE_Y);
+
+function rayHit(s, objs) {
+  _rc.setFromCamera(s.input.ndc, s.game.engine.camera);
+  return _rc.intersectObjects(objs, true)[0] || null;
+}
+
+function plateSurface(s) {
+  const p = s.k.p.PlateRinka;
+  return { c: p.getWorldPosition(new THREE.Vector3()), y: p.getWorldPosition(new THREE.Vector3()).y + (p.tags.food_surface ?? 0.0116), r: p.tags.radius ?? 0.088 };
+}
+
+// ------------------------------------------------------------------ plate
+export async function phasePlate(s) {
+  const k = s.k, plate = k.p.PlateRinka;
+  s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
+  await s.station('plates', { duration: 1.7 });
+  const h = s.hint('kohiki rinka plate', '粉引きの輪花皿', () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
+  await s.click(plate, 'kohiki plate', '粉引きの輪花皿');
+  h.remove();
+  s.audio.play('ceramic_clink', { vol: 0.45 });
+  s.station('table', { duration: 1.8 });
+  await arc(plate, { pos: PLATE_AT(), quat: yaw(4) }, { dur: 1.5, height: 0.25, squash: 0 });
+  k.scene.attach(plate);
+  s.audio.play('plate_set', { vol: 0.6 });
+  // arrangement: a loose ring, then the rest leaning on top
+  const P = plateSurface(s);
+  const ring = 5, R = 0.046;
+  const spots = [];
+  for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2 + 0.3; spots.push({ x: Math.cos(a) * R, z: Math.sin(a) * R, lift: 0, tilt: 0, yaw: (Math.random() - 0.5) * 0.5 }); }
+  spots.push({ x: 0.004, z: 0.002, lift: 0.0055, tilt: 0.07, yaw: 0.2 });
+  for (let i = 0; i < 6; i++) { const a = i * 2.1 + 0.9; spots.push({ x: Math.cos(a) * R * 0.75, z: Math.sin(a) * R * 0.75, lift: 0.0065 + i * 0.001, tilt: 0.11, yaw: Math.random() * 6 }); }
+  const cookies = s.state.cookies.filter((c) => c.vol && !c.eaten);
+  s.state.plated = [];
+  s.say('Click a cookie to move it. Plate when you are done.', 'クッキーをクリックで移動。できたらお皿をクリック');
+  await new Promise((res) => {
+    let n = 0;
+    const offs = [];
+    const finish = () => { offs.forEach((f) => f()); res(); };
+    for (const c of cookies) {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: 'クッキー', lift: 0.004, onClick: () => {
+        const sp = spots[n++];
+        if (!sp) return;
+        k.lifts.delete(c.holder);
+        const q = plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
+        const pos = plate.localToWorld(new THREE.Vector3(sp.x, 0, sp.z)); pos.y = P.y + sp.lift;
+        s.audio.play('cloth', { vol: 0.12, rate: 1.6 });
+        arc(c.holder, { pos, quat: q }, { dur: 0.7, height: 0.12, squash: 0.06 }).then(() => {
+          plate.attach(c.holder);
+          s.audio.play('ceramic_clink', { vol: 0.2, rate: 1.5 + Math.random() * 0.3 });
+          s.state.plated.push(c);
+          if (s.state.plated.length === cookies.length) finish();
+        });
+      } }));
+    }
+    offs.push(k.clickable(plate.parts.Plate_Rinka || plate, { label: 'done plating', jp: '盛りつけ完了', lift: 0, onClick: () => { if (s.state.plated.length) finish(); } }));
+  });
+  s.say('Cute. Very cute. Unbearably cute.', 'かわいい。とても');
+}
+
+// ------------------------------------------------------------------ photo
+function viewfinder() {
+  const el = document.createElement('div');
+  el.className = 'viewfinder';
+  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i><span class="vf-info"></span>';
+  document.getElementById('hud').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  return el;
+}
+
+/** Pin a print of the photo on the gallery wall: paper, a strip of washi tape, the picture. */
+async function pinPrint(s, url, index) {
+  const apt = s.game.apartment, st = apt.stations.gallery;
+  if (!st) return;
+  const dir = st.target.clone().sub(st.pos).normalize();
+  _rc.set(st.pos, dir);
+  const meshes = [];
+  apt.scene.traverse((o) => { if (o.isMesh && o.visible) meshes.push(o); });
+  const hit = _rc.intersectObjects(meshes, false)[0];
+  if (!hit) return;
+  const img = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = url; });
+  const W = 0.15, Hh = W * (img.height / img.width);
+  const c = document.createElement('canvas'); c.width = 640; c.height = Math.round(640 * (Hh + 0.024) / (W + 0.016));
+  const x = c.getContext('2d');
+  x.fillStyle = '#f4efe6'; x.fillRect(0, 0, c.width, c.height);
+  const pad = Math.round(c.width * 0.05);
+  x.drawImage(img, pad, pad, c.width - pad * 2, c.height - pad * 2.6);
+  x.fillStyle = 'rgba(60,40,30,0.75)'; x.font = '26px "Zen Kurenaido", serif';
+  const d = new Date();
+  x.fillText(`くまさんクッキー  ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, pad, c.height - pad * 0.75);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const geo = new THREE.PlaneGeometry(W + 0.016, Hh + 0.024, 12, 12);
+  const pa = geo.attributes.position;
+  for (let i = 0; i < pa.count; i++) { const px = pa.getX(i), py = pa.getY(i); pa.setZ(i, 0.0012 * Math.sin(px * 30 + py * 21) + 0.002 * (py / Hh) ** 2); }   // the paper curls a little
+  geo.computeVertexNormals();
+  const print = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, side: THREE.DoubleSide }));
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const col = index % 4, row = Math.floor(index / 4) % 3;
+  const right = new THREE.Vector3().crossVectors(UP, n).normalize();
+  const at = hit.point.clone().addScaledVector(n, 0.004).addScaledVector(right, (col - 1.5) * 0.19).add(new THREE.Vector3(0, 0.12 - row * 0.17, 0));
+  print.position.copy(at);
+  print.lookAt(at.clone().add(n));
+  print.rotateZ((Math.random() - 0.5) * 0.12);
+  print.castShadow = true; print.receiveShadow = true;
+  const tape = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.016), new THREE.MeshStandardMaterial({ color: 0xe9b7a8, roughness: 0.8, transparent: true, opacity: 0.82 }));
+  tape.position.set(0, (Hh + 0.024) / 2 - 0.002, 0.0008); tape.rotation.z = 0.08;
+  print.add(tape);
+  apt.scene.add(print);
+}
+
+export async function phasePhoto(s) {
+  const k = s.k, eng = s.game.engine, rig = s.rig;
+  const P = plateSurface(s);
+  const target = P.c.clone().setY(P.y + 0.012);
+  const st = { yaw: 0.15, pitch: 0.62, dist: 0.4, fov: 34, ty: target.clone(), focus: 0.4 };
+  const place = () => {
+    const pos = st.ty.clone().add(new THREE.Vector3(Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), Math.cos(st.yaw) * Math.cos(st.pitch)).multiplyScalar(st.dist));
+    return pos;
+  };
+  await rig.goTo(place(), st.ty, { fov: st.fov, duration: 1.4 });
+  const par = rig.parallax, br = rig.breath;
+  rig.parallax = 0; rig.breath = 0.35;
+  s.say('Picture! Before I eat them all.', '食べちゃう前に写真！');
+  const vf = viewfinder();
+  const info = vf.querySelector('.vf-info');
+  const h = s.hint('drag to frame · wheel to zoom · click to focus · L lamp · space to shoot', 'ドラッグで構図・クリックでピント・Lでライト・スペースで撮影', () => target.clone().add(new THREE.Vector3(0.11, 0.06, 0)), { offset: [30, -60], life: 9 });
+  eng.focus(st.dist, 0.07, 1.6);
+  let last = null, dragged = 0, shots = 0;
+  const offIn = s.input.on((t, d) => {
+    if (t === 'down') { last = s.input.px.clone(); dragged = 0; }
+    if (t === 'up') {
+      if (dragged < 6) {   // click: focus where you point
+        const meshes = []; k.scene.traverse((o) => { if (o.isMesh && o.visible && !o.isInstancedMesh) meshes.push(o); });
+        const hit = rayHit(s, meshes);
+        if (hit) { st.focus = hit.distance; s.audio.play('knob', { vol: 0.08, rate: 2.2 }); }
+      }
+      last = null;
+    }
+    if (t === 'wheel') st.dist = THREE.MathUtils.clamp(st.dist * (1 + d * 0.08), 0.16, 0.9);
+    if (t === 'key' && (d === 'l' || d === 'L')) { s.game.apartment.lampOn(!s.game.apartment.lamp); s.audio.play('lighter_click', { vol: 0.3 }); }
+  });
+  const shoot = async () => {
+    s.audio.play('shutter', { vol: 0.7 });
+    const flash = document.createElement('div'); flash.className = 'flash'; document.body.appendChild(flash);
+    eng.composer.render(0.016);
+    const url = eng.snapshot('image/jpeg', 0.9);
+    requestAnimationFrame(() => flash.classList.add('go'));
+    setTimeout(() => flash.remove(), 900);
+    // keep the dish: every voxel of every cookie, where it sits on which plate, and the picture
+    const plate = k.p.PlateRinka;
+    const cookies = await Promise.all(s.state.plated.map(async (c) => {
+      const d = await c.vol.exportData();
+      const buf = {};
+      for (const key of ['d', 'col', 'paint', 'mat', 'expo', 'depth0', 'flour']) buf[key] = await pack(new Uint8Array(d[key].buffer.slice(0)));
+      const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.holder.matrixWorld);
+      return { shape: c.shape, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray() };
+    }));
+    const id = 'dish_' + Date.now();
+    await save.set('dishes', id, { id, recipe: 'animal_cookies', plate: 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
+    const photos = await save.all('photos').catch(() => []);
+    await save.set('photos', id, { id, dish: id, url, cam: { yaw: st.yaw, pitch: st.pitch, dist: st.dist, focus: st.focus }, date: Date.now() }).catch(() => {});
+    const pr = document.createElement('div'); pr.className = 'print';
+    pr.innerHTML = `<img src="${url}"><span>くまさんクッキー</span>`;
+    document.getElementById('hud').appendChild(pr);
+    requestAnimationFrame(() => pr.classList.add('in'));
+    setTimeout(() => { pr.classList.add('out'); setTimeout(() => pr.remove(), 900); }, 2600);
+    pinPrint(s, url, photos.length);
+    shots++;
+  };
+  await new Promise((res) => {
+    const offKey = s.input.on((t, d) => {
+      if (t === 'key' && (d === ' ' || d === 'Enter')) shoot().then(() => { offKey(); res(); });
+    });
+    const loop = eng.add((dt) => {
+      if (s.input.down && last) {
+        const dx = s.input.px.x - last.x, dy = s.input.px.y - last.y;
+        dragged += Math.abs(dx) + Math.abs(dy);
+        st.yaw -= dx * 0.006; st.pitch = THREE.MathUtils.clamp(st.pitch + dy * 0.004, 0.12, 1.45);
+        last.copy(s.input.px);
+      }
+      rig.set(place(), st.ty, st.fov);
+      const want = st.focus;
+      eng.focus(want, Math.max(0.03, want * 0.16), 1.6);
+      info.textContent = `f/2.8 · ${Math.round(st.dist * 100)}cm · ${s.game.apartment.lamp ? 'lamp' : 'window'}`;
+      if (shots) { loop(); }
+    });
+  });
+  offIn(); h.remove();
+  vf.classList.remove('on'); setTimeout(() => vf.remove(), 600);
+  rig.parallax = par; rig.breath = br;
+  s.say('Going on the wall.', '壁に飾っとくね');
+  s.game.profile.stat('photos');
+  await wait(1.2);
+}
+
+// ------------------------------------------------------------------ eat
+class Crumbs {
+  constructor(scene, floor) {
+    const g = new THREE.IcosahedronGeometry(1, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i); v.multiplyScalar(0.7 + Math.sin(v.x * 7.1 + v.y * 3.3) * 0.18 + Math.cos(v.z * 5.7) * 0.12); v.y *= 0.62; p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals();
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.82, flatShading: true }), 600);
+    this.mesh.count = 0; this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(this.mesh);
+    this.list = []; this.floor = floor;
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3();
+  }
+  spawn(p, color, vel) {
+    if (this.list.length >= 600) this.list.shift();
+    const c = { p: p.clone(), v: vel, r: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6), w: new THREE.Vector3().randomDirection().multiplyScalar(14), s: 0.0005 + Math.random() * 0.0013, sleep: false, col: new THREE.Color().setRGB(...color.map((x) => (x / 255) ** 2.2)) };
+    this.list.push(c);
+    this.mesh.setColorAt(this.list.length - 1, c.col);
+  }
+  update(dt, onLand) {
+    const L = this.list;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i];
+      if (!c.sleep) {
+        c.v.y -= 9.81 * dt; c.p.addScaledVector(c.v, dt);
+        c.r.x += c.w.x * dt; c.r.y += c.w.y * dt; c.r.z += c.w.z * dt;
+        const fy = this.floor(c.p) + c.s * 0.5;
+        if (c.p.y < fy) {
+          c.p.y = fy;
+          if (Math.abs(c.v.y) > 0.25) onLand?.(c);
+          c.v.y = -c.v.y * 0.22; c.v.x *= 0.5; c.v.z *= 0.5; c.w.multiplyScalar(0.4);
+          if (Math.abs(c.v.y) < 0.05) { c.sleep = true; c.v.set(0, 0, 0); }
+        }
+      }
+      this._q.setFromEuler(c.r); this._s.setScalar(c.s);
+      this.mesh.setMatrixAt(i, this._m.compose(c.p, this._q, this._s));
+      this.mesh.setColorAt(i, c.col);
+    }
+    this.mesh.count = L.length;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** Crumb colour: surface bits carry the bake, the inside stays pale and toasty. */
+function crumbColor(r, g, b, depth, bake) {
+  const crust = depth < 2 ? 1 : depth < 4 ? 0.5 : 0.15;
+  const k = Math.min(1, bake * 0.75) * crust;
+  return [r + (176 - r) * k, g + (112 - g) * k, b + (56 - b) * k].map((x) => Math.max(0, Math.min(255, x * (0.96 + Math.random() * 0.08))));
+}
+
+export async function phaseEat(s) {
+  const k = s.k, cam = s.game.engine.camera, eng = s.game.engine;
+  const P = plateSurface(s);
+  const crumbs = s.crumbs || (s.crumbs = new Crumbs(k.scene, (p) => (Math.hypot(p.x - P.c.x, p.z - P.c.z) < P.r ? P.y : TABLE_Y)));
+  const offCr = eng.add((dt) => crumbs.update(dt, () => { if (Math.random() < 0.2) s.audio.play('crumbs', { vol: 0.06, rate: 1.4 }); }));
+  await s.station('table', { duration: 1.2 });
+  s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
+  const bake = s.state.bake?.amount ?? 0.82;
+  let eaten = 0;
+  for (;;) {
+    const left = s.state.plated.filter((c) => !c.eaten);
+    if (!left.length) break;
+    const c = await new Promise((res) => {
+      const offs = left.map((ck) => k.clickable(ck.holder, { label: eaten ? 'another' : 'eat', jp: eaten ? 'もう一枚' : '食べる', lift: 0.005, onClick: () => { offs.forEach((f) => f()); if (doneOff) doneOff(); res(ck); } }));
+      let doneOff = null;
+      if (eaten) doneOff = k.clickable(k.p.PlateRinka.parts.Plate_Rinka || k.p.PlateRinka, { label: 'save the rest', jp: '残りはとっておく', lift: 0, onClick: () => { offs.forEach((f) => f()); doneOff(); res(null); } });
+    });
+    if (!c) break;
+    k.lifts.delete(c.holder);
+    // bring it up to the camera, top toward you, ears up
+    const home = { parent: c.holder.parent, pos: c.holder.position.clone(), quat: c.holder.quaternion.clone() };
+    const hold = { pull: 0 };
+    const pose = () => ({
+      pos: cam.localToWorld(new THREE.Vector3(0.0, -0.022, -0.17 + hold.pull)),
+      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.42)),
+    });
+    s.audio.play('cloth', { vol: 0.15, rate: 1.3 });
+    await arc(c.holder, pose, { dur: 0.75, height: 0.05, squash: 0 });
+    const follow = eng.add(() => { const p = pose(); c.holder.position.lerp(p.pos, 0.25); c.holder.quaternion.slerp(p.quat, 0.25); });
+    eng.focus(0.17, 0.05, 1.8);
+    const v = c.vol;
+    const info0 = await v.info();
+    v.mesh.geometry.computeBoundingBox();
+    const bb = v.mesh.geometry.boundingBox, ctr = bb.getCenter(new THREE.Vector3());
+    const Rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2;
+    const midY = (bb.min.y + bb.max.y) / 2;
+    const h = eaten === 0 ? s.hint('click: small bite · hold: big bite', 'クリックでひとくち・長押しで大きく', () => cam.localToWorld(new THREE.Vector3(0.06, -0.05, -0.3)), { offset: [10, 10], life: 6 }) : null;
+    let bites = 0;
+    for (;;) {
+      // where you click is where you bite
+      const press = await new Promise((res) => {
+        let t0 = 0, hit = null;
+        const off = s.input.on((t) => {
+          if (t === 'down') { hit = rayHit(s, [v.mesh]); t0 = performance.now(); }
+          if (t === 'up') { off(); res({ hit, held: (performance.now() - t0) / 1000 }); }
+        });
+      });
+      const L = press.hit ? v.mesh.worldToLocal(press.hit.point.clone()) : ctr.clone().add(new THREE.Vector3(0, 0, Rad));
+      const big = press.held > 0.32;
+      const r = big ? 0.0118 : 0.0078;
+      const out = new THREE.Vector3(L.x - ctr.x, 0, L.z - ctr.z);
+      if (out.lengthSq() < 1e-8) out.set(0, 0, 1);
+      out.normalize();
+      const reach = Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55);
+      const bc = new THREE.Vector3(ctr.x, midY, ctr.z).addScaledVector(out, reach + r * 0.42);
+      await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
+      s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
+      s.rig.shake(big ? 0.004 : 0.0025);
+      const res = await v.ops([{ op: 'bite', c: [bc.x, bc.y, bc.z], dir: [-out.x, 0, -out.z], r }]);
+      const cr = res?.results?.[0]?.crumbs || [];
+      for (let i = 0; i < cr.length; i += 7) {
+        if (Math.random() > (big ? 0.75 : 0.5)) continue;
+        const wp = v.mesh.localToWorld(new THREE.Vector3(cr[i], cr[i + 1], cr[i + 2]));
+        const vel = new THREE.Vector3((Math.random() - 0.5) * 0.25, Math.random() * 0.25, (Math.random() - 0.5) * 0.25).add(new THREE.Vector3(0, -0.1, 0.12).applyQuaternion(cam.quaternion));
+        crumbs.spawn(wp, crumbColor(cr[i + 3], cr[i + 4], cr[i + 5], cr[i + 6], bake), vel);
+      }
+      tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
+      setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
+      bites++;
+      if (bites === 1 && eaten === 0) setTimeout(() => s.say(['Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ'][0], 'ふちはサクッ、中はほろっ'), 900);
+      h?.remove();
+      const inf = await v.info();
+      if (inf.volume < info0.volume * 0.16) {
+        await wait(0.35);
+        await v.ops([{ op: 'bite', c: [ctr.x, midY, ctr.z], dir: [0, 0, 1], r: Rad * 1.4 }]);
+        s.audio.play('crunch_eat', { vol: 0.5 });
+        break;
+      }
+    }
+    follow();
+    c.eaten = true;
+    v.dispose();
+    c.holder.removeFromParent();
+    void home;
+    eaten++;
+    s.game.profile.stat('cookies_eaten');
+    eng.focus(1.2, 0.5, 0);
+    if (eaten === 1) s.say('Another? Or save the rest. For me.', 'もう一枚？ 残りは私の');
+  }
+  offCr();
+  // reward: first time this recipe is finished, plus a little for eating it fresh
+  const prof = s.game.profile;
+  const first = !prof.data.unlocked.animal_cookies_done;
+  const gain = (first ? 800 : 0) + eaten * 60;
+  prof.data.unlocked.animal_cookies_done = true;
+  prof.data.yen += gain;
+  prof.data.skills.cutout_cookies = (prof.data.skills.cutout_cookies || 0) + 1;
+  await prof.store();
+  s.ov.showYen(prof.data.yen, gain);
+  s.ov.caption('Recipe complete — little bear cookies', 'くまさんクッキー　かんせい', 4.5);
+  s.say('Not bad, roommate. Not bad at all.', 'やるじゃん、ルームメイト');
+  await wait(2.5);
+}

@@ -20,6 +20,7 @@ const rig = new CameraRig(engine.camera, input);
 const profile = new Profile();
 const game = { engine, input, audio, overlay, rig, profile, params };
 window.game = game;
+if (import.meta.env.DEV) window.THREE = THREE;
 
 const bar = document.querySelector('.loader-bar span');
 onProgress((p) => { bar.style.width = `${Math.round(p * 100)}%`; });
@@ -29,6 +30,7 @@ async function boot() {
   const apt = game.apartment = new Apartment(engine, audio, input);
   await apt.load();
   engine.setScene(apt.scene, engine.camera);
+  if (engine.lite) apt.scene.traverse((o) => { if (o.isLight && !o.isDirectionalLight && !o.isHemisphereLight) o.visible = false; });
   const st = apt.stations[params.get('station') || 'overview'];
   rig.set(st.pos, st.target, st.fov);
   engine.add((dt) => { input.update(dt); apt.update(dt); rig.update(dt); });
@@ -38,6 +40,14 @@ async function boot() {
   apt.captureEnvironment();
   engine.start();
   if (params.get('lab')) await runLab(game);
+  if (params.get('play')) {
+    const { CookieSession } = await import('./game/session.js');
+    const ses = game.session = await new CookieSession(game).init();
+    document.getElementById('loader').classList.add('done');
+    window.__ready = true;
+    await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
+    return;
+  }
   document.getElementById('loader').classList.add('done');
   window.__ready = true;
 }

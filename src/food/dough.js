@@ -1,3 +1,4 @@
+import { wake } from '../core/activity.js';
 import * as THREE from 'three';
 import { createDoughMaterial } from './doughMaterial.js';
 
@@ -91,6 +92,7 @@ export class DoughVolume {
     this.mesh.geometry = geo;
     old.dispose();
     this.version++;
+    wake();
     this.onMesh?.(this);
   }
 

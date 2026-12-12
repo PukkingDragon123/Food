@@ -1,3 +1,4 @@
+import { wake } from './activity.js';
 import * as THREE from 'three';
 
 /**
@@ -60,7 +61,12 @@ export class Input {
     const item = { obj, ...h };
     obj.traverse((o) => { o.userData._interact = item; });
     this.items.push(item);
-    return () => { this.items = this.items.filter((i) => i !== item); };
+    return () => {
+      this.items = this.items.filter((i) => i !== item);
+      obj.traverse((o) => { if (o.userData._interact === item) delete o.userData._interact; });   // no stale ownership
+      if (this.hovered === item) { this.hovered = null; this._applyCursor(null); }
+      if (this.active === item) this.active = null;
+    };
   }
 
   unregister(obj) { this.items = this.items.filter((i) => i.obj !== obj); }
@@ -72,23 +78,26 @@ export class Input {
   }
 
   _move(e) {
+    wake();
     this._setPx(e);
     if (e.pressure && e.pointerType === 'pen') this.pressure = e.pressure;
     if (this.active && this.active.onDrag) this.active.onDrag(this._dragInfo());
   }
 
   _down(e) {
+    wake();
     if (!this.enabled) return;
     this._setPx(e);
     this.down = true; this.button = e.button; this.holdTime = 0;
     this._downPx = this.px.clone();
     this.emit('down', e);
     const hit = this.pick();
-    if (hit && hit.item.onDown && (!hit.item.enabled || hit.item.enabled())) {
-      this.active = hit.item;
-      this.active._hit = hit;
+    const it = hit && hit.item;
+    if (it && (it.onDown || it.onClick || it.onDrag || it.onUp) && (!it.enabled || it.enabled())) {
+      this.active = it;
+      it._hit = hit;
       this.cursorEl.classList.add('grab');
-      hit.item.onDown(hit, e);
+      it.onDown?.(hit, e);
     }
   }
 

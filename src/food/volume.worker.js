@@ -6,6 +6,8 @@
  * eating and saving all just work on one representation.
  * Meshing: surface nets with gradient normals + volumetric cavity term.
  */
+import { sd2 } from './shapes.js';
+
 const vols = new Map();
 
 // ---------------------------------------------------------------- noise
@@ -38,39 +40,6 @@ function sdCapsule(px, py, pz, ax, ay, az, bx, by, bz, r) {
   const pax = px - ax, pay = py - ay, paz = pz - az, bax = bx - ax, bay = by - ay, baz = bz - az;
   const h = clamp((pax * bax + pay * bay + paz * baz) / Math.max(1e-12, bax * bax + bay * bay + baz * baz), 0, 1);
   return Math.hypot(pax - bax * h, pay - bay * h, paz - baz * h) - r;
-}
-
-// 2D cookie-cutter outlines (units: meters, centered); smooth unions of circles/ellipses
-const C = (x, z, r) => ({ t: 'c', x, z, r });
-const E = (x, z, rx, rz, a = 0) => ({ t: 'e', x, z, rx, rz, a });
-const SHAPES = {
-  circle: { parts: [C(0, 0, 0.03)], k: 0 },
-  bear: { parts: [E(0, 0.002, 0.03, 0.027), C(-0.022, -0.022, 0.0115), C(0.022, -0.022, 0.0115)], k: 0.006 },
-  cat: { parts: [E(0, 0.004, 0.03, 0.026), E(-0.019, -0.022, 0.009, 0.014, -0.45), E(0.019, -0.022, 0.009, 0.014, 0.45)], k: 0.004 },
-  bunny: { parts: [E(0, 0.01, 0.026, 0.023), E(-0.011, -0.03, 0.0075, 0.02, -0.12), E(0.011, -0.03, 0.0075, 0.02, 0.12)], k: 0.005 },
-  seal: { parts: [E(0, 0, 0.032, 0.024), E(-0.022, 0.016, 0.012, 0.007, 0.6), E(0.022, 0.016, 0.012, 0.007, -0.6)], k: 0.007 },
-  hedgehog: { parts: [E(0.004, 0.0, 0.03, 0.024), E(-0.026, 0.006, 0.013, 0.01, 0.3), C(0.012, -0.018, 0.012), C(0.026, -0.008, 0.01), C(-0.004, -0.022, 0.011)], k: 0.006 },
-  heart: { parts: [C(-0.013, -0.008, 0.016), C(0.013, -0.008, 0.016), E(0, 0.01, 0.016, 0.02)], k: 0.006, heart: true },
-};
-function sd2(shape, x, z) {
-  const S = SHAPES[shape] || SHAPES.circle;
-  let d = 1e9;
-  for (const p of S.parts) {
-    let v;
-    if (p.t === 'c') v = Math.hypot(x - p.x, z - p.z) - p.r;
-    else {
-      const ca = Math.cos(p.a), sa = Math.sin(p.a);
-      const lx = (x - p.x) * ca + (z - p.z) * sa, lz = -(x - p.x) * sa + (z - p.z) * ca;
-      const k0 = Math.hypot(lx / p.rx, lz / p.rz), k1 = Math.hypot(lx / (p.rx * p.rx), lz / (p.rz * p.rz));
-      v = k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(p.rx, p.rz);
-    }
-    d = smin(d, v, S.k);
-  }
-  if (S.heart) { // pointed bottom
-    const tip = Math.abs(x) * 1.15 + (z - 0.034) * 0.9;
-    d = smin(d, Math.max(tip, -z - 0.005) , 0.004);
-  }
-  return d;
 }
 
 // ---------------------------------------------------------------- volume
@@ -316,6 +285,115 @@ const OPS = {
     post.push(o.newId);
     return { origin: [offx, offy, offz] };
   },
+  /** Whisk / spatula stroke: drag material along the tool, blend colour and flour toward the local mean,
+   * optionally aerate (creaming lifts the surface), then keep everything inside the bowl. */
+  smudge(v, o) { // {c, r, delta, mix, puff, flourKeep, bowl}
+    const [cx, cy, cz] = o.c, r = o.r;
+    if (o.delta && (o.delta[0] || o.delta[1] || o.delta[2])) OPS.grab(v, o);
+    let sr = 0, sg = 0, sb = 0, sf = 0, n = 0;
+    v.each(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, (i, x, y, z) => {
+      if (v.d[i] > 0 || Math.hypot(x - cx, y - cy, z - cz) > r) return;
+      sr += v.col[i * 3]; sg += v.col[i * 3 + 1]; sb += v.col[i * 3 + 2]; sf += v.flour[i]; n++;
+    });
+    if (n) {
+      sr /= n; sg /= n; sb /= n; sf = (sf / n) * (o.flourKeep ?? 0.92);
+      const mix = o.mix ?? 0.3, puff = o.puff ?? 0;
+      v.each(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, (i, x, y, z) => {
+        const t = Math.hypot(x - cx, y - cy, z - cz) / r;
+        if (t >= 1) return;
+        const w = (1 - t * t) ** 2;
+        if (v.d[i] < v.h * 2) {
+          const k = mix * w;
+          v.col[i * 3] = Math.round(v.col[i * 3] + (sr - v.col[i * 3]) * k);
+          v.col[i * 3 + 1] = Math.round(v.col[i * 3 + 1] + (sg - v.col[i * 3 + 1]) * k);
+          v.col[i * 3 + 2] = Math.round(v.col[i * 3 + 2] + (sb - v.col[i * 3 + 2]) * k);
+          v.flour[i] = Math.round(v.flour[i] + (sf - v.flour[i]) * k);
+          if (o.toward) {   // creaming lightens butter; dough tightens toward its final colour
+            const tk = (o.towardK ?? 0.05) * w;
+            for (let c = 0; c < 3; c++) v.col[i * 3 + c] = Math.round(v.col[i * 3 + c] + (o.toward[c] - v.col[i * 3 + c]) * tk);
+          }
+        }
+        if (puff && v.d[i] < v.h * 3) v.d[i] -= puff * w;
+      });
+    }
+    if (o.bowl) OPS.contain(v, { ...o.bowl, box: [cx - r * 2, 0, cz - r * 2, cx + r * 2, (v.ny - 1) * v.h, cz + r * 2] });
+  },
+  /** Intersect with a bowl's inner surface: flat floor of radius r0, quarter-ellipse wall (ax wide, ay tall). */
+  contain(v, o) { // {c:[x,y,z] inner floor centre, r0, ax, ay, box?}
+    const [cx, cy, cz] = o.c, r0 = o.r0, ax = o.ax, ay = o.ay;
+    const b = o.box || [0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h];
+    v.each(b[0], b[1], b[2], b[3], b[4], b[5], (n, x, y, z) => {
+      const q = Math.max(Math.hypot(x - cx, z - cz) - r0, 0), py = y - cy - ay;
+      let e;
+      if (py > 0) e = q - ax;
+      else {
+        const k0 = Math.hypot(q / ax, py / ay), k1 = Math.hypot(q / (ax * ax), py / (ay * ay));
+        e = k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(ax, ay);
+      }
+      const sd = Math.max(e, cy - y);
+      if (v.d[n] < sd) v.d[n] = sd;
+    });
+  },
+  /** Kneading fold, animated: the far half of the dough turns over a hinge on the top surface. */
+  foldBegin(v) {
+    v._snap = { d: v.d.slice(), col: v.col.slice(), paint: v.paint.slice(), mat: v.mat.slice(), flour: v.flour.slice() };
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y1 = 0;   // dough bounds: the fold only touches what can move
+    for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
+      if (v.d[v.idx(i, j, k)] >= 0) continue;
+      if (i < x0) x0 = i; if (i > x1) x1 = i; if (k < z0) z0 = k; if (k > z1) z1 = k; if (j > y1) y1 = j;
+    }
+    v._snap.box = [x0, x1, z0, z1, y1];
+  },
+  foldStep(v, o) { // {f:[x,z], n:[nx,nz] (toward the far side), top, theta}
+    const S = v._snap;
+    if (!S) return;
+    const { nx, ny, nz, h } = v;
+    const fx = o.f[0], fz = o.f[1], ux = o.n[0], uz = o.n[1], top = o.top;
+    const ct = Math.cos(o.theta), st = Math.sin(o.theta);
+    const near = (x, y, z) => Math.round(clamp(x / h, 0, nx - 1)) + nx * (Math.round(clamp(y / h, 0, ny - 1)) + ny * Math.round(clamp(z / h, 0, nz - 1)));
+    const [bx0, bx1, bz0, bz1, by1] = S.box, pad = by1 + 3;
+    const I0 = Math.max(0, bx0 - pad), I1 = Math.min(nx - 1, bx1 + pad), K0 = Math.max(0, bz0 - pad), K1 = Math.min(nz - 1, bz1 + pad);
+    const J1 = Math.min(ny - 1, Math.ceil((2 * top) / h) + 3);
+    for (let k = K0; k <= K1; k++) for (let j = 0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
+      const x = i * h, y = j * h, z = k * h, n = i + nx * (j + ny * k);
+      const s = (x - fx) * ux + (z - fz) * uz;
+      const dn = Math.max(S.d[n], s);
+      const yp = y - top;
+      const ss = s * ct + yp * st, ys = -s * st + yp * ct;
+      const sx = x + (ss - s) * ux, sz = z + (ss - s) * uz, sy = top + ys;
+      const inDom = sx >= 0 && sy >= 0 && sz >= 0 && sx <= (nx - 1) * h && sy <= (ny - 1) * h && sz <= (nz - 1) * h;
+      const df = inDom ? Math.max(v.sample(S.d, sx, sy, sz), -ss) : v.band;
+      const m = df < dn ? near(sx, sy, sz) : n;
+      v.d[n] = Math.min(dn, df);
+      v.col[n * 3] = S.col[m * 3]; v.col[n * 3 + 1] = S.col[m * 3 + 1]; v.col[n * 3 + 2] = S.col[m * 3 + 2];
+      v.paint[n * 4] = S.paint[m * 4]; v.paint[n * 4 + 1] = S.paint[m * 4 + 1]; v.paint[n * 4 + 2] = S.paint[m * 4 + 2]; v.paint[n * 4 + 3] = S.paint[m * 4 + 3];
+      v.mat[n] = S.mat[m]; v.flour[n] = S.flour[m];
+    }
+  },
+  foldEnd(v) { v._snap = null; v.clampBand(); },
+  /** Kneading works dusted powder (cocoa, strawberry) into the dough and lets colour streaks diffuse into marbling. */
+  knead(v, o) { // {absorb, diffuse}
+    const { nx, ny, nz } = v, sxy = nx * ny, ab = o.absorb ?? 0.35, df = o.diffuse ?? 0.25;
+    for (let n = 0; n < v.d.length; n++) {
+      if (v.d[n] > v.h * 2) continue;
+      if (v.mat[n] === 3 && v.paint[n * 4 + 3] > 0) {
+        const a = (v.paint[n * 4 + 3] / 255) * ab;
+        for (let c = 0; c < 3; c++) v.col[n * 3 + c] = Math.round(v.col[n * 3 + c] + (v.paint[n * 4 + c] - v.col[n * 3 + c]) * a);
+        v.paint[n * 4 + 3] = Math.round(v.paint[n * 4 + 3] * (1 - ab));
+        if (v.paint[n * 4 + 3] < 12) { v.paint[n * 4 + 3] = 0; v.mat[n] = 0; }
+      }
+    }
+    if (df <= 0) return;
+    const old = v.col.slice();
+    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const n = i + nx * (j + ny * k);
+      if (v.d[n] > v.h) continue;
+      for (let c = 0; c < 3; c++) {
+        const avg = (old[(n - 1) * 3 + c] + old[(n + 1) * 3 + c] + old[(n - nx) * 3 + c] + old[(n + nx) * 3 + c] + old[(n - sxy) * 3 + c] + old[(n + sxy) * 3 + c]) / 6;
+        v.col[n * 3 + c] = Math.round(old[n * 3 + c] + (avg - old[n * 3 + c]) * df);
+      }
+    }
+  },
   /** Re-gather all dough into one ball of equal volume (scrap re-roll). */
   regather(v, o) {
     const vol = v.volume();
@@ -324,7 +402,141 @@ const OPS = {
     for (let i = 0; i < v.d.length; i++) if (v.d[i] < 0) { cr += v.col[i * 3]; cg += v.col[i * 3 + 1]; cb += v.col[i * 3 + 2]; n++; }
     const r = Math.cbrt(vol * 3 / (4 * Math.PI) / 0.8);
     v.d.fill(v.band); v.flour.fill(0); v.paint.fill(0); v.mat.fill(0);
-    OPS.ball(v, { c: o.c, r: [r, r * 0.8, r], color: [cr / n, cg / n, cb / n], lump: 0.0025, k: 0, flatBottom: 0.0005, seed: Math.random() * 100 });
+    OPS.ball(v, { c: [o.c[0], (o.c[1] || 0) + r * 0.74, o.c[2]], r: [r, r * 0.8, r], color: o.color || [cr / n, cg / n, cb / n], lump: o.lump ?? 0.0025, k: 0, flatBottom: 0.0005, seed: Math.random() * 100 });
+  },
+  /** Slide everything by d (meters): re-centres dough after a fold without resculpting it. */
+  shift(v, o) {
+    const [dx, dy, dz] = o.d;
+    v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, s) => { s[0] = x - dx; s[1] = y - dy; s[2] = z - dz; return true; });
+    if (dy === 0) {   // flour rides along with the surface
+      const f = v.flour.slice(), h = v.h, si = Math.round(dx / h), sk = Math.round(dz / h);
+      v.flour.fill(0);
+      for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
+        const i0 = i - si, k0 = k - sk;
+        if (i0 >= 0 && k0 >= 0 && i0 < v.nx && k0 < v.nz) v.flour[v.idx(i, j, k)] = f[v.idx(i0, j, k0)];
+      }
+    }
+  },
+  /**
+   * Rolling pin pass, volume-conserving. The sheet is treated as a heightfield on the board: everything the
+   * pin sweeps above its bottom (py) is squeezed down and carried ahead as a bow wave, so the sheet really
+   * lengthens in the rolling direction and spreads a little sideways. axis: 'x'|'z' (travel axis, local),
+   * u0 -> u1 travel along it, a0..a1 the pin's reach along the other axis, w contact half-width.
+   */
+  rollPass(v, o, post, out) {
+    const { nx, ny, nz, h } = v, alongX = o.axis === 'x';
+    const NU = alongX ? nx : nz, NA = alongX ? nz : nx;
+    const id = (u, a, j) => (alongX ? v.idx(u, j, a) : v.idx(a, j, u));
+    // T = column height as a slab resting on the board. Overhanging columns (a ball's rounded sides)
+    // count only their real thickness, so pressing them flat conserves the dough's true volume.
+    const T = new Float32Array(NU * NA), top0 = new Float32Array(NU * NA);
+    const topJ = new Int16Array(NU * NA).fill(-1);
+    for (let a = 0; a < NA; a++) for (let u = 0; u < NU; u++) {
+      const q = u + a * NU;
+      for (let j = ny - 2; j >= 0; j--) {
+        const d0 = v.d[id(u, a, j)];
+        if (d0 < 0) { const d1 = v.d[id(u, a, j + 1)]; top0[q] = (j + clamp(d0 / (d0 - d1), 0, 1)) * h; topJ[q] = j; break; }
+      }
+      if (topJ[q] < 0) continue;
+      let bot = 0;
+      for (let j = 0; j < topJ[q]; j++) {
+        const d0 = v.d[id(u, a, j)], d1 = v.d[id(u, a, j + 1)];
+        if (d0 < 0) break;
+        if (d1 < 0) { bot = (j + clamp(d0 / (d0 - d1), 0, 1)) * h; break; }
+      }
+      T[q] = bot < 0.0016 ? top0[q] : top0[q] - bot + 0.0005;
+    }
+    const sg = Math.sign(o.u1 - o.u0) || 1, w = o.w ?? 0.006, py = o.py;
+    const lo = Math.min(o.u0, o.u1) - w, hi = Math.max(o.u0, o.u1) + w * 0.4;
+    const ua = clamp(Math.floor(lo / h), 0, NU - 1), ub = clamp(Math.ceil(hi / h), 0, NU - 1);
+    const aa = clamp(Math.floor(o.a0 / h), 0, NA - 1), ab = clamp(Math.ceil(o.a1 / h), 0, NA - 1);
+    const front = sg > 0 ? ub + 1 : ua - 1;
+    // Squeezed dough is extruded at the nip: everything still ahead of the pin slides forward by
+    // excess / thickness-ahead, and the gap fills at the rolled thickness. The sheet lengthens; no wave piles up.
+    const tmax = (ny - 4) * h, tmin = h * 1.3;
+    const touched = new Uint8Array(NU * NA);
+    const donor = new Int16Array(NU * NA).fill(-1);
+    const T0 = T.slice();
+    const line = new Float32Array(NU);
+    let under = 0;
+    for (let a = aa; a <= ab; a++) {
+      let ex = 0, lim = py;
+      for (let u = ua; u <= ub; u++) {
+        const q = u + a * NU;
+        const ripple = (vnoise(u * 0.9, a * 0.9, 7.3) * 0.5 + 0.5) * 0.00025;
+        lim = py + ripple;
+        if (T[q] > lim) { ex += T[q] - lim; T[q] = lim; touched[q] = 1; }
+        else if (top0[q] > lim + h * 0.25) touched[q] = 1;   // an overhang the pin presses down onto the board
+        under = Math.max(under, T[q]);
+      }
+      if (ex <= 0 || front < 0 || front >= NU) continue;
+      for (const da of [-1, 1]) {        // a little squeezes out sideways where there is dough beside this line
+        const a2 = a + da; if (a2 < 0 || a2 >= NA) continue;
+        let n = 0; for (let u = ua; u <= ub; u++) if (T0[u + a2 * NU] > tmin) n++;
+        if (!n) continue;
+        const side = (ex * 0.05) / n;
+        for (let u = ua; u <= ub; u++) { const q = u + a2 * NU; if (T0[q] > tmin) { T[q] += side; touched[q] = 1; } }
+        ex *= 0.95;
+      }
+      const tf = Math.max(T[front + a * NU], lim);
+      const dc = ex / tf;                  // columns to slide (in units of h, since ex is a sum of heights)
+      let before = ex;
+      for (let u = 0; u < NU; u++) { line[u] = T[u + a * NU]; if ((u - front) * sg >= 0) before += line[u]; }
+      for (let k = 0; ; k++) {
+        const u = front + sg * k;
+        if (u < 0 || u >= NU) break;
+        const src = k - dc;                // where this column's dough came from (relative to front)
+        let val, dk;
+        if (src <= -1) { val = tf; dk = front - sg; }
+        else if (src < 0) {                // between the squeezed column (tf) and the old front: keeps the shift exact
+          const f = src + 1, t1 = line[front];
+          val = tf + (t1 - tf) * f; dk = f < 0.5 ? front - sg : front;
+        } else {
+          const k0 = Math.floor(src), f = src - k0;
+          const u0 = front + sg * k0, u1 = front + sg * (k0 + 1);
+          const t0 = u0 >= 0 && u0 < NU ? line[u0] : 0, t1 = u1 >= 0 && u1 < NU ? line[u1] : 0;
+          val = t0 + (t1 - t0) * f; dk = f < 0.5 ? u0 : u1;
+        }
+        const q = u + a * NU;
+        if (Math.abs(val - T[q]) > 1e-6) { T[q] = Math.min(tmax, val); touched[q] = 1; donor[q] = clamp(dk, 0, NU - 1); }
+        if (src > 0 && line[clamp(front + sg * Math.floor(src), 0, NU - 1)] <= 0 && val <= 0) break;
+      }
+      for (let u = sg > 0 ? NU - 1 : 0; (u - front) * sg > 0; u -= sg) {
+        const q = u + a * NU, t = T[q];
+        if (t > 0 && t < 0.0024) { T[q - sg] += t; T[q] = 0; touched[q] = touched[q - sg] = 1; if (donor[q - sg] < 0) donor[q - sg] = donor[q]; }
+      }
+      // dough that would slide off the end of the work area stays at the edge instead of vanishing
+      let after = 0;
+      for (let u = 0; u < NU; u++) if ((u - front) * sg >= 0) after += T[u + a * NU];
+      let rest = before - after;
+      for (let k = 0; rest > 1e-6 && k < 12; k++) {
+        const u = sg > 0 ? NU - 2 - k : 1 + k, q = u + a * NU;
+        const add = Math.min(rest, tmax - T[q]);
+        if (add > 0) { T[q] += add; rest -= add; touched[q] = 1; }
+      }
+    }
+    let top = 0;
+    for (let a = 0; a < NA; a++) for (let u = 0; u < NU; u++) {
+      const q = u + a * NU;
+      top = Math.max(top, T[q]);
+      if (!touched[q]) continue;
+      // donor colour: where this column's dough came from (slid), else its own old top, else the column behind
+      let du = donor[q] >= 0 ? donor[q] : u, da = a, dj = topJ[du + a * NU];
+      if (dj < 0) { du = clamp(u - sg, 0, NU - 1); dj = topJ[du + a * NU]; if (dj < 0) { du = clamp(u - 2 * sg, 0, NU - 1); dj = Math.max(0, topJ[du + a * NU]); } }
+      const dn = id(du, da, dj);
+      const c0 = v.col[dn * 3], c1 = v.col[dn * 3 + 1], c2 = v.col[dn * 3 + 2], fl = v.flour[dn];
+      const t = T[q];
+      for (let j = 0; j < ny; j++) {
+        const n = id(u, a, j), y = j * h;
+        const nd = t < 0.0007 ? v.band : clamp(Math.max(y - t, 0.0005 - y), -v.band, v.band);
+        if (nd < 0 && v.d[n] >= 0) { v.col[n * 3] = c0; v.col[n * 3 + 1] = c1; v.col[n * 3 + 2] = c2; }
+        v.d[n] = nd;
+        v.flour[n] = Math.abs(y - t) < h * 1.6 ? Math.round(fl * 0.94) : 0;
+      }
+    }
+    const live = []; for (let q = 0; q < T.length; q++) if (T[q] > tmin) live.push(T[q]);
+    live.sort((x, y) => x - y);
+    out.top = top; out.under = under; out.p90 = live.length ? live[(live.length * 0.9) | 0] : 0;
   },
   /** Compute bake exposure field (call once when entering the oven). */
   prepBake(v) {
@@ -498,7 +710,9 @@ self.onmessage = (ev) => {
       vols.set(m.id, v);
     } else if (m.type === 'info') {
       const v = vols.get(m.id);
-      out.info = { volume: v.volume(), centroid: v.centroid() };
+      let cr = 0, cg = 0, cb = 0, cn = 0, top = 0;
+      for (let i = 0; i < v.d.length; i++) if (v.d[i] < 0) { cr += v.col[i * 3]; cg += v.col[i * 3 + 1]; cb += v.col[i * 3 + 2]; cn++; top = Math.max(top, ((i / v.nx | 0) % v.ny)); }
+      out.info = { volume: v.volume(), centroid: v.centroid(), color: cn ? [cr / cn, cg / cn, cb / cn] : [0, 0, 0], top: top * v.h };
       self.postMessage({ ...out, type: 'info' });
       return;
     }

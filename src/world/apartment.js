@@ -1,8 +1,14 @@
+import { wake } from '../core/activity.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { RainMaps } from './rainglass.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+
+// sun: 24° above the horizon, coming in from the balcony (+x) and a little from the front (-y)
+const SUN_ELEV = THREE.MathUtils.degToRad(24), SUN_AZ = THREE.MathUtils.degToRad(30); // three.js azimuth from +x toward +z
+const SUN_DIR = new THREE.Vector3(Math.cos(SUN_ELEV) * Math.cos(SUN_AZ), Math.sin(SUN_ELEV), Math.cos(SUN_ELEV) * Math.sin(SUN_AZ));
+const SUN_YAW = THREE.MathUtils.degToRad(36) - SUN_AZ; // panorama sun azimuth minus the wanted one
 
 /** Door / hinge controller with spring physics and drag-to-open. */
 class Hinge {
@@ -26,6 +32,7 @@ class Hinge {
     this.open = this.angle > 0.05;
     if (this.open && !wasOpen && prev <= 0.05) this.audio?.play(this.sounds.open || 'cabinet', { vol: 0.6 });
     this.node.rotation[this.axis] = this.base + this.angle * this.sign;
+    if (Math.abs(this.vel) > 1e-3 || Math.abs(this.target - this.angle) > 1e-3) wake();
   }
 }
 
@@ -39,18 +46,20 @@ export class Apartment {
     this.hinges = {};
     this.curtains = [];
     this.time = 0;
-    this.rain = 0.85;
+    this.rain = 0;          // clear afternoon; the move-in cinematic turns the rain on
     this.stations = {};
   }
 
   async load() {
     RectAreaLightUniformsLib.init();
-    const [g, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadHDR('/assets/hdri/residential_garden_2k.hdr')]);
+    const [g, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr')]);
     this.root.add(g.scene);
     this.scene.background = bg;
-    this.scene.backgroundIntensity = 0.75;
+    this.scene.backgroundIntensity = 0.6;
     this.scene.backgroundBlurriness = 0.0;
-    this.scene.backgroundRotation.set(0, Math.PI * 0.62, 0);
+    // the garden's sun sits at 36° in the panorama; this turns it to the balcony side so the
+    // window view, the reflection probe and the key light all agree
+    this.scene.backgroundRotation.set(0, SUN_YAW, 0);
     this.rainMaps = new RainMaps(this.engine.renderer, 1024);
     const rainMat = this.rainMaps.material();
     const curtainUniforms = { uTime: { value: 0 }, uWind: { value: 0.012 } };
@@ -188,45 +197,44 @@ export class Apartment {
 
   _lights() {
     const s = this.scene;
-    // overcast daylight through the balcony: soft directional with wide penumbra
-    const sun = this.sun = new THREE.DirectionalLight(0xdfe7f2, 0.75);
-    sun.position.copy(B(11, 2.2, 5.5)); sun.target.position.copy(B(2.5, 1.6, 0.6));
+    // low golden afternoon sun through the balcony door: long warm patches across the floor and
+    // up the back wall, window-frame shadows included. Direction matches the panorama's sun.
+    const sun = this.sun = new THREE.DirectionalLight(0xffd3a0, 3.4);
+    const tgt = B(3.6, 1.6, 0.8);
+    sun.position.copy(tgt).addScaledVector(SUN_DIR, 12); sun.target.position.copy(tgt);
     sun.castShadow = true;
-    Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 4, bottom: -4, near: 0.5, far: 20 });
-    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 6;
+    Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 3.4, bottom: -3.4, near: 4, far: 22 });
+    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.015; sun.shadow.radius = 3;
     s.add(sun, sun.target);
-    // window area lights (sky panels)
-    const bal = this.balconyLight = new THREE.RectAreaLight(0xcad8ea, 5.0, 2.3, 1.95);
+    // window area lights: the blue sky panels the sun doesn't cover
+    const bal = this.balconyLight = new THREE.RectAreaLight(0xc9d9ee, 3.2, 2.3, 1.95);
     bal.position.copy(B(6.98, 1.6, 1.03)); bal.lookAt(B(3, 1.6, 0.9)); s.add(bal);
-    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xd2deec, 9, 0.68, 0.62);
+    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xd4e1f0, 6.5, 0.68, 0.62);
     kw.position.copy(B(0.7, 3.17, 1.57)); kw.lookAt(B(0.7, 1.5, 1.2)); s.add(kw);
-    // warm pendant over the table (the heart of the room)
-    const pend = this.pendant = new THREE.PointLight(0xffc98a, 4.0, 0, 2);
-    pend.position.copy(B(1.6, 1.3, 1.33)); pend.castShadow = true;
-    pend.shadow.mapSize.set(1024, 1024); pend.shadow.bias = -0.001; pend.shadow.radius = 5; pend.shadow.camera.near = 0.05;
-    s.add(pend);
-    const pendFill = this.pendantFill = new THREE.PointLight(0xffd7a8, 0.7, 4, 2);
+    // warm pendant over the table (the heart of the room). The shade points down, so its light is a
+    // wide spot: one shadow render a frame instead of a point light's six cube faces.
+    this.pendantBase = 6.4;
+    const pend = this.pendant = new THREE.SpotLight(0xffc98a, this.pendantBase, 0, 1.25, 0.85, 2);
+    pend.position.copy(B(1.6, 1.3, 1.33)); pend.target.position.copy(B(1.6, 1.3, 0.72)); pend.castShadow = true;
+    pend.shadow.mapSize.set(1024, 1024); pend.shadow.bias = -0.0008; pend.shadow.radius = 5;
+    Object.assign(pend.shadow.camera, { near: 0.05, far: 3 });
+    s.add(pend, pend.target);
+    // the shade's spill onto the walls and ceiling (no shadow)
+    const pendFill = this.pendantFill = new THREE.PointLight(0xffd7a8, 0.85, 4, 2);
     pendFill.position.copy(B(1.6, 1.3, 1.45)); s.add(pendFill);
-    // hood light (warm task light over stove)
-    const hood = this.hoodLight = new THREE.SpotLight(0xffe2b8, 0, 2.2, Math.PI / 3.2, 0.8, 2);
-    hood.position.copy(B(1.9, 2.75, 1.8)); hood.target.position.copy(B(1.9, 2.85, 0.85)); s.add(hood, hood.target);
-    // main room ceiling (off in daytime)
-    const ceil = this.ceilLight = new THREE.PointLight(0xfff1dc, 0, 0, 2);
-    ceil.position.copy(B(5.2, 1.6, 2.2)); s.add(ceil);
-    // fridge & oven interiors
-    this.fridgeLight = new THREE.PointLight(0xeaf4ff, 0, 1.2, 2);
-    this.fridgeLight.position.copy(B(2.64, 2.85, 0.92)); s.add(this.fridgeLight);
-    this.ovenLight = new THREE.PointLight(0xff7a2a, 0, 0.9, 2);
-    this.ovenLight.position.copy(B(3.1, 2.95, 0.99)); s.add(this.ovenLight);
+    // one appliance light, moved to whichever interior glows (fridge opened, oven baking)
+    const app = this.applianceLight = new THREE.PointLight(0xeaf4ff, 0, 1.2, 2);
+    s.add(app);
+    this.ovenHeat = 0;
     // gentle bounce fill so shadows are never dead
-    const hemi = this.hemi = new THREE.HemisphereLight(0xe9eef5, 0x8a6a4c, 0.08); s.add(hemi);
+    const hemi = this.hemi = new THREE.HemisphereLight(0xeef0f2, 0x9a7454, 0.14); s.add(hemi);
     this.lampOn(true);
   }
 
   lampOn(on) {
     this.lamp = on;
-    this.pendant.intensity = on ? 4.0 : 0;
-    this.pendantFill.intensity = on ? 0.7 : 0;
+    this.pendant.intensity = on ? this.pendantBase : 0;
+    this.pendantFill.intensity = on ? 0.85 : 0;
     if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
     if (this.washi) this.washi.emissiveIntensity = on ? 0.55 : 0;
   }
@@ -288,9 +296,16 @@ export class Apartment {
     this.rainMaps?.update(dt, this.rain);
     this.curtainUniforms.uTime.value = this.time;
     for (const h of Object.values(this.hinges)) h.update(dt);
-    const fd = this.hinges.Fridge_Door;
-    if (fd) this.fridgeLight.intensity = THREE.MathUtils.lerp(this.fridgeLight.intensity, fd.open ? 1.4 : 0, 1 - Math.exp(-dt * 12));
+    const fd = this.hinges.Fridge_Door, app = this.applianceLight;
+    const fridge = fd && (fd.open || fd.angle > 0.01);
+    if (fridge) {
+      app.position.copy(B(2.64, 2.85, 0.92)); app.color.setHex(0xeaf4ff); app.distance = 1.2;
+      app.intensity = THREE.MathUtils.lerp(app.intensity, fd.open ? 1.4 : 0, 1 - Math.exp(-dt * 12));
+    } else if (this.ovenHeat > 0.001) {
+      app.position.copy(B(3.1, 2.95, 0.99)); app.color.setHex(0xff7a2a); app.distance = 0.9;
+      app.intensity = 0.9 * this.ovenHeat;
+    } else app.intensity = 0;
     // lamp: faint living flicker of the bulb filament
-    if (this.lamp) this.pendant.intensity = 4.0 * (1 + Math.sin(this.time * 31.0) * 0.004 + Math.sin(this.time * 2.3) * 0.006);
+    if (this.lamp) this.pendant.intensity = this.pendantBase * (1 + Math.sin(this.time * 31.0) * 0.004 + Math.sin(this.time * 2.3) * 0.006);
   }
 }
