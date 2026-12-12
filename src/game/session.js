@@ -60,8 +60,11 @@ export class CookieSession {
 
   /** The hedgehog's lines. Until she is on set, her voice comes from just beside the view. */
   say(text, jp = '', o = {}) {
-    const cam = this.game.engine.camera;
-    const anchor = o.anchor || (() => cam.localToWorld(new THREE.Vector3(0.12, 0.07, -0.5)));
+    const cam = this.game.engine.camera, hh = this.game.hedgehog;
+    // the bubble comes from Hana when she is in view; otherwise from just off-screen
+    const fromHer = hh && hh.onScreen(cam);
+    const anchor = o.anchor || (fromHer ? () => hh.headWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.025, 0)) : () => cam.localToWorld(new THREE.Vector3(0.12, 0.07, -0.5)));
+    hh?.react('talk', Math.max(1.2, text.length * 0.05));
     return this.ov.say(text, { jp, anchor, voice: 'squeak', ...o });
   }
 
@@ -95,6 +98,7 @@ export class CookieSession {
       this.note(NOTE_OF[ph]);
       window.__phase = ph;
       await this['phase_' + ph]();
+      if (!['recipe', 'gather', 'photo'].includes(ph)) this.game.hedgehog?.react('happy');   // a little hop for every finished step
     }
   }
 

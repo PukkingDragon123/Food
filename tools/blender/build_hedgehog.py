@@ -99,7 +99,7 @@ def base_point(t, phi):
     n = N_UP(t) if s >= 0 else N_LO(t)
     x = a * spow(c, 2 / n)
     z = zc + (bu if s >= 0 else bl) * spow(s, 2 / n)
-    return Vector((-x, Y0 + t * LB, z - 0.003))     # her right side is -X when she faces -Y; belly ~9 mm off the floor
+    return Vector((-x, Y0 + t * LB, z - 0.0055))    # her right side is -X when she faces -Y; belly ~7 mm off the floor, legs tucked under the skirt
 
 
 # ------------------------------------------------------------------ face sculpt in (t, phi)
@@ -120,7 +120,7 @@ def sculpt(t, phi):
     for side in (EYE_P, math.pi - EYE_P):
         dt, dp = t - EYE_T, wrap(phi - side)
         r = math.hypot(dt / 0.0180, dp / 0.180)
-        d += -0.0020 * math.exp(-r * r) + 0.00068 * math.exp(-((r - 1.5) / 0.42) ** 2)     # socket + lid rim
+        d += -0.0013 * math.exp(-r * r) + 0.00068 * math.exp(-((r - 1.5) / 0.42) ** 2)     # shallow socket + lid rim: the eye bulges
         d += 0.00045 * gauss(t - (EYE_T + 0.006), wrap(phi - (side + (0.34 if side < 1.5 else -0.34))), 0.014, 0.12)  # brow
     for side in (-0.28, math.pi + 0.28):
         d += 0.0014 * gauss(t - 0.238, wrap(phi - side), 0.034, 0.36)        # cheek puffs
@@ -195,7 +195,7 @@ def coat(t, phi, q):
     for side in (EYE_P, math.pi - EYE_P):
         r = math.hypot((t - EYE_T) / 0.024, wrap(phi - side) / 0.25)
         c = c.lerp(MASK, 0.78 * math.exp(-r * r * 1.4))
-    c = c.lerp(PINK, smooth01((0.03 - t) / 0.02))                               # bare skin under the nose pad
+    c = c.lerp(SKIN * 1.15, smooth01((0.026 - t) / 0.014))                       # bare dark skin around the nose pad
     c = c.lerp(SKIN, smooth01((q - 0.35) / 0.4))                                # dark skin under the quills
     n = noise.noise(base_point(t, phi) * 220.0)
     return c * (0.97 + 0.05 * n)
@@ -363,11 +363,11 @@ def empty_at(name, loc):
 
 
 # ------------------------------------------------------------------ eyes and lids
-EYE_R = 0.0036
+EYE_R = 0.0041                 # big, round, glossy: the single most important cue for 'cute but real'
 eyes = []
 for side, sx in ((EYE_P, 'R'), (math.pi - EYE_P, 'L')):
     p, n, tb = body_frame(EYE_T, side)
-    c = p - n * 0.0011
+    c = p - n * 0.0005
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=EYE_R)
     for v in bm.verts:                       # a little corneal bulge toward the front of the eye
@@ -385,7 +385,7 @@ for side, sx in ((EYE_P, 'R'), (math.pi - EYE_P, 'L')):
     piv.rotation_mode = 'QUATERNION'
     piv.rotation_quaternion = frame_mat(Vector((0, 0, 0)), x, y, z).to_quaternion()
     # lids: spherical shells around the eye; open = rotated back into the socket. Dark rim at the lash line.
-    for lid, (a0, a1) in (('Up', (0.60, 1.50)), ('Lo', (-1.50, -0.52))):
+    for lid, (a0, a1) in (('Up', (0.90, 1.50)), ('Lo', (-1.50, -0.84))):
         bm = bmesh.new()
         R = EYE_R + 0.00035
         rows = []
@@ -413,7 +413,7 @@ def build_nose():
     p0 = Vector((0, Y0 - 0.0006, ZC_(0) + 0.0003))
     bm = bmesh.new()
     NA, NB = 40, 16
-    W, Hh, D = 0.0039, 0.0030, 0.0032
+    W, Hh, D = 0.0029, 0.0023, 0.0026
     rows = []
     for i in range(NB + 1):
         u = i / NB                                      # 0 = front face centre, 1 = back rim (sunk in the snout)
@@ -459,7 +459,7 @@ def build_ear(sx, side_phi):
     out = n.copy()
     bm = bmesh.new()
     NU, NV = 18, 14
-    H, W = 0.0086, 0.0051
+    H, W = 0.0074, 0.0046
     grid = []
     for i in range(NV + 1):
         v = i / NV
@@ -494,7 +494,7 @@ build_ear('L', math.pi - EAR_P)
 
 # ------------------------------------------------------------------ legs and paws
 def build_leg(name, t, x, front):
-    top = Vector((x, Y0 + t * LB, 0.0165))
+    top = Vector((x, Y0 + t * LB, 0.0138))
     ank = Vector((x * 1.06, top.y - 0.002, 0.0038))
     bm = bmesh.new()
     rings = []
@@ -663,10 +663,13 @@ def build_bow():
         pts = [V((0.0015 * sd, 0, 0.0016)), V((0.010 * sd, 0.0006, 0.0068)), V((0.0205 * sd, 0.0012, 0.0071)),
                V((0.0262 * sd, 0.0010, 0.0022)), V((0.0228 * sd, 0.0004, -0.0042)), V((0.0120 * sd, -0.0002, -0.0040)),
                V((0.0020 * sd, 0, -0.0014))]
+        # the loop runs out and back in depth (front layer / back layer) with the satin's width standing
+        # vertical, so from the front you see the ribbon's face, as with a real tied bow, not its edge
+        pts = [V((q.x, q.z, q.y)) for q in pts]
         path = catmull(pts, True)
         parts.append(ribbon(f'HH_BowLoop{"R" if sd < 0 else "L"}', path,
-                            lambda s: 0.0128 * (0.55 + 0.45 * math.sin(math.pi * ((s + 0.0) % 1.0)) ** 0.6),
-                            lambda s, sd=sd: V((0.12 * sd * math.sin(s * TAU), 1, 0.15 * math.cos(s * TAU))),
+                            lambda s: 0.0142 * (0.55 + 0.45 * math.sin(math.pi * ((s + 0.0) % 1.0)) ** 0.6),
+                            lambda s, sd=sd: V((0.12 * sd * math.sin(s * TAU), 0.15 * math.cos(s * TAU), 1)),
                             n_along=90, wrinkle=0.00035, closed=True))
     # the knot: a short band wrapped round the gathered middle
     kp = [V((0, -0.0040 * math.cos(a), 0.0036 * math.sin(a))) for a in [TAU * k / 10 for k in range(10)]]
@@ -681,7 +684,7 @@ def build_bow():
     z = n
     y = (-tb - z * (-tb).dot(z)).normalized()
     x = y.cross(z)
-    rot = frame_mat(centre, x, y, z) @ Matrix.Rotation(math.radians(-14), 4, 'Y') @ Matrix.Rotation(math.radians(8), 4, 'Z') @ Matrix.Scale(1.12, 4)
+    rot = frame_mat(centre, x, y, z) @ Matrix.Rotation(math.radians(-14), 4, 'Y') @ Matrix.Rotation(math.radians(8), 4, 'Z') @ Matrix.Scale(1.1, 4)
     for o in parts:
         o.data.transform(rot)
         add_attr(o, '_HEADW', 1.0)

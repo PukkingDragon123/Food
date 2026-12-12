@@ -270,6 +270,7 @@ export class Apartment {
     S('hhHome', B(5.7, 1.95, 0.75), B(6.35, 2.75, 0.15), 42);
     S('entrance', B(1.7, 1.6, 1.6), B(0.65, 0.0, 1.0), 50);
     S('sink', B(0.75, 1.9, 1.5), B(0.72, 2.95, 0.92), 44);
+    S('hana', B(1.83, 1.13, 0.83), B(2.08, 1.27, 0.757), 30);      // close-up on the hedgehog at her table perch
   }
 
   pos(name) { const o = this.nodes[name]; if (!o) return new THREE.Vector3(); return o.getWorldPosition(new THREE.Vector3()); }
