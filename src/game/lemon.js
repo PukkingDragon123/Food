@@ -191,7 +191,7 @@ export async function phaseHollow(s) {
     await tween(0.12, (e) => { spoon.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -0.05 * e)); }, ease.in);
     s.audio.play('squeeze', { vol: 0.3, rate: 1.3 + Math.random() * 0.2 });
     const L = bowl.toLocal(lip);
-    bowl.addLump('lemon', 7, PULP, new V3(L.x + (Math.random() - 0.5) * 0.02, 0, L.z + (Math.random() - 0.5) * 0.02), { density: 1, lump: 0.0022, k: 0.003, flat: 0.55 });
+    for (let q = 0; q < 3; q++) bowl.addLump('lemon', 2.4, PULP.map((c) => c * (0.92 + Math.random() * 0.12)), new V3(L.x + (Math.random() - 0.5) * 0.024, 0, L.z + (Math.random() - 0.5) * 0.024), { density: 1, lump: 0.0026, k: 0.0015, flat: 0.5 });
     const p = cupObj.getWorldPosition(new V3()).add(new V3(0, 0.05, 0));
     await arc(spoon, tipPose(p, Math.PI * 0.9), { dur: 0.38, height: 0.02, squash: 0 });
     busy = false;
