@@ -10,6 +10,8 @@ import { Overlay } from './ui/overlay.js';
 import { Apartment } from './world/apartment.js';
 import { runLab } from './dev/lab.js';
 import { Hedgehog } from './world/hedgehog.js';
+import { Cafe } from './world/cafe.js';
+import { Menu } from './ui/menu.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
@@ -26,17 +28,63 @@ if (import.meta.env.DEV) window.THREE = THREE;
 const bar = document.querySelector('.loader-bar span');
 onProgress((p) => { bar.style.width = `${Math.round(p * 100)}%`; });
 
+// QA and dev entry points go straight into the apartment; everyone else starts at the café menu
+const DIRECT = ['play', 'station', 'cam', 'lab', 'nomenu'].some((k) => params.has(k));
+const PERCH = B(2.08, 1.27, 0.72), PERCH_YAW = Math.atan2(1.6 - 2.08, -(1.0 - 1.27));
+const liteLights = (scene) => { if (engine.lite) scene.traverse((o) => { if (o.isLight && !o.isDirectionalLight && !o.isHemisphereLight) o.visible = false; }); };
+const loaderDone = () => { document.getElementById('loader').classList.add('done'); window.__ready = true; };
+const veil = document.createElement('div'); veil.id = 'veil'; document.getElementById('ui').appendChild(veil);
+const fadeVeil = (on, secs) => new Promise((res) => { veil.style.setProperty('--veil', `${secs}s`); veil.classList.toggle('on', on); setTimeout(res, secs * 1000); });
+
 async function boot() {
   await Promise.all([audio.init(), profile.load(), document.fonts.ready]);
   const apt = game.apartment = new Apartment(engine, audio, input);
+  // Hana stays off set until she is good enough to be seen (dev: ?hana)
+  const hh = game.hedgehog = params.has('hana') ? await new Hedgehog(engine).load() : null;
+  game.world = null;
+  if (!DIRECT) return bootMenu(apt, hh);
   await apt.load();
+  enterApartment(apt, hh);
+  setupHana(hh);
+  const st = apt.stations[params.get('station') || 'overview'];
+  rig.set(st.pos, st.target, st.fov);
+  // QA: ?cam=x,y,z,tx,ty,tz[,fov] in Blender coordinates
+  if (params.get('cam')) { const c = params.get('cam').split(',').map(Number); rig.set(B(c[0], c[1], c[2]), B(c[3], c[4], c[5]), c[6] || 40); }
+  rig.update(0);
+  engine.composer.render(0.016);
+  apt.captureEnvironment();
+  engine.start();
+  if (params.get('lab')) await runLab(game);
+  if (params.get('play')) {
+    const ses = await startSession();
+    loaderDone();
+    await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
+    return;
+  }
+  loaderDone();
+}
+
+/** Move the world (and Hana) into the apartment. */
+function enterApartment(apt, hh) {
+  liteLights(apt.scene);
   engine.setScene(apt.scene, engine.camera);
-  if (engine.lite) apt.scene.traverse((o) => { if (o.isLight && !o.isDirectionalLight && !o.isHemisphereLight) o.visible = false; });
-  // Hana: on the dining table's back corner, watching whoever is cooking
-  const hh = game.hedgehog = await new Hedgehog(engine).load();
+  game.world = apt;
+  if (!hh) return;
   apt.scene.add(hh.root);
-  const perch = B(2.08, 1.27, 0.72);
-  hh.place(perch, Math.atan2(1.6 - 2.08, -(1.0 - 1.27)));
+  hh.place(PERCH, PERCH_YAW);
+  hh.sleep(false);
+}
+
+async function startSession() {
+  const { CookieSession } = await import('./game/session.js');
+  return (game.session = await new CookieSession(game).init());
+}
+
+/** One updater for whichever world is on screen. */
+engine.add((dt) => { input.update(dt); game.world?.update(dt); if (game.world === game.cafe && !game.leaving) game.cafe.drift(rig, input.ndc); rig.update(dt); });
+
+function setupHana(hh) {
+  if (!hh) return;
   // petting: stroke or tap her. Quills lie flat, eyes squint, and she pretends not to enjoy it.
   const PET_LINES = [['Hm. Acceptable.', 'まあ、悪くない'], ['Left a bit. No, your left.', 'もうちょい左'], ["Don't get used to this.", '慣れないでよね'],
     ['Careful. These are load-bearing quills.', 'トゲは大事なの'], ['...Fine. One more.', '……あと一回だけ'], ['Your hands smell like butter. Good.', 'バターのにおい。よし']];
@@ -56,35 +104,71 @@ async function boot() {
     },
   });
 
-  // she watches your hands while you work (pointer held over the table), otherwise she watches you
+  // she watches your hands while you work (pointer held over the table), otherwise she watches you; asleep, she watches nothing
   const tablePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.74), handAt = new THREE.Vector3();
   engine.add((dt) => {
-    if (!hh.lookOverride) {
+    if (hh.state === 'sleep') hh.lookAt(null);
+    else if (!hh.lookOverride) {
       input.ray.setFromCamera(input.ndc, engine.camera);
       const onTable = input.down && input.ray.ray.intersectPlane(tablePlane, handAt) && handAt.distanceTo(hh.root.position) < 1.2;
       hh.lookAt(onTable ? handAt : engine.camera.position);
     }
     hh.update(dt);
   });
-  const st = apt.stations[params.get('station') || 'overview'];
-  rig.set(st.pos, st.target, st.fov);
-  engine.add((dt) => { input.update(dt); apt.update(dt); rig.update(dt); });
-  // warm up and capture reflections from the real room
+}
+
+// ------------------------------------------------------------------ title: the café
+async function bootMenu(apt, hh) {
+  const cafe = game.cafe = await new Cafe(engine).load();
+  liteLights(cafe.scene);
+  engine.setScene(cafe.scene, engine.camera);
+  game.world = cafe;
+  if (hh) {
+    cafe.scene.add(hh.root);
+    const d = cafe.hanaLook.clone().sub(cafe.hanaSpot);
+    hh.place(cafe.hanaSpot, Math.atan2(d.x, d.z));
+    hh.sleep(true);
+    setupHana(hh);
+  }
+  cafe.drift(rig, input.ndc);
   rig.update(0);
   engine.composer.render(0.016);
-  apt.captureEnvironment();
+  cafe.captureEnvironment();
+  engine.focus(cafe.cam.pos.distanceTo(B(-0.12, 0.49, 0.8)), 0.32, 2.6);   // focus on the cake; the window melts
   engine.start();
-  if (params.get('lab')) await runLab(game);
-  if (params.get('play')) {
-    const { CookieSession } = await import('./game/session.js');
-    const ses = game.session = await new CookieSession(game).init();
-    document.getElementById('loader').classList.add('done');
-    window.__ready = true;
-    await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
-    return;
-  }
-  document.getElementById('loader').classList.add('done');
-  window.__ready = true;
+  loaderDone();
+  // the room: garden birds through the open window, the street far off, a clock, a record on low
+  const amb = [audio.loop('birds', { vol: 0.2, lowpass: 6000 }), audio.loop('city_jp', { vol: 0.05, lowpass: 1600 }),
+    audio.loop('clock_tick', { vol: 0.045 }), audio.loop('piano', { variant: 2, vol: 0.55, bus: 'music', fadeIn: 4 })];
+  const aptReady = apt.load();               // the apartment streams in while you sit here
+  const menu = new Menu(game);
+  menu.show({
+    start: async (b) => {
+      menu.busy(b, true);
+      await aptReady;
+      audio.play('furin', { vol: 0.35 });
+      game.leaving = true;
+      menu.hide();
+      // lean in toward the table, then the light swallows the frame
+      rig.goTo(cafe.cam.push, cafe.cam.pushTarget, { duration: 2.6, fov: 30, lift: 0.02 });
+      for (const h of amb) h.stop(2.2);
+      await new Promise((r) => setTimeout(r, 1300));
+      await fadeVeil(true, 1.3);
+      enterApartment(apt, hh);
+      const st = apt.stations.overview;
+      rig.set(st.pos, st.target, st.fov);
+      rig.update(0);
+      engine.composer.render(0.016);
+      apt.captureEnvironment();
+      const ses = await startSession();
+      cafe.dispose();                       // the menu set is done with; let the GPU have its memory back
+      game.cafe = null; game.leaving = false;
+      fadeVeil(false, 1.6);
+      await ses.run('recipe');
+    },
+    decorate: () => menu.say('The blueprint table is still being built. Soon you can move every chair in the flat.', '模様替えモードは制作中です'),
+    community: () => menu.say("The recipe magazine needs its real server first. It isn't online yet, and I won't fake it.", 'みんなのレシピは準備中です'),
+  });
 }
 
 boot().catch((e) => { console.error(e); document.querySelector('.loader-sub').textContent = 'Something burnt: ' + e.message; });

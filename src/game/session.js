@@ -65,7 +65,7 @@ export class CookieSession {
     const fromHer = hh && hh.onScreen(cam);
     const anchor = o.anchor || (fromHer ? () => hh.headWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.025, 0)) : () => cam.localToWorld(new THREE.Vector3(0.12, 0.07, -0.5)));
     hh?.react('talk', Math.max(1.2, text.length * 0.05));
-    return this.ov.say(text, { jp, anchor, voice: 'squeak', ...o });
+    return this.ov.say(text, { jp, anchor, voice: hh ? 'squeak' : null, ...o });
   }
 
   hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }

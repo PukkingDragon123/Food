@@ -18,7 +18,16 @@ export function loadGLTF(url) {
 }
 
 export async function loadHDR(url) {
-  if (!cache.has(url)) cache.set(url, hdr.loadAsync(url).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
+  if (!cache.has(url)) cache.set(url, hdr.loadAsync(url).then((t) => {
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    // a photographed sun is ~80,000: past half-float range it becomes Infinity, and any blur of it (PMREM,
+    // reflection capture, bloom) turns into NaN that blacks out the frame. The sun itself is a light anyway.
+    const d = t.image.data;
+    if (d instanceof Uint16Array) { const lim = THREE.DataUtils.toHalfFloat(4000); for (let i = 0; i < d.length; i++) if (d[i] > lim) d[i] = lim; }
+    else if (d) for (let i = 0; i < d.length; i++) if (!(d[i] <= 4000)) d[i] = 4000;
+    t.needsUpdate = true;
+    return t;
+  }));
   return cache.get(url);
 }
 

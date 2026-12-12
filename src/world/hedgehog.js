@@ -18,7 +18,7 @@ const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), m4 = new THREE.Matrix
 
 /** One quill: a slightly flattened keratin spike, y = 0 at the skin (a little below it) to y = 1 at the tip. */
 function quillGeometry() {
-  const SEG = 6, V = [-0.06, 0.18, 0.42, 0.62, 0.78, 0.9, 0.97];
+  const SEG = 5, V = [-0.06, 0.34, 0.62, 0.82, 0.95];   // 45 triangles: thin enough that more sides never show
   const R0 = 0.00036;
   const rad = (v) => (v < 0.58 ? R0 * (1 - 0.1 * Math.max(0, v)) : R0 * 0.942 * Math.pow((1 - v) / 0.42, 0.9));
   const pos = [], nor = [], uv = [], idx = [];
@@ -471,6 +471,6 @@ export class Hedgehog {
     const dist = cam.position.distanceTo(this.root.position);
     const lod = this.engine.lite ? 2 : dist < 1.6 ? 0 : dist < 3.5 ? 1 : 2;   // 0 full, 1 half the shells, 2 none
     this.shells.forEach((s, i) => { s.visible = lod === 0 || (lod === 1 && i % 2 === 1); });
-    this.quills.count = lod === 0 ? this.quillCount : Math.floor(this.quillCount * 0.6);
+    this.quills.count = lod === 0 ? this.quillCount : Math.floor(this.quillCount * (lod === 1 ? 0.55 : 0.35));
   }
 }

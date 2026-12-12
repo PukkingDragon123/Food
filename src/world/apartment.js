@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { RainMaps } from './rainglass.js';
+import { clothWave } from './cloth.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 // sun: 24° above the horizon, coming in from the balcony (+x) and a little from the front (-y)
@@ -100,7 +101,7 @@ export class Apartment {
       if (o.userData.cloth === 'curtain') {
         o.material = o.material.clone();
         o.material.side = THREE.DoubleSide;
-        this._curtainShader(o, curtainUniforms);
+        clothWave(o, curtainUniforms);
         this.curtains.push(o);
       }
     });
@@ -178,21 +179,6 @@ export class Apartment {
       uv[i * 2 + 1] = v.y / scale;
     }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  }
-
-  _curtainShader(mesh, uniforms) {
-    const geo = mesh.geometry; geo.computeBoundingBox();
-    const top = geo.boundingBox.max.y, len = geo.boundingBox.max.y - geo.boundingBox.min.y;
-    mesh.material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uniforms, { uTop: { value: top }, uLen: { value: len } });
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWind, uTop, uLen;')
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-          float hh = clamp((uTop - position.y) / uLen, 0., 1.);
-          float w = sin(uTime * 0.7 + position.x * 2.6 + position.z * 1.9) * 0.6 + sin(uTime * 1.9 + position.x * 9.0 - position.z * 7.0) * 0.25 + sin(uTime * 0.31) * 0.4;
-          transformed.x += w * hh * hh * uWind * 0.6;
-          transformed.z += w * hh * hh * uWind;
-          transformed.y += abs(w) * hh * hh * uWind * 0.15;`);
-    };
   }
 
   _lights() {
