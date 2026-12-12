@@ -17,11 +17,11 @@ import { B } from '../core/assets.js';
  */
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
-const CAKE = [247, 239, 214];             // cream cheese, sugar, lemon: ivory
+const CAKE = [244, 234, 198];             // cream cheese, sugar, lemon juice: butter ivory
 const CHEESE = [246, 242, 230];
 const PULP = [238, 204, 84];
 const EXTRA = 16;                          // voxels above the hollow's grid: room for the face
-const INK = { choc: [14, 11, 10, 255], goma: [146, 142, 137, 255], cream: [251, 248, 238, 255] };
+const INK = { choc: [4, 3, 3, 255], goma: [108, 117, 122, 255], cream: [248, 240, 210, 255] };
 const MAT = { choc: 1, goma: 2, cream: 2 };
 
 const grid = (s) => s.k.kit.lemonGrid;
@@ -299,7 +299,7 @@ export async function phaseFill(s) {
   const stream = batterStream();
   stream.visible = false;
   k.scene.add(stream);
-  const full = cupLevel(G, 0.0012);
+  const full = cupLevel(G, FILL_INSET);
   const bottom = 0.002;
   for (let i = 0; i < cups.length; i++) {
     const c = cups[i];
@@ -403,21 +403,26 @@ export async function phaseChill(s) {
 }
 
 // ------------------------------------------------------------------ decorate
-/** Where the face goes on a cup's flat top (cup-local x along the lemon, z toward the paws). */
+/** The face, measured off the photo (cup-local metres; x along the lemon, z toward the paws). Each mark is a dot or a
+ *  short stroke: [x, z, radius, half-length, angle]. Bead eyes, a flat sesame ω round a tiny nose, two little dashes
+ *  for brows, and two low white-chocolate paws near the front corners. */
+const FC = [0.0015, 0.001];
 const FACE = {
-  eyes: [[-0.0118, -0.0028], [0.0118, -0.0028]],
-  brows: [[-0.0132, -0.0105], [0.0132, -0.0105]],
-  nose: [[0, 0.0026]],
-  muzzle: [[-0.0034, 0.0055], [0.0034, 0.0055]],
-  paws: [[-0.0115, 0.0185], [0.0115, 0.0185]],
+  eyes: [[-0.0105, -0.0035, 0.00175, 0, 0], [0.0105, -0.0035, 0.00175, 0, 0]],
+  brows: [[-0.0038, -0.0062, 0.00078, 0.0009, 0.12], [0.0038, -0.0062, 0.00078, 0.0009, -0.12]],
+  muzzle: [[-0.0031, 0.0019, 0.0019, 0.0011, -0.32], [0.0031, 0.0019, 0.0019, 0.0011, 0.32]],
+  nose: [[0, -0.0003, 0.00105, 0, 0]],
+  paws: [[-0.0235, 0.0085, 0.0044, 0.0004, 0], [0.0235, 0.0085, 0.0044, 0.0004, 0]],
 };
-const SIZES = { eyes: 0.0019, brows: 0.0011, nose: 0.0012, muzzle: 0.0031, paws: 0.0041 };
+const SIZES = { eyes: 0.00175, brows: 0.0009, nose: 0.00105, muzzle: 0.0019, paws: 0.0044 };
 const TOOL_OF = { eyes: 'choc', nose: 'choc', brows: 'goma', muzzle: 'goma', paws: 'cream' };
+const FILL_INSET = 0.0045;                 // the filling sets a little under the rim: a band of pith shows all round
 
 /** One decoration: a dot (a == b) or a piped line, sitting on the cheesecake's top. */
-function decoOp(G, tool, a, b, r) {
-  const y = cupLevel(G, 0.0012);
-  const lift = tool === 'choc' ? r * 0.35 : tool === 'cream' ? -r * 0.15 : -r * 0.35;
+function decoOp(G, tool, a, b, r, flat = false) {
+  const y = cupLevel(G, FILL_INSET);
+  // beads sit up proud; piped sesame cream lies low; the paws are soft low domes
+  const lift = tool === 'choc' ? r * 0.3 : tool === 'cream' ? -r * 0.4 : flat ? -r * 0.55 : -r * 0.3;
   const ya = a[1] ?? y, yb = b[1] ?? y;
   return { op: 'add', a: [a[0], ya + lift, a[2]], b: [b[0], yb + lift, b[2]], r, k: tool === 'choc' ? 0.0004 : 0.0009, paint: INK[tool], mat: MAT[tool], edge: G.h * 0.9 };
 }
@@ -430,7 +435,12 @@ export async function autoFace(s) {
   const G = grid(s);
   for (const c of s.state.cups) {
     const ops = [];
-    for (const [part, pts] of Object.entries(FACE)) for (const [x, z] of pts) { const p = topPt(G, x, z); ops.push(decoOp(G, TOOL_OF[part], p, p, SIZES[part])); }
+    for (const [part, pts] of Object.entries(FACE)) {
+      for (const [x, z, r, hl, ang] of pts) {
+        const dx = Math.cos(ang) * hl, dz = Math.sin(ang) * hl;
+        ops.push(decoOp(G, TOOL_OF[part], topPt(G, FC[0] + x - dx, FC[1] + z - dz), topPt(G, FC[0] + x + dx, FC[1] + z + dz), r, part !== 'eyes' && part !== 'nose'));
+      }
+    }
     await c.vol.ops(ops);
   }
 }
@@ -472,11 +482,12 @@ export async function phaseLemonDecorate(s) {
   const guides = new THREE.Group();
   const gm = new THREE.MeshBasicMaterial({ color: 0x4a3a2e, transparent: true, opacity: 0.45, depthWrite: false });
   for (const [part, pts] of Object.entries(FACE)) {
-    for (const [x, z] of pts) {
+    for (const [x0, z0] of pts) {
+      const x = FC[0] + x0, z = FC[1] + z0;
       const r = SIZES[part] * 1.25;
       for (let d = 0; d < 8; d++) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.00028, 4, 1, (d / 8) * Math.PI * 2, Math.PI / 8), gm);
-        ring.rotation.x = -Math.PI / 2; ring.position.set(x, G.cut - 0.0006, z);
+        ring.rotation.x = -Math.PI / 2; ring.position.set(x, G.cut - FILL_INSET + 0.0004, z);
         guides.add(ring);
       }
     }
@@ -563,7 +574,7 @@ export async function skipLemon(s, ph) {
     await s.bowl.addLump('cheese', 100, CAKE, new V3(0.105, 0, 0.1), { density: 1.05, lump: 0.0004, k: 0.004, flat: 0.45 });
   }
   if (idx > order.indexOf('fill')) {
-    for (const c of s.state.cups) { cakeLook(c.vol, idx > order.indexOf('chill')); await c.vol.ops([{ op: 'fill', level: cupLevel(G, 0.0012), grow: 0.0009, color: CAKE, k: 0.0016 }]); }
+    for (const c of s.state.cups) { cakeLook(c.vol, idx > order.indexOf('chill')); await c.vol.ops([{ op: 'fill', level: cupLevel(G, FILL_INSET), grow: 0.0009, color: CAKE, k: 0.0016 }]); }
   }
   if (idx > order.indexOf('decorate')) await autoFace(s);
 }
