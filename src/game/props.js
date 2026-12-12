@@ -136,13 +136,19 @@ export class PropKit {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
-      if (o.material.map) o.material.map.anisotropy = Math.min(8, aniso);
-      if (o.material.name === 'LemonPith') o.material = pith;
-      if (/Foil/.test(o.material.name)) { o.material.envMapIntensity = 1.4; o.material.side = THREE.DoubleSide; }
-      if (o.material.name === 'CreamCheese') {
-        o.material = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
-      }
-      if (/Knife|Spoon/.test(o.name)) o.material.envMapIntensity = 1.5;
+      const fix = (m) => {
+        if (m.map) m.map.anisotropy = Math.min(8, aniso);
+        if (m.name === 'LemonPith') return pith;
+        // the scan's albedo is a dull golden yellow (sRGB ~173,137,27); a fresh lemon is far brighter and cleaner
+        if (/lemon/i.test(m.name) && m.map) { m.color.setRGB(1.85, 2.25, 2.0); m.roughness = 0.42; }
+        if (/Foil/.test(m.name)) { m.envMapIntensity = 1.4; m.side = THREE.DoubleSide; }
+        if (m.name === 'CreamCheese') {
+          return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
+        }
+        if (/Knife|Spoon/.test(o.name)) m.envMapIntensity = 1.5;
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
       if (o.userData.hidden) o.visible = false;
     });
     const cup = this.src.LemonCup;
