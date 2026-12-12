@@ -179,7 +179,7 @@ export async function phaseHollow(s) {
     if (t === 'up' && hold) {
       const c = hold, n = c.carved;
       hold = null;
-      if (n > 0) flick(c.cup);
+      if (n > 0) flick(c.cup.cup).catch((e) => { console.error(e); busy = false; });
     }
   });
   // each spoonful is flicked into the bowl

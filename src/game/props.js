@@ -127,10 +127,20 @@ export class PropKit {
     // the cup's peel: the scan's skin outside; the cut edge shows a thin zest band, then white pith all through
     const pith = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0, sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color(1, 0.98, 0.9), vertexColors: true });
     pith.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPithP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPithP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vPithP;
+        float ph(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float pn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(ph(i), ph(i + vec3(1,0,0)), f.x), mix(ph(i + vec3(0,1,0)), ph(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(ph(i + vec3(0,0,1)), ph(i + vec3(1,0,1)), f.x), mix(ph(i + vec3(0,1,1)), ph(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `
+        // pith: spongy white, faint fibres running round the fruit, a cream blush toward the zest
         float zest = 1.0 - smoothstep(0.1, 0.3, vColor.r);
-        vec3 pithC = vec3(0.93, 0.90, 0.78) * (0.95 + 0.05 * fract(sin(dot(vViewPosition.xy, vec2(12.9898, 78.233))) * 43758.5453));
-        diffuseColor.rgb = mix(pithC, vec3(0.86, 0.6, 0.05), zest);`);
+        float fib = pn(vPithP * vec3(900.0, 2600.0, 2600.0)) * 0.6 + pn(vPithP * 5200.0) * 0.4;
+        vec3 pithC = mix(vec3(0.97, 0.95, 0.86), vec3(0.93, 0.88, 0.70), smoothstep(0.55, 0.0, vColor.r) * 0.6) * (0.94 + 0.08 * fib);
+        diffuseColor.rgb = mix(pithC, vec3(0.9, 0.66, 0.06), zest);`);
     };
     g.scene.traverse((o) => {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
