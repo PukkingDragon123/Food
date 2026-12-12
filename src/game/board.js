@@ -9,6 +9,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const SH = 0.002, SN = 125, SNY = 40, SHALF = ((SN - 1) * SH) / 2;    // work volume on the board: 24.8 cm square
 const CH = 0.0009, CN = 80, CNY = 24, CHALF = ((CN - 1) * CH) / 2;   // one cookie (5 cm cutters at 0.8)
 const CUT_SCALE = 0.8;
+const CNY_DOME = 36;                                                 // domed cookies stand 3 cm tall
 const FH = 0.0012, FN = 41, FNY = 30, FHALF = ((FN - 1) * FH) / 2;   // cocoa face dough
 const SHEET = 0.007;                                                 // rolled thickness (Japanese cut-out cookies, a little thick)
 const HMN = 64;
@@ -248,6 +249,11 @@ async function faceDough(s) {
   ]);
   await arc(fp, { pos: dest, quat: new THREE.Quaternion() }, { dur: 0.6, height: 0.07, squash: 0.12 });
   s.audio.play('knead', { vol: 0.35, rate: 1.4 });
+  if (s.recipe === 'hedgehog') {            // no cocoa here: plain dough for the little round ears
+    s.state.face = { vol: f, pivot: fp, color };
+    s.say('Keep that bit. Ears, later.', 'それは耳用。とっておいて');
+    return;
+  }
   // cocoa: tip the tin over the piece and tap it
   s.say('Cocoa. Tap, tap.', 'ココアをトントン');
   const tin = k.p.Cocoa, tinHome = { pos: tin.position.clone(), quat: tin.quaternion.clone() };
@@ -496,7 +502,20 @@ export function setupCutters(s) {
     w.userData.cutter = c;
     s.cutters.push(w);
   });
+  // plain round cutter for domed cookies (hedgehogs); the same swept steel profile
+  const rc = new THREE.Group(); rc.name = 'Cutter_circle';
+  const body = new THREE.Mesh(cutterGeometry('circle'), mat);
+  body.castShadow = true; body.receiveShadow = true;
+  rc.add(body); rc.body = body; rc.parts = {}; rc.tags = { tool: 'cutter', shape: 'circle' };
+  rc.position.copy(B(1.12, 2.82, 0.85)); rc.scale.setScalar(HH_SCALE);
+  rc.userData.cutter = { shape: 'circle', en: 'round cutter', jp: '丸型', scale: HH_SCALE };
+  k.scene.add(rc); k.p.Cutter_circle = rc;
+  s.roundCutter = rc;
 }
+
+const HH_SCALE = 0.86;                       // 5.2 cm round: a 3.6 cm hedgehog after rolling and doming
+const recipeCutters = (s) => (s.recipe === 'hedgehog' && s.roundCutter ? [s.roundCutter] : s.cutters);
+const cutDims = (s) => (s.recipe === 'hedgehog' ? [CN, CNY_DOME, CN] : [CN, CNY, CN]);
 
 // ------------------------------------------------------------------ tray
 function traySlots(s) {
@@ -536,9 +555,10 @@ async function cutCookie(s, cutter, slot) {
   s.audio.play('squeeze', { vol: 0.2, rate: 1.6 });
   s.rig.shake(0.002);
   const id = DoughVolume.reserveId();
-  const ck = DoughVolume.adopt(id, [CN, CNY, CN], CH, v.wi);
+  const dims = cutDims(s);
+  const ck = DoughVolume.adopt(id, dims, CH, v.wi);
   const rel = cutter.rotation.y - pv.rotation.y;
-  const res = await v.ops([{ op: 'cut', shape: cutter.userData.cutter.shape, c: [L.x, L.z], rot: -rel, scale: CUT_SCALE, newId: id, dims: [CN, CNY, CN], h: CH }]);
+  const res = await v.ops([{ op: 'cut', shape: cutter.userData.cutter.shape, c: [L.x, L.z], rot: -rel, scale: cutter.userData.cutter.scale || CUT_SCALE, newId: id, dims, h: CH }]);
   const o = res?.results?.[0]?.origin;
   if (!o) { ck.dispose(); await tween(0.15, (e) => { cutter.position.y = boardY - 0.0004 + (y0 - boardY) * e; }); return null; }
   const holder = new THREE.Group();
@@ -555,7 +575,7 @@ async function cutCookie(s, cutter, slot) {
   await arc(holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP, rel)) }), { dur: 0.7, height: 0.1, squash: 0.1 });
   tray.attach(holder);
   s.audio.play('knead', { vol: 0.2, rate: 1.7 });
-  const cookie = { vol: ck, holder, shape: cutter.userData.cutter.shape };
+  const cookie = { vol: ck, holder, shape: s.recipe === 'hedgehog' ? 'hedgehog_dome' : cutter.userData.cutter.shape };
   s.state.cookies.push(cookie);
   return cookie;
 }
@@ -564,13 +584,15 @@ export async function phaseCut(s) {
   const k = s.k, v = s.sheet;
   const { center, top: boardY } = boardFrame(s);
   await s.view(k.frame(center.clone().add(new THREE.Vector3(0.1, 0, -0.08)), { back: 0.5, up: 0.52, fov: 40 }), { duration: 1.3 });
-  s.say('Tray. And cutters. Pick a shape.', '天板と型。好きな型をどうぞ');
+  if (s.recipe === 'hedgehog') s.say('Round cutter. Same size each, so they bake evenly.', '丸型で。大きさをそろえると焼きむらがない');
+  else s.say('Tray. And cutters. Pick a shape.', '天板と型。好きな型をどうぞ');
   await trayToTable(s);
   const slots = traySlots(s);
   // cutters come off the counter and line up beside the board
   const lay = [[-0.255, -0.055], [-0.255, 0.03], [-0.255, 0.115], [-0.335, -0.055], [-0.335, 0.03], [-0.335, 0.115]];
   const rest = new Map();
-  await Promise.all(s.cutters.map((c, i) => {
+  const cutters = recipeCutters(s);
+  await Promise.all(cutters.map((c, i) => {
     const pos = center.clone().add(new THREE.Vector3(lay[i][0], 0, lay[i][1]));
     pos.y = TABLE_Y + 0.0002;
     rest.set(c, { pos, quat: yaw(-8 + i * 5) });
@@ -582,7 +604,7 @@ export async function phaseCut(s) {
     hand.c = c; hand.yaw = c.rotation.y;
     s.audio.play('ceramic_clink', { vol: 0.15, rate: 1.6 });
     hand.ghost = guideRibbon(c.userData.cutter.shape);
-    hand.ghost.scale.setScalar(CUT_SCALE);
+    hand.ghost.scale.setScalar(c.userData.cutter.scale || CUT_SCALE);
     s.k.scene.add(hand.ghost);
     tween(0.3, (e) => { hand.ghost.material.uniforms.uA.value = e * 0.7; });
   };
@@ -592,7 +614,7 @@ export async function phaseCut(s) {
     arc(c, rest.get(c), { dur: 0.55, height: 0.06, squash: 0.03 }).then(() => s.k.scene.attach(c));
   };
   let hintCut = null;
-  const offs = s.cutters.map((c) => k.clickable(c, { label: c.userData.cutter.en, jp: c.userData.cutter.jp, onClick: () => {
+  const offs = cutters.map((c) => k.clickable(c, { label: c.userData.cutter.en, jp: c.userData.cutter.jp, onClick: () => {
     if (hand.busy) return;
     if (hand.c === c) { putBack(c); return; }
     if (hand.c) putBack(hand.c);
@@ -659,7 +681,7 @@ export async function phaseCut(s) {
   s.game.profile.stat('cookies_cut', s.state.cookies.length);
   await wait(0.5);
   // cutters go home to the counter
-  s.cutters.forEach((c, i) => {
+  cutters.forEach((c, i) => {
     const spots = [[1.5, 2.72], [1.39, 2.70], [1.29, 2.71], [1.42, 2.81], [1.31, 2.82], [1.21, 2.77]];
     arc(c, { pos: B(spots[i][0], spots[i][1], 0.85), quat: yaw(i * 9) }, { dur: 0.8, height: 0.15, squash: 0 }).then(() => s.k.scene.attach(c));
   });
@@ -681,12 +703,16 @@ function decorate(cookie, mode, hit, size, color, plainColor, prev) {
   const n = hit.face ? hit.face.normal.clone() : new THREE.Vector3(0, 1, 0);
   if (mode === 'face' || mode === 'plain') {
     const r = size, col = mode === 'face' ? color : plainColor;
+    if (cookie.shape === 'hedgehog_dome') {   // round little ears / dots that sit up off the dome
+      const c = L.clone().addScaledVector(n, r * 0.35);
+      return v.ops([{ op: 'ball', c: [c.x, c.y, c.z], r: [r * 0.95, r * 0.9, r * 0.95], color: col, k: 0.0009, lump: 0.0001, seed: Math.random() * 30 }]);
+    }
     const c = L.clone().addScaledVector(n, -r * 0.18);
     return v.ops([{ op: 'ball', c: [c.x, c.y, c.z], r: [r, r * 0.42, r * (mode === 'plain' ? 0.8 : 1)], color: col, k: 0.0011, lump: 0.0002, seed: Math.random() * 30 }]);
   }
   if (mode === 'chips') {
     const r = size * 0.9;
-    const c = L.clone().addScaledVector(n, -r * 0.1);
+    const c = L.clone().addScaledVector(n, cookie.shape === 'hedgehog_dome' ? r * 0.15 : -r * 0.1);
     return v.ops([{ op: 'ball', c: [c.x, c.y, c.z], r: [r, r * 0.72, r], color: [40, 22, 14], paint: [38, 20, 12, 255], mat: 1, k: 0.0005, lump: 0.00015, seed: Math.random() * 30 }]);
   }
   if (mode === 'skewer' && prev) {
@@ -702,19 +728,21 @@ export async function phaseDecorate(s) {
   const tc = tray.getWorldPosition(new THREE.Vector3());
   await s.view(k.frame(tc.clone().add(new THREE.Vector3(0, 0.0, 0.01)), { back: 0.2, up: 0.3, fov: 38 }), { duration: 1.3 });
   s.game.engine.focus(0.36, 0.12, 1.4);
-  s.say('Faces. Make them yours.', '顔をつけて。自由にね');
+  const hh = s.recipe === 'hedgehog';
+  if (hh) s.say('Ears from the plain dough. Chocolate for eyes and the nose tip.', '耳はプレーン生地、目と鼻はチョコで');
+  else s.say('Faces. Make them yours.', '顔をつけて。自由にね');
   // tool spots along the near edge of the tray
   const near = (dx, dz = 0.145) => tray.localToWorld(new THREE.Vector3(dx, 0, dz)).setY(TABLE_Y + 0.0002);
   const tools = [];
   const face = s.state.face;
-  if (face) { tools.push({ mode: 'face', obj: face.pivot, pick: () => [face.vol.mesh] }); arc(face.pivot, { pos: near(-0.1), quat: new THREE.Quaternion() }, { dur: 0.8, height: 0.12, squash: 0.1 }).then(() => k.scene.attach(face.pivot)); }
+  if (face) { tools.push({ mode: hh ? 'plain' : 'face', obj: face.pivot, pick: () => [face.vol.mesh] }); arc(face.pivot, { pos: near(-0.1), quat: new THREE.Quaternion() }, { dur: 0.8, height: 0.12, squash: 0.1 }).then(() => k.scene.attach(face.pivot)); }
   const skw = k.p.Skewer;
   tools.push({ mode: 'skewer', obj: skw });
   arc(skw, { pos: near(0.02, 0.15), quat: yaw(-6) }, { dur: 0.9, height: 0.14, squash: 0 }).then(() => k.scene.attach(skw));
   if (s.state.have.has('ChocoChips')) { tools.push({ mode: 'chips', obj: k.p.ChocoChips }); arc(k.p.ChocoChips, { pos: near(0.16, 0.16), quat: yaw(-20) }, { dur: 0.9, height: 0.12, squash: 0.04 }).then(() => k.scene.attach(k.p.ChocoChips)); }
   if (s.state.have.has('Strawberry')) { tools.push({ mode: 'blush', obj: k.p.Strawberry }); arc(k.p.Strawberry, { pos: near(-0.2, 0.16), quat: yaw(15) }, { dur: 0.9, height: 0.12, squash: 0.04 }).then(() => k.scene.attach(k.p.Strawberry)); }
   const plainColor = (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8));
-  const cur = { mode: face ? 'face' : 'skewer', tool: null };
+  const cur = { mode: face ? (hh ? 'plain' : 'face') : 'skewer', tool: null };
   let toolHint = null;
   const select = (t) => {
     cur.mode = t.mode;
@@ -743,7 +771,7 @@ export async function phaseDecorate(s) {
     if (t === 'up' && hold) {
       const dt = (performance.now() - hold.t0) / 1000;
       if (!hold.drew && cur.mode !== 'skewer') {
-        const size = cur.mode === 'chips' ? 0.0021 + Math.min(1, dt / 0.9) * 0.001 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
+        const size = cur.mode === 'chips' ? (hh ? 0.0013 : 0.0021) + Math.min(1, dt / 0.9) * 0.001 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
         decorate(hold.cookie, cur.mode, hold.hit, size, face?.color || COCOA_DOUGH, plainColor);
         s.audio.play(cur.mode === 'chips' ? 'chocolate_snap' : cur.mode === 'blush' ? 'cloth' : 'knead', { vol: cur.mode === 'chips' ? 0.2 : 0.25, rate: cur.mode === 'knead' ? 1.8 : 1.5 });
         placed++;
@@ -767,7 +795,7 @@ export async function phaseDecorate(s) {
       hold.last.copy(L); hold.drew++; placed++;
       ghost.visible = false;
     } else if (!hold.drew && cur.mode !== 'skewer') {
-      const size = cur.mode === 'chips' ? 0.0021 + Math.min(1, dt / 0.9) * 0.001 : cur.mode === 'blush' ? 0.0048 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
+      const size = cur.mode === 'chips' ? (hh ? 0.0013 : 0.0021) + Math.min(1, dt / 0.9) * 0.001 : cur.mode === 'blush' ? 0.0048 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
       ghost.visible = true;
       ghost.position.copy(hit.point);
       ghost.scale.set(size, size * (cur.mode === 'blush' ? 0.15 : 0.45), size);
@@ -788,7 +816,7 @@ export async function phaseDecorate(s) {
 
 // ------------------------------------------------------------------ dev: build the board state for later phases
 export async function skipBoard(s, ph) {
-  const order = ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
+  const order = s.recipe === 'hedgehog' ? ['knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'] : ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
   const idx = order.indexOf(ph);
   if (idx <= 0) return;
   const v = makeSheet(s);
@@ -804,8 +832,8 @@ export async function skipBoard(s, ph) {
   const fp = new THREE.Group(); fp.position.copy(center.clone().add(new THREE.Vector3(-0.132, 0, 0.082))); s.k.scene.add(fp);
   const f = new DoughVolume([FN, FNY, FN], FH); f.group.position.set(-FHALF, 0, -FHALF); fp.add(f.group);
   const rf = Math.cbrt(((20 / 1.15) * 1e-6 * 3) / (4 * Math.PI) / 0.8);
-  await f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color: COCOA_DOUGH, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: 3 }]);
-  s.state.face = { vol: f, pivot: fp, color: COCOA_DOUGH };
+  await f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: 3 }]);
+  s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
   if (idx <= order.indexOf('roll')) return;
   // rolled: real passes, alternating axes
   const passes = [];
@@ -818,6 +846,7 @@ export async function skipBoard(s, ph) {
   await v.ops(passes, { nomesh: true });
   await v.remesh();
   if (idx <= order.indexOf('cut')) return;
+  if (s.recipe === 'hedgehog') return skipHedgehogBoard(s, ph, order, idx, v);
   s.state.have.add('ChocoChips'); s.state.have.add('Strawberry');
   const tray = s.k.p.Tray;
   tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
@@ -847,6 +876,61 @@ export async function skipBoard(s, ph) {
   }
   const { bakeCookies } = await import('./bake.js');
   if (idx > order.indexOf('bake')) await bakeCookies(s, 12, true);
+}
+
+async function skipHedgehogBoard(s, ph, order, idx, v) {
+  s.state.have.add('ChocoChips'); s.state.have.add('Almonds');
+  const tray = s.k.p.Tray;
+  tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
+  const slots = traySlots(s);
+  const dims = cutDims(s);
+  // lay the 3x2 grid over the sheet that was actually rolled, so no cutter runs off its edge
+  const sg = v.mesh.geometry; sg.computeBoundingBox();
+  const sb = sg.boundingBox;
+  // centre on the dough's mass, not its outline: a rolled sheet is rarely even
+  if (!v.hm) v.hm = new Float32Array(HMN * HMN);
+  heightmap(v);
+  let sw = 0, sx = 0, sz = 0;
+  for (let j = 0; j < HMN; j++) for (let i = 0; i < HMN; i++) {
+    const h = v.hm[i + j * HMN];
+    if (h > 0.0005) { sw += h; sx += h * (i + 0.5); sz += h * (j + 0.5); }
+  }
+  const cell = (2 * SHALF) / HMN;
+  const scx = sw ? (sx / sw) * cell : (sb.min.x + sb.max.x) / 2, scz = sw ? (sz / sw) * cell : (sb.min.z + sb.max.z) / 2;
+  const gx = Math.min(0.052, ((sb.max.x - sb.min.x) * 0.9 - 0.044) / 2), gz = Math.min(0.052, (sb.max.z - sb.min.z) * 0.9 - 0.044);
+  for (let i = 0; i < 6; i++) {
+    const id = DoughVolume.reserveId();
+    const ck = DoughVolume.adopt(id, dims, CH, v.wi);
+    await v.ops([{ op: 'cut', shape: 'circle', c: [scx + ((i % 3) - 1) * gx, scz + (Math.floor(i / 3) - 0.5) * gz], rot: 0, scale: HH_SCALE, newId: id, dims, h: CH }]);
+    const holder = new THREE.Group();
+    holder.add(ck.group); ck.group.position.set(-CHALF, 0, -CHALF);
+    const sl = slots[[0, 1, 2, 6, 7, 8][i]];
+    tray.add(holder); holder.position.copy(sl.local); holder.quaternion.copy(yaw((i * 7) % 11 - 5));
+    sl.used = true;
+    s.state.cookies.push({ vol: ck, holder, shape: 'hedgehog_dome' });
+  }
+  const { skipHedgehog, domeOf } = await import('./hedgehogCookie.js');
+  if (idx <= order.indexOf('shape')) return;
+  await skipHedgehog(s, idx <= order.indexOf('almonds') ? 'shape' : 'all');
+  if (idx <= order.indexOf('decorate')) return;
+  const plain = plainOf(s);
+  for (const c of s.state.cookies) {
+    const { ctr, R, top } = domeOf(c);
+    const f = c.face, side = new THREE.Vector3(-f.z, 0, f.x);
+    const at = (fw, sd, y) => ctr.clone().addScaledVector(f, fw).addScaledVector(side, sd).setY(y);
+    const ops = [];
+    for (const sx of [-1, 1]) {
+      const e = at(R * 0.42, sx * R * 0.42, top * 0.84);
+      ops.push({ op: 'ball', c: [e.x, e.y, e.z], r: [0.0026, 0.0024, 0.0026], color: plain, k: 0.0009, lump: 0.0001 });
+      const y = at(R * 0.9, sx * R * 0.25, top * 0.6);
+      ops.push({ op: 'ball', c: [y.x, y.y, y.z], r: [0.00155, 0.00155, 0.00155], color: [40, 22, 14], paint: [30, 16, 10, 255], mat: 1, k: 0.0004, lump: 0 });
+    }
+    const nz = at(R * 1.2, 0, top * 0.36);
+    ops.push({ op: 'ball', c: [nz.x, nz.y, nz.z], r: [0.0016, 0.0015, 0.0016], color: [40, 22, 14], paint: [30, 16, 10, 255], mat: 1, k: 0.0005, lump: 0 });
+    await c.vol.ops(ops);
+  }
+  const { bakeCookies } = await import('./bake.js');
+  if (idx > order.indexOf('bake')) await bakeCookies(s, 14, true);
 }
 
 function plainOf(s) { return (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8)); }

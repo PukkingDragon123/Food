@@ -8,6 +8,7 @@ import { Uniform, Vector2, Vector3, RepeatWrapping } from 'three';
  */
 const frag = /* glsl */`
 uniform float uPaint;      // kuwahara blend 0..1
+uniform float uSharp;      // contrast-adaptive sharpening 0..1
 uniform float uInk;        // edge darkening
 uniform float uPaperAmt;
 uniform float uGrain;
@@ -45,8 +46,22 @@ vec3 kuwahara(vec2 uv) {
   return (m0 * w0 + m1 * w1 + m2 * w2 + m3 * w3) / (w0 + w1 + w2 + w3);
 }
 
+// AMD-style contrast-adaptive sharpening: restores texture detail lost to upscaling/AA without halos on edges
+vec3 cas(vec2 uv, vec3 c) {
+  vec2 px = 1.0 / uRes;
+  vec3 a = texture2D(inputBuffer, uv + vec2(0.0, -px.y)).rgb;
+  vec3 b = texture2D(inputBuffer, uv + vec2(-px.x, 0.0)).rgb;
+  vec3 d = texture2D(inputBuffer, uv + vec2(px.x, 0.0)).rgb;
+  vec3 e = texture2D(inputBuffer, uv + vec2(0.0, px.y)).rgb;
+  vec3 mn = min(c, min(min(a, b), min(d, e)));
+  vec3 mx = max(c, max(max(a, b), max(d, e)));
+  vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+  vec3 w = -amp * mix(0.08, 0.2, uSharp);
+  return max((c + (a + b + d + e) * w) / (1.0 + 4.0 * w), 0.0);
+}
+
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  vec3 base = inputColor.rgb * uExposure;
+  vec3 base = (uSharp > 0.001 ? cas(uv, inputColor.rgb) : inputColor.rgb) * uExposure;
   vec3 col = base;
   float l = luma(base);
   // the soft paint and paper looks are reserved for memories (photo replays); live play stays photographic
@@ -94,10 +109,11 @@ export class PainterlyEffect extends Effect {
       attributes: EffectAttribute.CONVOLUTION,
       uniforms: new Map([
         ['uPaint', new Uniform(0)],
+        ['uSharp', new Uniform(0.55)],
         ['uInk', new Uniform(0)],
         ['uPaperAmt', new Uniform(0)],
-        ['uGrain', new Uniform(0.012)],
-        ['uVignette', new Uniform(0.32)],
+        ['uGrain', new Uniform(0.008)],
+        ['uVignette', new Uniform(0.22)],
         ['uTime', new Uniform(0)],
         ['uMemory', new Uniform(0)],
         ['uExposure', new Uniform(1)],

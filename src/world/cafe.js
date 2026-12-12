@@ -131,7 +131,7 @@ export class Cafe {
       if (o.name) this.nodes[o.name] = o;
       if (!o.isMesh) return;
       const m = o.material;
-      if (m.map) m.map.anisotropy = 8;
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 16;   // crisp at grazing angles (capped by the GPU)
       o.castShadow = true; o.receiveShadow = true;
       if (named(o, 'Cafe_WinGlass')) {
         o.material = new THREE.MeshPhysicalMaterial({ color: 0xf2f6f4, roughness: 0.03, transmission: 0.96, thickness: 0.004, ior: 1.5 });

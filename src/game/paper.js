@@ -72,7 +72,18 @@ export const RECIPE = {
     ['ココア生地でお顔をつける', 'faces from cocoa dough'], ['170℃で12分', 'bake 170°C, 12 min']],
 };
 
-export async function drawRecipeCard(ctx, W, H) {
+/** Hedgehog almond cookies: domed butter cookies, caramel almond spines, chocolate eyes (the reference photo). */
+export const RECIPE_HEDGEHOG = {
+  title: 'はりねずみクッキー', en: 'hedgehog almond cookies', foot: 'アーモンドは顔にささないで',
+  items: [['無塩バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['卵', 'egg', '1こ'], ['薄力粉', 'flour', '110g'],
+    ['キャラメルアーモンド', 'caramel almonds', 'ひとつかみ'], ['チョコチップ', 'choco chips', 'すこし']],
+  steps: [['バターと砂糖をふんわり混ぜる', 'cream butter + sugar till fluffy'], ['卵を割り入れて、よく混ぜる', 'crack in the egg, mix'],
+    ['粉を入れて、さっくりまとめる', 'fold in flour, bring together'], ['丸めてドームに、鼻をつまむ', 'round into domes, pinch a nose'],
+    ['背中にアーモンドをさす', 'almond spines on the back'], ['耳と目をつけて170℃で14分', 'ears + eyes, bake 170°C 14 min']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG };
+
+export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();
   ctx.fillStyle = '#f3ead8'; ctx.fillRect(0, 0, W, H);
   if (img) { ctx.globalAlpha = 0.9; ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, W, H); ctx.globalAlpha = 1; }
@@ -81,27 +92,28 @@ export async function drawRecipeCard(ctx, W, H) {
   ctx.strokeStyle = 'rgba(120,150,190,0.28)'; ctx.lineWidth = 2;
   for (let y = 300; y < H - 40; y += 62) { ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke(); }
   ctx.strokeStyle = 'rgba(190,90,80,0.35)'; ctx.beginPath(); ctx.moveTo(96, 230); ctx.lineTo(96, H - 30); ctx.stroke();
-  hand(ctx, RECIPE.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11 });
-  hand(ctx, RECIPE.en, W / 2, 212, { font: 'Caveat', size: 50, color: PENCIL, align: 'center', seed: 12 });
+  hand(ctx, R.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11 });
+  hand(ctx, R.en, W / 2, 212, { font: 'Caveat', size: 50, color: PENCIL, align: 'center', seed: 12 });
   stroke(ctx, [[W * 0.22, 236], [W * 0.5, 230], [W * 0.78, 238]], { color: RED, width: 4, seed: 4 });
   let y = 290;
-  RECIPE.items.forEach(([jp, en, q], i) => {
-    hand(ctx, jp, 120, y, { size: 44, seed: 20 + i });
-    const w = hand(ctx, en, 120 + 44 * jp.length + 18, y, { font: 'Caveat', size: 36, color: PENCIL, seed: 30 + i });
+  R.items.forEach(([jp, en, q], i) => {
+    const js = jp.length > 6 ? 36 : 44;
+    hand(ctx, jp, 120, y, { size: js, seed: 20 + i });
+    const w = hand(ctx, en, 120 + js * jp.length + 18, y, { font: 'Caveat', size: 36, color: PENCIL, seed: 30 + i });
     ctx.fillStyle = 'rgba(38,48,63,0.5)';
-    for (let x = 120 + 44 * jp.length + w + 34; x < W - 210; x += 14) ctx.fillRect(x, y - 8, 4, 4);
+    for (let x = 120 + js * jp.length + w + 34; x < W - 210; x += 14) ctx.fillRect(x, y - 8, 4, 4);
     hand(ctx, q, W - 70, y, { size: 44, align: 'right', seed: 40 + i });
     y += 62;
   });
   y += 30;
   const circ = '①②③④⑤⑥';
-  RECIPE.steps.forEach(([jp, en], i) => {
+  R.steps.forEach(([jp, en], i) => {
     hand(ctx, circ[i], 104, y, { size: 44, color: RED, seed: 50 + i });
     hand(ctx, jp, 162, y, { size: 40, seed: 60 + i });
     hand(ctx, en, 166, y + 40, { font: 'Caveat', size: 34, color: PENCIL, seed: 70 + i });
     y += 92;
   });
-  hand(ctx, 'あまさ ひかえめでも おいしい', W - 70, H - 46, { size: 34, color: RED, align: 'right', seed: 90 });
+  hand(ctx, R.foot || 'あまさ ひかえめでも おいしい', W - 70, H - 46, { size: 34, color: RED, align: 'right', seed: 90 });
 }
 
 // ------------------------------------------------------------------ memo pad

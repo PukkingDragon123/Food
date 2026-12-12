@@ -71,7 +71,7 @@ export class Apartment {
       if (!o.isMesh) return;
       o.castShadow = !/^(Pendant_|Curtain_|Ceiling$|CeilingLight|Floor_)/.test(o.name); o.receiveShadow = true;
       const m = o.material;
-      if (m.map) m.map.anisotropy = 8;
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 16;   // crisp at grazing angles (capped by the GPU)
       const n = o.name;
       if (n.startsWith('RainGlass')) {
         o.material = rainMat; o.castShadow = false;
@@ -191,7 +191,7 @@ export class Apartment {
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 12); sun.target.position.copy(tgt);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 3.4, bottom: -3.4, near: 4, far: 22 });
-    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.015; sun.shadow.radius = 3;
+    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.015; sun.shadow.radius = 1.6;
     s.add(sun, sun.target);
     // window area lights: the blue sky panels the sun doesn't cover
     const bal = this.balconyLight = new THREE.RectAreaLight(0xc9d9ee, 3.2, 2.3, 1.95);

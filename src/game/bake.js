@@ -12,7 +12,10 @@ export async function bakeCookies(s, minutes, instant = false) {
   await Promise.all(cs.map((c) => c.vol.ops([{ op: 'prepBake' }], { nomesh: true })));
   if (instant) {
     for (const c of cs) { const u = c.vol.material.userData.uniforms; u.uBake.value = amt; u.uDone.value = Math.min(1, minutes / 11); }
-    await Promise.all(cs.map((c) => c.vol.ops([{ op: 'finishBake', amount: amt, spread: 0.05 * Math.min(1, minutes / 10), sink: 0.06 }])));
+    s.almonds?.setToast(Math.min(1, amt / 1.1));
+    const spread = (s.recipe === 'hedgehog' ? 0.03 : 0.05) * Math.min(1, minutes / 10);
+    await Promise.all(cs.map((c) => c.vol.ops([{ op: 'finishBake', amount: amt, spread, sink: 0.06 }])));
+    for (const c of cs) s.almonds?.follow(c, spread, 0.06);
   }
   s.state.bake = { minutes, amount: amt };
 }
@@ -124,9 +127,11 @@ export async function phaseBake(s) {
     timer.rotation.z = -ang * (1 - t);
     const b = amt * Math.pow(t, 1.2);
     for (const c of s.state.cookies) { const u = c.vol.material.userData.uniforms; u.uBake.value = b; u.uDone.value = Math.min(1, (minutes / 11) * t); }
+    s.almonds?.setToast(Math.min(1, b / 1.1));
     if (!spread && t > 0.5) {
       spread = true;
-      for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: 0.05 * Math.min(1, minutes / 10), sink: 0.06 }]);
+      const sp = (s.recipe === 'hedgehog' ? 0.03 : 0.05) * Math.min(1, minutes / 10);
+      for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 }]).then(() => s.almonds?.follow(c, sp, 0.06));
     }
     if (!sniffed && t > 0.62) { sniffed = true; s.audio.play('sniff', { vol: 0.4 }); s.say('Butter smell. Finally.', 'バターのにおい。やっと'); }
   }, ease.linear);

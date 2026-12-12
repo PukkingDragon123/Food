@@ -27,7 +27,28 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
+    await this._loadAlmonds(aniso);
     return this;
+  }
+
+  /** almonds.glb (tools/blender/build_almonds.py): slices cut from a scanned almond + the pantry bowl prop. */
+  async _loadAlmonds(aniso) {
+    this.almondSlices = [];
+    const g = await loadGLTF('/assets/models/almonds.glb').catch(() => null);
+    if (!g) return;
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material.map) o.material.map.anisotropy = Math.min(8, aniso); }
+      if (!/^Almond_Slice_\d+$/.test(o.name)) return;
+      const part = {};
+      const meshes = o.isMesh ? [o] : o.children.filter((c) => c.isMesh);
+      for (const m of meshes) part[/Flesh/.test(m.material.name) ? 'flesh' : 'skin'] = m.geometry;
+      part.mats = Object.fromEntries(meshes.map((m) => [/Flesh/.test(m.material.name) ? 'flesh' : 'skin', m.material]));
+      part.geoBox = new THREE.Box3().setFromBufferAttribute(part.skin.attributes.position);
+      if (part.flesh) part.geoBox.union(new THREE.Box3().setFromBufferAttribute(part.flesh.attributes.position));
+      this.almondSlices.push(part);
+    });
   }
 
   make(name) {
@@ -47,14 +68,14 @@ export class PropKit {
 }
 
 /** Swap a mesh's material for a canvas-backed print (recipe card, notepad page, scale display). */
-export function canvasMaterial(mesh, w, h, { emissive = false, rough = 0.85 } = {}) {
+export function canvasMaterial(mesh, w, h, { emissive = false, rough = 0.85, side = THREE.FrontSide } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   tex.flipY = false;                     // glTF UV convention
-  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0, side });
   if (emissive) { m.emissiveMap = tex; m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = 0; }
   mesh.material = m;
   return { canvas: c, ctx: c.getContext('2d'), tex, mat: m };

@@ -673,24 +673,7 @@ def props():
         tube(f'Towel_Bracket{k}', [(x, 3.12, 1.3), (x, 3.16, 1.33), (x, 3.198, 1.335)], 0.0032, M['chrome'], res=4)
     cyl('PaperTowel', 0.055, 0.24, (1.0, 3.12, 1.3), M['paper'], axis='X', verts=32)
     cyl('PaperTowel_Core', 0.02, 0.242, (0.999, 3.12, 1.3), mat('Cardboard', (0.62, 0.48, 0.32), 0.9), axis='X', verts=16)
-    # fridge magnets (cute shapes) + a little memo
-    mag_cols = [(0.86, 0.22, 0.2), (0.25, 0.58, 0.32), (0.95, 0.75, 0.2), (0.35, 0.55, 0.85), (0.95, 0.6, 0.65), (0.98, 0.98, 0.95)]
-    import random as _r
-    rr = _r.Random(4)
-    for k in range(9):
-        x = 2.42 + rr.random() * 0.42; z = 0.25 + rr.random() * 0.65
-        if 0.55 < z < 0.75 and x > 2.6: z += 0.2
-        shape = k % 3
-        c = mag_cols[k % len(mag_cols)]
-        if shape == 0:
-            o = cyl(f'Magnet{k}', 0.018 + rr.random() * 0.008, 0.008, (x, 2.566, z), mat(f'Magnet{k}', c, 0.3, coat=0.6), axis='Y', verts=24, bevel=0.003)
-            o.rotation_euler = (math.radians(180), 0, 0)
-        elif shape == 1:
-            o = box(f'Magnet{k}', (0.03, 0.01, 0.022), (x, 2.556, z), mat(f'Magnet{k}', c, 0.3, coat=0.6), bevel=0.006, segs=4)
-        else:
-            o = lathe(f'Magnet{k}', [(0.0, 0.0), (0.016, 0.0), (0.017, 0.004), (0.012, 0.009), (0.0, 0.01)], (x, 2.568, z), mat(f'Magnet{k}', c, 0.25, coat=0.7), steps=20)
-            o.rotation_euler = (math.radians(90), 0, 0)
-    box('Fridge_Memo', (0.1, 0.002, 0.14), (2.47, 2.564, 1.12), M['paper'], bevel=0.0005)
+    # the freezer door carries only the recipe cards (placed in game, each pinned by its own magnet)
     tag(empty('Fridge_RecipeSlot', (2.75, 2.562, 1.15)), slot='recipe')
     # wall clock above partition (DK side); its hands are driven by the real time in apartment.js
     import_ph('wall_clock', (3.34, 1.5, 2.218), -math.pi / 2, 0.7)   # in the band above the doorway, clear of head and trim

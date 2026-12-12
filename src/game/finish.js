@@ -277,7 +277,8 @@ export async function phaseEat(s) {
     const hold = { pull: 0 };
     const pose = () => ({
       pos: cam.localToWorld(new THREE.Vector3(0.0, -0.022, -0.17 + hold.pull)),
-      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2 - 0.42)),
+      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), c.face ? 0.62 : Math.PI / 2 - 0.42))
+        .multiply(c.face ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(c.face.x, c.face.z)) : new THREE.Quaternion()),   // hedgehogs look at you
     });
     s.audio.play('cloth', { vol: 0.15, rate: 1.3 });
     await arc(c.holder, pose, { dur: 0.75, height: 0.05, squash: 0 });
@@ -312,6 +313,13 @@ export async function phaseEat(s) {
       s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
       s.rig.shake(big ? 0.004 : 0.0025);
       const res = await v.ops([{ op: 'bite', c: [bc.x, bc.y, bc.z], dir: [-out.x, 0, -out.z], r }]);
+      // almond spines the bite reached go with it; a few caramel flakes fall
+      const gone = s.almonds?.bite(c, bc, r) || 0;
+      for (let i = 0; i < Math.min(gone, 4); i++) {
+        const wp = v.mesh.localToWorld(bc.clone().add(new THREE.Vector3((Math.random() - 0.5) * r, (Math.random() - 0.3) * r, (Math.random() - 0.5) * r)));
+        crumbs.spawn(wp, [176, 112, 52], new THREE.Vector3((Math.random() - 0.5) * 0.2, Math.random() * 0.2, (Math.random() - 0.5) * 0.2).add(new THREE.Vector3(0, -0.1, 0.12).applyQuaternion(cam.quaternion)));
+      }
+      if (gone) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.35, rate: 1.25 }), 140);
       const cr = res?.results?.[0]?.crumbs || [];
       for (let i = 0; i < cr.length; i += 7) {
         if (Math.random() > (big ? 0.75 : 0.5)) continue;
@@ -328,6 +336,7 @@ export async function phaseEat(s) {
       if (inf.volume < info0.volume * 0.16) {
         await wait(0.35);
         await v.ops([{ op: 'bite', c: [ctr.x, midY, ctr.z], dir: [0, 0, 1], r: Rad * 1.4 }]);
+        s.almonds?.bite(c, new THREE.Vector3(ctr.x, midY, ctr.z), Rad * 3);
         s.audio.play('crunch_eat', { vol: 0.5 });
         break;
       }

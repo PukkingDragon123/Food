@@ -5,26 +5,33 @@ import { Bowl } from './bowl.js';
 import { Scale } from './scale.js';
 import { tween, wait, arc, ease, updateTweens } from './motion.js';
 import { canvasMaterial } from './props.js';
-import { drawRecipeCard, drawNotepad, RECIPE } from './paper.js';
+import { drawRecipeCard, drawNotepad, RECIPES } from './paper.js';
 import { phaseCream, phaseEgg, phaseFlour } from './prep.js';
 import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './board.js';
 import { phaseBake } from './bake.js';
+import { phaseShape, phaseAlmonds } from './hedgehogCookie.js';
+import { AlmondSpines } from './almonds.js';
 import { phasePlate, phasePhoto, phaseEat } from './finish.js';
 
-const PHASES = ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
-const NOTE_STEPS = [['材料をそろえる', 'gather ingredients'], ...RECIPE.steps];
-const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
+const FLOW = {
+  bear: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'],
+  hedgehog: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'],
+};
+const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, shape: 4, almonds: 5, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
+const NOTE_OF_HH = { ...NOTE_OF, decorate: 6 };
 
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
   Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
-  Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3],
+  Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
 };
-const REQUIRED = { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'] };
-const OPTIONAL = { pantry: ['Strawberry', 'ChocoChips'] };
+const NEEDS = {
+  bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
+  hedgehog: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Almonds', 'ChocoChips'], extra: [], line: ['Flour, sugar, the caramel almonds, chocolate.', '粉と砂糖、キャラメルアーモンド、チョコ'] },
+};
 const LABEL = {
   Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
-  Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'],
+  Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'],
 };
 
 /** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
@@ -32,7 +39,13 @@ export class CookieSession {
   constructor(game) {
     this.game = game;
     this.state = { have: new Set(), cookies: [], bake: 0 };
+    const q = new URLSearchParams(location.search).get('recipe');
+    this.recipe = RECIPES[q] ? q : 'bear';
   }
+
+  get phases() { return FLOW[this.recipe]; }
+  get R() { return RECIPES[this.recipe]; }
+  get needs() { return NEEDS[this.recipe]; }
 
   async init() {
     const g = this.game;
@@ -41,9 +54,13 @@ export class CookieSession {
     this.bowl = await new Bowl(g, this.k).init();
     this.scale = new Scale(g, this.k, () => this.bowl.grams);
     setupCutters(this);
+    this.almonds = new AlmondSpines(this.k.kit);
+    if (this.k.p.Almonds) this.almonds.coat(this.k.p.Almonds);
     g.rig.parallax = 0.25;            // close work: the view should not drift with the hand
-    const cardMesh = Object.values(this.k.p.RecipeCard.parts).find((o) => o.userData.canvas === 'recipe');
-    if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9 }); await drawRecipeCard(c.ctx, 1050, 1480); c.tex.needsUpdate = true; }
+    for (const [card, id] of this.k.cards) {
+      const cardMesh = card.getObjectByProperty('name', 'Recipe_Card') || Object.values(card.parts).find((o) => o.userData.canvas === 'recipe');
+      if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9, side: THREE.DoubleSide }); await drawRecipeCard(c.ctx, 1050, 1480, RECIPES[id]); c.tex.needsUpdate = true; }
+    }
     const pageMesh = Object.values(this.k.p.Notepad.parts).find((o) => o.userData.canvas === 'notepad');
     if (pageMesh) this.page = canvasMaterial(pageMesh, 824, 1128, { rough: 0.92 });
     this.note(0);
@@ -74,8 +91,9 @@ export class CookieSession {
   note(i) {
     this.noteIdx = i;
     if (!this.page) return;
-    const done = NOTE_STEPS.map((_, k) => k < i);
-    const draw = (p) => { drawNotepad(this.page.ctx, 824, 1128, { title: 'くまさんクッキー', steps: NOTE_STEPS, now: i, done, progress: p }); this.page.tex.needsUpdate = true; };
+    const steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps];
+    const done = steps.map((_, k) => k < i);
+    const draw = (p) => { drawNotepad(this.page.ctx, 824, 1128, { title: this.R.title, steps, now: i, done, progress: p }); this.page.tex.needsUpdate = true; };
     if (i > 0) { tween(0.6, (k) => draw(k), ease.out); this.audio.play('page_turn', { vol: 0.12, rate: 1.4 }); } else draw(1);
   }
 
@@ -90,12 +108,12 @@ export class CookieSession {
 
   // ------------------------------------------------------------------ run
   async run(from = 'recipe') {
-    const start = Math.max(0, PHASES.indexOf(from));
-    if (start > 0) await this.skipTo(PHASES[start]);
-    for (let i = start; i < PHASES.length; i++) {
-      const ph = PHASES[i];
+    const start = Math.max(0, this.phases.indexOf(from));
+    if (start > 0) await this.skipTo(this.phases[start]);
+    for (let i = start; i < this.phases.length; i++) {
+      const ph = this.phases[i];
       this.phase = ph;
-      this.note(NOTE_OF[ph]);
+      this.note((this.recipe === 'hedgehog' ? NOTE_OF_HH : NOTE_OF)[ph]);
       window.__phase = ph;
       await this['phase_' + ph]();
       if (!['recipe', 'gather', 'photo'].includes(ph)) this.game.hedgehog?.react('happy');   // a little hop for every finished step
@@ -104,11 +122,13 @@ export class CookieSession {
 
   /** Dev/test: arrange the world as if earlier phases were played. */
   async skipTo(ph) {
+    const PHASES = this.phases;
     const idx = PHASES.indexOf(ph);
     const k = this.k;
+    const N = this.needs;
     if (idx > PHASES.indexOf('unpack')) {
-      for (const n of [...REQUIRED.fridge, ...REQUIRED.pantry]) this._putHome(n);
-      this.state.have = new Set([...REQUIRED.fridge, ...REQUIRED.pantry]);
+      for (const n of [...N.fridge, ...N.pantry]) this._putHome(n);
+      this.state.have = new Set([...N.fridge, ...N.pantry]);
       k.p.Basket.position.copy(B(2.42, 1.3, 0)); k.p.Basket.quaternion.copy(yaw(-30));
     }
     // batched: one worker round trip per stage instead of one per stroke
@@ -148,13 +168,16 @@ export class CookieSession {
   async phase_recipe() {
     const { k } = this;
     await this.station('fridge', { duration: 1.8 });
-    this.say("Recipe's on the fridge. Read it before you touch anything.", 'レシピは冷蔵庫。さわる前に読んでね');
-    const cardPos = () => k.card.getWorldPosition(new THREE.Vector3());
-    const h = this.hint('read the recipe', 'レシピを読む', cardPos, { circle: 46 });
-    await this.click(k.card, 'recipe card', 'レシピ');
-    h.remove();
+    this.say('Recipes are on the fridge. Pick one and read it first.', 'レシピは冷蔵庫。えらんで、まず読んでね');
+    const cards = [...k.cards.keys()];
+    const hs = cards.map((c) => this.hint(c.userData.recipeEn, c.userData.recipeJp, () => c.getWorldPosition(new THREE.Vector3()), { circle: 40 }));
+    const card = await new Promise((res) => {
+      const offs = cards.map((c) => k.clickable(c, { label: c.userData.recipeEn, jp: c.userData.recipeJp, onClick: () => { offs.forEach((f) => f()); res(c); } }));
+    });
+    hs.forEach((h) => h.remove());
+    this.recipe = k.cards.get(card);
     this.audio.play('page_turn', { vol: 0.4 });
-    const home = { parent: k.card.parent, pos: k.card.position.clone(), quat: k.card.quaternion.clone() };
+    const home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() };
     const cam = this.game.engine.camera;
     const readPose = () => {
       const pos = cam.localToWorld(new THREE.Vector3(0.0, -0.005, -0.235));
@@ -162,21 +185,24 @@ export class CookieSession {
       const quat = new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
       return { pos, quat };
     };
-    await arc(k.card, readPose, { dur: 0.75, height: 0.03, squash: 0 });
-    const follow = this.game.engine.add(() => { const p = readPose(); k.card.position.lerp(p.pos, 0.2); k.card.quaternion.slerp(p.quat, 0.2); });
+    await arc(card, readPose, { dur: 0.75, height: 0.03, squash: 0 });
+    const follow = this.game.engine.add(() => { const p = readPose(); card.position.lerp(p.pos, 0.2); card.quaternion.slerp(p.quat, 0.2); });
     await wait(0.4);
+    if (this.recipe === 'hedgehog') this.say('Hedgehogs. Bold choice. I am watching.', 'はりねずみ。いい度胸ね');
     const h2 = this.hint('click to pin it back', 'クリックでもどす', () => cam.localToWorld(new THREE.Vector3(0.05, -0.085, -0.3)));
     await this.anyClick();
     h2.remove(); follow();
-    await arc(k.card, () => {
+    await arc(card, () => {
       home.parent.updateWorldMatrix(true, false);
       const pos = home.pos.clone().applyMatrix4(home.parent.matrixWorld);
       const quat = home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat);
       return { pos, quat };
     }, { dur: 0.7, height: 0.02, squash: 0 });
-    home.parent.attach(k.card);
+    home.parent.attach(card);
+    k.card = card;
     this.audio.play('wood_tap', { vol: 0.35, rate: 1.6 });
-    this.ov.setRecipe('くまさんクッキー', 'little bear cookies', NOTE_STEPS.map((s) => s[0]));
+    this.ov.setRecipe(this.R.title, this.R.en, [['材料をそろえる'], ...this.R.steps].map((s) => s[0]));
+    this.note(0);
     this.ov.setStep(0);
     this.ov.tuck(true);
   }
@@ -254,7 +280,7 @@ export class CookieSession {
     apt.hinges.Fridge_Door.toggle(true);
     this.station('fridgeIn', { duration: 1.2 });
     this.say('Butter and eggs. Top shelf.', 'バターとたまご。上の段ね');
-    let release = await this.collect(REQUIRED.fridge);
+    let release = await this.collect(this.needs.fridge);
     release();
     apt.hinges.Fridge_Door.toggle(false);
     // pantry
@@ -267,8 +293,8 @@ export class CookieSession {
     h.remove();
     apt.hinges.Pantry_DoorL.toggle(true); apt.hinges.Pantry_DoorR.toggle(true);
     this.station('pantryIn', { duration: 1.1 });
-    this.say('Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ');
-    release = await this.collect(REQUIRED.pantry, OPTIONAL.pantry);
+    this.say(...this.needs.line);
+    release = await this.collect(this.needs.pantry, this.needs.extra);
     const basketPos = () => k.p.Basket.getWorldPosition(new THREE.Vector3());
     h = this.hint('to the table', 'テーブルへ', basketPos, { offset: [-150, -60] });
     this.say("That's everything. Table.", 'これでぜんぶ。テーブルへ');
@@ -320,9 +346,9 @@ export class CookieSession {
   }
 }
 
-for (const [name, fn] of Object.entries({ phaseCream, phaseEgg, phaseFlour, phaseKnead, phaseRoll, phaseCut, phaseDecorate, phaseBake, phasePlate, phasePhoto, phaseEat })) {
+for (const [name, fn] of Object.entries({ phaseCream, phaseEgg, phaseFlour, phaseKnead, phaseRoll, phaseCut, phaseShape, phaseAlmonds, phaseDecorate, phaseBake, phasePlate, phasePhoto, phaseEat })) {
   const key = 'phase_' + name.slice(5).toLowerCase();
   CookieSession.prototype[key] = function () { return fn(this); };
 }
 
-export { PHASES };
+export { FLOW };

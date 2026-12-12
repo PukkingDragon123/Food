@@ -562,8 +562,17 @@ const OPS = {
     });
     // smooth once to soften the raw edge into a baked rounded rim
     OPS.smooth(v, { c: [cx, 0.01, cz], r: 0.2, s: 0.35 });
-    const h = v.h;
-    for (let n = 0; n < v.d.length; n++) v.depth0[n] = clamp(Math.round(-v.d[n] / h), -126, 127);
+    const h = v.h, { nx, ny, nz } = v, d = v.d;
+    for (let n = 0; n < d.length; n++) v.depth0[n] = clamp(Math.round(-d[n] / h), -126, 127);
+    // sculpting (grabs, pinches, smoothing) leaves the field squeezed or stretched, so its raw value is not a
+    // distance: divide by the gradient, or a pulled nose reads as 'deep inside' and shows crumb on the crust
+    for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const n = v.idx(i, j, k);
+      if (d[n] > h * 4 || d[n] < -h * 6) continue;
+      const gx = d[n + 1] - d[n - 1], gy = d[n + nx] - d[n - nx], gz = d[n + nx * ny] - d[n - nx * ny];
+      const g = Math.hypot(gx, gy, gz) / (2 * h);
+      v.depth0[n] = clamp(Math.round(-d[n] / (Math.max(g, 0.35) * h)), -126, 127);
+    }
     // recompute exposure on the final shape so bites reveal crust thickness correctly
     OPS.prepBake(v);
     v.baked = o.amount;

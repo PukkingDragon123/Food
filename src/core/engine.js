@@ -44,8 +44,8 @@ export class Engine {
     });
     if (!this.lite) comp.addPass(ao);
 
-    this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 1.0, focusRange: 0.6, bokehScale: 0.0, resolutionScale: 0.5 });
-    this.bloom = new BloomEffect({ intensity: 0.22, luminanceThreshold: 0.86, luminanceSmoothing: 0.2, mipmapBlur: true, radius: 0.72 });
+    this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 1.0, focusRange: 0.6, bokehScale: 0.0, resolutionScale: 0.75 });
+    this.bloom = new BloomEffect({ intensity: 0.1, luminanceThreshold: 0.92, luminanceSmoothing: 0.15, mipmapBlur: true, radius: 0.5 });   // only true highlights glow
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
     comp.addPass(this.lite ? new EffectPass(this.camera, this.tone) : new EffectPass(this.camera, this.dof, this.bloom, this.tone));
 
@@ -53,8 +53,9 @@ export class Engine {
     this.painterly = new PainterlyEffect(paper);
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
     if (!this.lite) {
-      comp.addPass(new EffectPass(this.camera, this.painterly));
+      // anti-alias first, then grade + sharpen: grain and the sharpening stay crisp instead of being smeared by SMAA
       comp.addPass(new EffectPass(this.camera, this.smaa));
+      comp.addPass(new EffectPass(this.camera, this.painterly));
     }
     r.shadowMap.autoUpdate = false;     // see activity.js: shadows re-render while things move
     this._frame = 0;
@@ -117,7 +118,7 @@ export class Engine {
     f.sum = 0; f.n = 0;
     const target = Math.max(f.best, 1 / 60) * 1.12;
     let q = this.quality;
-    if (avg > target * 1.08) { q = Math.max(0.55, q * Math.max(0.8, Math.sqrt(target / avg))); f.ceil = Math.min(f.ceil, this.quality); }
+    if (avg > target * 1.08) { q = Math.max(Math.min(0.8, this.maxQuality), q * Math.max(0.85, Math.sqrt(target / avg))); f.ceil = Math.min(f.ceil, this.quality); }
     else if (avg < target * 0.92 && q < f.ceil) q = Math.min(f.ceil, q * 1.06);
     else if (avg < target * 0.92 && q < this.maxQuality) { f.ceil = Math.min(this.maxQuality, f.ceil + 0.05); return; }
     if (Math.abs(q - this.quality) < 0.02) return;
@@ -129,9 +130,10 @@ export class Engine {
 
   /** Focus (depth of field) in meters; bokeh 0 disables. */
   focus(dist, range = 0.5, bokeh = 2.0) {
+    // kept subtle: a hint of depth on close-ups, never a smeared background
     this.dof.cocMaterial.focusDistance = dist;
-    this.dof.cocMaterial.focusRange = range;
-    this.dof.bokehScale = bokeh;
+    this.dof.cocMaterial.focusRange = range * 1.8;
+    this.dof.bokehScale = Math.min(1.1, bokeh * 0.45);
     this.aoScale(dist);
   }
 

@@ -49,6 +49,7 @@ export function createDoughMaterial(opts = {}) {
   });
   const u = m.userData.uniforms = {
     uBake: { value: 0 },        // live browning amount
+    uCrack: { value: 1 },       // crackle strength (soft domes barely crack)
     uSpread: { value: 0 },      // live spread
     uSink: { value: 0 },
     uCenter: { value: new THREE.Vector3() },
@@ -73,7 +74,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj;
-        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle;
+        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack;
         float gRough; float gCoat; float gSub; float gHeight;
         ${noiseGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -97,8 +98,10 @@ export function createDoughMaterial(opts = {}) {
           float b = clamp(uBake * (0.35 + expo * 1.25) + (n1 - 0.5) * 0.08 * uBake, 0., 2.2);
           vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));
           vec3 baked = alb * mult;
-          vec2 cr = cell3(p * 520.);
-          float crack = (1. - smoothstep(0.0, 0.06, cr.y)) * smoothstep(0.15, 0.6, uBake);
+          // crackle: few, broad fissures; lines thinner than a pixel fade out instead of aliasing into a grid
+          vec2 cr = cell3(p * 260.);
+          float cw = 0.05 + fw * 260. * 1.5;
+          float crack = (1. - smoothstep(0.0, cw, cr.y)) * (0.05 / cw) * smoothstep(0.15, 0.6, uBake) * uCrack;
           float bakeMix = smoothstep(0.0, 0.25, uBake);
           alb = mix(alb, baked * (1. - crack * 0.18), bakeMix);
           rough = mix(rough, 0.84 + n2 * 0.08, bakeMix);
@@ -126,7 +129,8 @@ export function createDoughMaterial(opts = {}) {
           vec3 pc = srgb2lin(vPaint.rgb);
           float isChoc = smoothstep(0.45, 0.62, matId) * (1. - smoothstep(1.45, 1.62, matId));
           float isIcing = smoothstep(1.45, 1.62, matId) * (1. - smoothstep(2.45, 2.62, matId));
-          float isPowder = smoothstep(2.45, 2.62, matId);
+          float isPowder = smoothstep(2.45, 2.62, matId) * (1. - smoothstep(3.45, 3.62, matId));
+          float isCaramel = smoothstep(3.45, 3.62, matId);
           // interpolated alpha thresholded like an SDF font: crisp sub-vertex edges for chocolate/icing,
           // powder (blush, cocoa dust) keeps its soft airbrushed falloff
           float pa = mix(smoothstep(0.32, 0.62, vPaint.a + (n2 - 0.5) * 0.06), vPaint.a, isPowder);
@@ -136,6 +140,11 @@ export function createDoughMaterial(opts = {}) {
           rough = mix(rough, 0.92, isPowder * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
           gCoat = isChoc * pa * 0.3 + uGloss;
+          // caramel: syrupy amber before the oven, sets darker and glassy after
+          alb = mix(alb, pc * mix(vec3(1.0), vec3(0.74, 0.55, 0.36), bakeMix), isCaramel * pa);
+          rough = mix(rough, 0.14 + n2 * 0.08, isCaramel * pa);
+          hgt = mix(hgt, (n2 - 0.5) * 0.00001, isCaramel * pa);
+          gCoat += isCaramel * pa * 0.85;
           // cavity darkening (soft, dough scatters light so never pitch black)
           alb *= 1. - cav * 0.45;
           diffuseColor.rgb = alb;
