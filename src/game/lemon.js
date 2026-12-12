@@ -98,6 +98,7 @@ export async function phaseHalve(s) {
           const dir = Math.sign(dx);
           if (dir && dir !== lastDir && Math.abs(dx) > 0.0004) {
             lastDir = dir; strokes++;
+            if (strokes === 2) { h.remove(); guide.visible = false; }
             s.audio.play('butter_knife', { vol: 0.35 + depth * 0.25, rate: 0.95 + Math.random() * 0.2 });
             if (strokes % 2 === 0) squash(lemon, 0.03, 0.25);
           }
