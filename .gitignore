@@ -12,3 +12,4 @@ public/assets/lightmaps/
 assets_src/fonts/*.ttf
 assets_src/hdri/
 __pycache__/
+release/

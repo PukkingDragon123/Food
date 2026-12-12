@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "desktop:win": "node tools/build_desktop.mjs --platform=win32 --arch=x64",
     "assets:optimize": "node tools/optimize_glb.mjs public/assets/models/apartment.glb public/assets/models/props.glb"
   },
   "repository": {
@@ -25,9 +26,11 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
+    "electron": "^45.7.0",
     "meshoptimizer": "^1.3.0",
     "vite": "^8.4.2"
   },
