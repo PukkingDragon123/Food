@@ -161,10 +161,10 @@ export class PropKit {
               #ifdef USE_MAP
               vec4 lt = texture2D(map, vMapUv);
               float ll = smoothstep(0.06, 0.42, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
-              diffuseColor.rgb *= mix(vec3(0.46, 0.30, 0.012), vec3(0.84, 0.64, 0.035), ll);
+              diffuseColor.rgb *= mix(vec3(0.58, 0.40, 0.014), vec3(0.93, 0.72, 0.04), ll);
               #endif`);
           };
-          m.customProgramCacheKey = () => 'lemon-skin-v1';
+          m.customProgramCacheKey = () => 'lemon-skin-v2';
           m.vertexColors = false;
           if (m.specularColor) { m.specularColor.setRGB(1, 1, 1); m.specularIntensity = 0.55; }
           if (m.normalScale) m.normalScale.setScalar(1.4);

@@ -331,7 +331,7 @@ def tag(o, **kw):
     return o
 
 
-def export_glb(path, objects=None, draco=False):
+def export_glb(path, objects=None, draco=False, **kw):
     bpy.ops.object.select_all(action='DESELECT')
     if objects:
         for o in objects:
@@ -340,7 +340,7 @@ def export_glb(path, objects=None, draco=False):
         filepath=path, export_format='GLB', use_selection=bool(objects), export_apply=True,
         export_texcoords=True, export_normals=True, export_extras=True, export_yup=True,
         export_lights=False, export_cameras=False, export_image_format='WEBP', export_image_quality=88,
-        export_draco_mesh_compression_enable=draco)
+        export_draco_mesh_compression_enable=draco, **kw)
 
 
 def import_ph(name, loc, rot=0.0, scale=1.0, tagname=None):

@@ -711,6 +711,46 @@ const OPS = {
     OPS.prepBake(v);
     v.baked = o.amount;
   },
+  /** Choux in the oven: steam lifts the shell up and out (rise, spread about the base centre), then the inside
+   *  is left hollow: an irregular cavity a wall's thickness under the crust, its walls laced with eggy webs. Run
+   *  after finishBake, so the cavity walls keep their crumb depth and read as tender interior, not crust.
+   *  {rise, spread, wall, base:[x,z], seed} */
+  puff(v, o) {
+    const rise = o.rise ?? 0.8, sp = o.spread ?? 0.3, wall = o.wall ?? 0.0028, sd = o.seed ?? 3;
+    const bx = o.base?.[0] ?? (v.nx - 1) * v.h / 2, bz = o.base?.[1] ?? (v.nz - 1) * v.h / 2;
+    // steam inflates the middle more than the foot, which stays stuck to the paper
+    v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, out) => {
+      const foot = clamp(y / 0.006, 0, 1);
+      const s = 1 + sp * (0.35 + 0.65 * foot);
+      out[0] = bx + (x - bx) / s; out[1] = y / (1 + rise); out[2] = bz + (z - bz) / s; return true;
+    });
+    OPS.smooth(v, { c: [bx, 0.02, bz], r: 0.2, s: 0.25 });
+    const h = v.h, d = v.d;
+    for (let n = 0; n < d.length; n++) v.depth0[n] = clamp(Math.round(-d[n] / h), -126, 127);
+    OPS.prepBake(v);
+    // the hollow: everything deeper than the wall, with noise so the walls vary and webs cross the void
+    for (let k = 0; k < v.nz; k++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
+      const n = v.idx(i, j, k);
+      if (d[n] > -wall) continue;
+      const x = i * h, y = j * h, z = k * h;
+      const w = wall * (1 + 0.55 * fbm(x * 160 + sd, y * 160, z * 160)) + Math.max(0, 0.004 - y) * 0.6;   // thicker floor
+      const web = Math.abs(vnoise(x * 210 + sd, y * 140, z * 210)) < 0.05 ? 0.0012 : 0;                     // eggy membranes
+      const cav = -(d[n] + w) - web;
+      d[n] = Math.max(d[n], cav);
+    }
+    v.baked = Math.max(v.baked, o.amount ?? v.baked);
+  },
+  /** Knife through the whole piece along a plane: removes everything on the far side of it. The new face keeps
+   *  its depth, so it shows crumb (and any hollow) rather than crust. {c:[x,y,z], n:[x,y,z] (points at the part
+   *  removed), k} */
+  clip(v, o) {
+    const [cx, cy, cz] = o.c, [nx, ny, nz] = o.n, k = o.k ?? 0.0004;
+    const X = (v.nx - 1) * v.h, Y = (v.ny - 1) * v.h, Z = (v.nz - 1) * v.h;
+    v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+      const s = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz + vnoise(x * 700, y * 700, z * 700) * 0.00008;
+      v.d[n] = smax(v.d[n], s, k);
+    });
+  },
   /** Bite: scalloped ellipsoid removed; returns crumb spawn points. */
   bite(v, o, post, out) { // {c, dir:[x,y,z], r}
     const [cx, cy, cz] = o.c, r = o.r;

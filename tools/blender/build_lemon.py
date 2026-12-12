@@ -86,6 +86,10 @@ for v in me.vertices:
     depth.append(t)
     col.data[v.index].color = (t, t, t, 1)
 inner_ids = [i for i, t in enumerate(depth) if t > 0.03]
+for ca in [c for c in me.color_attributes if c.name != 'Col']:     # the scan's own attribute would export as COLOR_0
+    me.color_attributes.remove(ca)
+me.color_attributes.active_color = me.color_attributes['Col']
+me.color_attributes.render_color_index = me.color_attributes.active_color_index
 # pith is a sponge, not card: its cut face and wall wander a little in and out
 me.calc_normals_split() if hasattr(me, 'calc_normals_split') else None
 for v in me.vertices:
@@ -102,6 +106,9 @@ verts = [v.co.copy() for v in me.vertices]
 polys = [list(t.vertices) for t in me.loop_triangles]
 inner_mat = [t.material_index == 1 for t in me.loop_triangles]
 bvh = BVHTree.FromPolygons(verts, polys)
+# outside the hollow, distance is measured to the inner wall only: measured to the skin, cells just outside the
+# peel read as 'near the hollow' and the cake's growth margin would coat the outside of the lemon
+wall_bvh = BVHTree.FromPolygons(verts, [pl for pl, im in zip(polys, inner_mat) if im])
 iv = [me.vertices[i].co for i in inner_ids]
 imn = Vector((min(p.x for p in iv), min(p.y for p in iv), min(p.z for p in iv)))
 imx = Vector((max(p.x for p in iv), max(p.y for p in iv), max(p.z for p in iv)))
@@ -119,14 +126,14 @@ for k in range(nz):
         for i in range(nx):
             X, Y, Z = ox + i * GH, oy + j * GH, oz + k * GH
             p = Vector((X, -Z, Y))
-            loc, nor, fi, dist = bvh.find_nearest(p)
-            d = dist if dist is not None else 0.03
             inside = False
             if Y < CUT:
                 up = bvh.ray_cast(p, Vector((0, 0, 1)))
                 if up[0] is None:
                     dn = bvh.ray_cast(p, Vector((0, 0, -1)))
                     inside = dn[0] is not None and dn[1].z > 0.0 and inner_mat[dn[2]]
+            dist = (bvh if inside else wall_bvh).find_nearest(p)[3]
+            d = dist if dist is not None else 0.03
             v = -d if inside else d
             inside_n += inside
             struct.pack_into('<h', data, ((k * ny + j) * nx + i) * 2, max(-32000, min(32000, int(round(v / UNIT)))))
@@ -422,5 +429,5 @@ for o in list(wrap.children):
 
 out = os.path.join(ROOT, 'public/assets/models/lemon.glb')
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'assets_src/lemon.blend'))
-export_glb(out, export)
+export_glb(out, export, export_vertex_color='ACTIVE')
 print('LEMON_GLB', os.path.getsize(out))

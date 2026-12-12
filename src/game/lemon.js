@@ -32,14 +32,16 @@ const axisOf = (G) => [G.cut - G.origin[1], -G.origin[2]];
 const fleshOp = (G) => ({ op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006,
   cx: -G.origin[0], hx: (G.dims[0] - 1) * G.h / 2 - 0.002, hr: (G.dims[2] - 1) * G.h / 2 - 0.003 });
 
-function fleshLook(v) {
-  const u = v.material.userData.uniforms;
-  u.uSpecks.value = 0; u.uWet.value = 1; u.uGloss.value = 0.6; u.uGrain.value = 0.35; u.uPores.value = 0; u.uSubK.value = 1.6;
-  v.material.sheen = 0.15;
+function fleshLook(v, G) {
+  const u = v.material.userData.uniforms, f = fleshOp(G);
+  u.uSpecks.value = 0; u.uWet.value = 0.6; u.uGloss.value = 0.07; u.uGrain.value = 0.3; u.uPores.value = 0; u.uSubK.value = 1.3;
+  u.uLemon.value = 1; u.uLemonAx.value.set(f.axis[0], f.axis[1], f.cx, f.hx); u.uLemonR.value = f.hr;
+  v.material.sheen = 0;
 }
 
 function cakeLook(v, set) {
   const u = v.material.userData.uniforms;
+  u.uLemon.value = 0;
   u.uSpecks.value = 0; u.uWet.value = set ? 0.3 : 0.85; u.uGloss.value = set ? 0.06 : 0.4; u.uGrain.value = set ? 0.1 : 0.04; u.uPores.value = 0; u.uSubK.value = 2.4;
   v.material.sheen = set ? 0.45 : 0.2; v.material.sheenRoughness = 0.5;
 }
@@ -53,7 +55,7 @@ async function makeCup(s, flesh = true) {
   cup.body.add(v.group);
   await v.create([{ op: 'setGrid', dims: G.dims, data: G.data, unit: G.unit },
     flesh ? fleshOp(G) : { op: 'fill', empty: true }]);
-  if (flesh) fleshLook(v); else cakeLook(v, true);
+  if (flesh) fleshLook(v, G); else cakeLook(v, true);
   return { cup, vol: v };
 }
 
@@ -410,7 +412,7 @@ const FC = [0.0015, 0.001];
 const FACE = {
   eyes: [[-0.0105, -0.0035, 0.00175, 0, 0], [0.0105, -0.0035, 0.00175, 0, 0]],
   brows: [[-0.0038, -0.0062, 0.00078, 0.0009, 0.12], [0.0038, -0.0062, 0.00078, 0.0009, -0.12]],
-  muzzle: [[-0.0031, 0.0019, 0.0019, 0.0011, -0.32], [0.0031, 0.0019, 0.0019, 0.0011, 0.32]],
+  muzzle: [[-0.0029, 0.0021, 0.0021, 0.0006, -0.18], [0.0029, 0.0021, 0.0021, 0.0006, 0.18]],
   nose: [[0, -0.0003, 0.00105, 0, 0]],
   paws: [[-0.0232, 0.0092, 0.0035, 0.0003, 0], [0.0232, 0.0092, 0.0035, 0.0003, 0]],
 };
@@ -560,7 +562,7 @@ export async function skipLemon(s, ph) {
   if (idx > order.indexOf('hollow')) await A.vol.ops([{ op: 'fill', empty: true }]);
   A.cup.position.set(at.x, at.y, at.z - 0.042); A.cup.quaternion.copy(yaw(-3));
   Bc.cup.position.set(at.x + 0.004, at.y, at.z + 0.042); Bc.cup.quaternion.copy(yaw(3));
-  if (idx === order.indexOf('hollow')) await Bc.vol.ops([fleshOp(G)]).then(() => fleshLook(Bc.vol));
+  if (idx === order.indexOf('hollow')) await Bc.vol.ops([fleshOp(G)]).then(() => fleshLook(Bc.vol, G));
   s.state.cups = [A, Bc];
   s.state.cookies = s.state.cups.map((c) => ({ vol: c.vol, holder: c.cup, shape: 'lemon seal', face: new V3(0, 0, 1), container: 'LemonCup' }));
   if (idx > order.indexOf('hollow')) {
