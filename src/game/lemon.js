@@ -154,7 +154,7 @@ export async function phaseHollow(s) {
   const k = s.k, spoon = k.p.Spoon, cups = s.state.cups, bowl = s.bowl;
   const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
   const bc = bowl.center();
-  await s.view(k.frame(mid.clone().lerp(bc, 0.3).add(new V3(0, 0.02, 0)), { back: 0.36, up: 0.42, fov: 38 }), { duration: 1.3 });
+  await s.view(k.frame(mid.clone().lerp(bc, 0.22).add(new V3(0, 0.02, 0)), { back: 0.3, up: 0.36, fov: 38 }), { duration: 1.3 });
   s.say('Scoop the flesh into the bowl. Keep the white pith, that is the cup.', '果肉をボウルへ。白いわたは残してね');
   const home = { pos: spoon.position.clone(), quat: spoon.quaternion.clone(), parent: spoon.parent };
   const info0 = await Promise.all(cups.map((c) => c.vol.info()));

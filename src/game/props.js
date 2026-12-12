@@ -146,6 +146,7 @@ export class PropKit {
           return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
         }
         if (/Knife|Spoon/.test(o.name)) m.envMapIntensity = 1.5;
+        if (/Spoon/.test(o.name)) { m.metalness = 1; m.roughness = 0.16; m.color.setRGB(0.92, 0.91, 0.89); }
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
