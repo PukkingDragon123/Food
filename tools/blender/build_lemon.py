@@ -60,20 +60,33 @@ CUT -= 0.0022
 
 pith = bpy.data.materials.new('LemonPith'); pith.use_nodes = True
 cup.data.materials.append(pith)    # index 1: rim and inner wall
-N0 = len(cup.data.vertices)        # solidify keeps the skin's vertices first, the inner wall's after
+# the peel thins toward the two tips: a full 4 mm shell would fold through itself inside the narrow nipple
+HALF = max(abs(v.co.x) for v in cup.data.vertices)
+vg = cup.vertex_groups.new(name='thick')
+for v in cup.data.vertices:
+    w = max(0.0, min(1.0, (HALF - abs(v.co.x)) / 0.016))
+    vg.add([v.index], 0.18 + 0.82 * (w * w * (3 - 2 * w)), 'REPLACE')
 sol = cup.modifiers.new('peel', 'SOLIDIFY')
-sol.thickness = 0.0042; sol.offset = -1; sol.use_rim = True; sol.use_even_offset = True; sol.use_quality_normals = True
+sol.thickness = 0.0056; sol.offset = -1; sol.use_rim = True; sol.use_even_offset = True; sol.use_quality_normals = True
+sol.vertex_group = 'thick'; sol.thickness_vertex_group = 0.18
 sol.material_offset = 1; sol.material_offset_rim = 1
 bv = cup.modifiers.new('rim', 'BEVEL'); bv.width = 0.0006; bv.segments = 2; bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(50)
 bpy.ops.object.convert(target='MESH')
 bpy.ops.object.shade_smooth()
 me = cup.data
 # how far through the peel each vertex is: 0 on the skin, 1 on the inner wall (the shader draws the zest band)
+# measured as the distance to the skin itself, so bevel and rim vertices get a true value too
+me.calc_loop_triangles()
+skin_t = [t for t in me.loop_triangles if t.material_index == 0]
+skin_bvh = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], [list(t.vertices) for t in skin_t])
 col = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
+depth = []
 for v in me.vertices:
-    t = 0.0 if v.index < N0 else 1.0
+    d = skin_bvh.find_nearest(v.co)[3] or 0.0
+    t = max(0.0, min(1.0, d / 0.0056)) ** 0.8
+    depth.append(t)
     col.data[v.index].color = (t, t, t, 1)
-inner_ids = range(N0, len(me.vertices))
+inner_ids = [i for i, t in enumerate(depth) if t > 0.03]
 
 # --- the hollow, as a signed distance field: the game fills it with flesh, then with cheesecake
 # Grid axes are three.js axes (x = blender x, y = blender z, z = -blender y), so the game samples it directly.

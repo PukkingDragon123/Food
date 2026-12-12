@@ -150,7 +150,15 @@ export class PropKit {
         if (m.map) m.map.anisotropy = Math.min(8, aniso);
         if (m.name === 'LemonPith') return pith;
         // the scan's albedo is a dull golden yellow (sRGB ~173,137,27); a fresh lemon is far brighter and cleaner
-        if (/lemon/i.test(m.name) && m.map) { m.color.setRGB(1.85, 2.25, 2.0); m.roughness = 0.42; }
+        if (/lemon/i.test(m.name) && m.map) {
+          // the scan ships a near-zero roughness map and doubled specular: it rendered as a mirror (white or olive).
+          // Waxy, dimpled peel instead; the vertex colours on the cup only drive the pith shader.
+          m.color.setRGB(2.15, 2.5, 1.6); m.roughness = 0.46; m.roughnessMap = null; m.metalnessMap = null; m.metalness = 0;
+          m.vertexColors = false;
+          if (m.specularColor) { m.specularColor.setRGB(1, 1, 1); m.specularIntensity = 0.55; }
+          if (m.normalScale) m.normalScale.setScalar(1.4);
+          m.needsUpdate = true;
+        }
         if (/Foil/.test(m.name)) { m.envMapIntensity = 1.4; m.side = THREE.DoubleSide; }
         if (m.name === 'CreamCheese') {
           return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
