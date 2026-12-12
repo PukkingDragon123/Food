@@ -1,0 +1,15 @@
+node_modules/
+dist/
+assets_src/sfx_raw/
+assets_src/*.blend1
+*.log
+.DS_Store
+# re-fetchable CC0 sources (tools/fetch_polyhaven.py, tools/fetch_freesound.py) and generated blends
+assets_src/textures/
+assets_src/models/
+assets_src/*.blend
+# rebuilt by tools/blender/build_apartment.py (committed once the detailed rebuild lands)
+public/assets/models/apartment.glb
+public/assets/lightmaps/
+assets_src/fonts/*.ttf
+assets_src/hdri/
