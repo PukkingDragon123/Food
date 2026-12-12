@@ -14,19 +14,24 @@ function rayHit(s, objs) {
 }
 
 function plateSurface(s) {
-  const p = s.k.p.PlateRinka;
+  const p = s.state.plateObj || s.k.p.PlateRinka;
   return { c: p.getWorldPosition(new THREE.Vector3()), y: p.getWorldPosition(new THREE.Vector3()).y + (p.tags.food_surface ?? 0.0116), r: p.tags.radius ?? 0.088 };
 }
 
 // ------------------------------------------------------------------ plate
 export async function phasePlate(s) {
-  const k = s.k, plate = k.p.PlateRinka;
-  s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
+  const k = s.k, glass = s.recipe === 'seal' && k.p.GlassPlate;
+  const plate = glass ? k.p.GlassPlate : k.p.PlateRinka;
+  s.state.plateObj = plate;
+  const [pen, pjp] = glass ? ['pale blue glass plate', '水色のガラス皿'] : ['kohiki rinka plate', '粉引きの輪花皿'];
+  if (glass) s.say('The blue glass one. Seals belong on ice.', 'あざらしには、水色のガラス');
+  else s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
   await s.station('plates', { duration: 1.7 });
-  const h = s.hint('kohiki rinka plate', '粉引きの輪花皿', () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
-  await s.click(plate, 'kohiki plate', '粉引きの輪花皿');
+  const h = s.hint(pen, pjp, () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
+  await s.click(plate, pen, pjp);
   h.remove();
-  s.audio.play('ceramic_clink', { vol: 0.45 });
+  s.audio.play('ceramic_clink', { vol: 0.45, rate: glass ? 1.35 : 1 });
+  if (glass) clearForGlass(s);
   s.station('table', { duration: 1.8 });
   await arc(plate, { pos: PLATE_AT(), quat: yaw(4) }, { dur: 1.5, height: 0.25, squash: 0 });
   k.scene.attach(plate);
@@ -39,19 +44,36 @@ export async function phasePlate(s) {
   spots.push({ x: 0.004, z: 0.002, lift: 0.0055, tilt: 0.07, yaw: 0.2 });
   for (let i = 0; i < 6; i++) { const a = i * 2.1 + 0.9; spots.push({ x: Math.cos(a) * R * 0.75, z: Math.sin(a) * R * 0.75, lift: 0.0065 + i * 0.001, tilt: 0.11, yaw: Math.random() * 6 }); }
   const cookies = s.state.cookies.filter((c) => c.vol && !c.eaten);
+  // character pieces sit flat, side by side, and turn to look at you; cut-out cookies stack and lean
+  if (cookies.some((c) => c.face)) {
+    spots.length = 0;
+    if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
+    else {
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3; spots.push({ x: Math.cos(a) * R, z: Math.sin(a) * R, lift: 0, tilt: 0, yaw: 0 }); }
+      spots.push({ x: 0.003, z: 0.002, lift: 0, tilt: 0, yaw: 0 });
+    }
+  }
+  const facing = (c, pos) => {
+    const qh = c.holder.getWorldQuaternion(new THREE.Quaternion());
+    const fw = c.face.clone().applyQuaternion(qh).setY(0).normalize();
+    const cam = s.game.engine.camera.getWorldPosition(new THREE.Vector3());
+    const dd = cam.sub(pos).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.6);
+    const a = Math.atan2(fw.z * dd.x - fw.x * dd.z, fw.x * dd.x + fw.z * dd.z);
+    return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(qh);
+  };
   s.state.plated = [];
-  s.say('Click a cookie to move it. Plate when you are done.', 'クッキーをクリックで移動。できたらお皿をクリック');
+  s.say('Click one to move it onto the plate.', 'クリックでお皿にうつして');
   await new Promise((res) => {
     let n = 0;
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: s.recipe === 'seal' ? '練り切り' : 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);
-        const q = plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
         const pos = plate.localToWorld(new THREE.Vector3(sp.x, 0, sp.z)); pos.y = P.y + sp.lift;
+        const q = c.face ? facing(c, pos) : plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
         s.audio.play('cloth', { vol: 0.12, rate: 1.6 });
         arc(c.holder, { pos, quat: q }, { dur: 0.7, height: 0.12, squash: 0.06 }).then(() => {
           plate.attach(c.holder);
@@ -61,9 +83,64 @@ export async function phasePlate(s) {
         });
       } }));
     }
-    offs.push(k.clickable(plate.parts.Plate_Rinka || plate, { label: 'done plating', jp: '盛りつけ完了', lift: 0, onClick: () => { if (s.state.plated.length) finish(); } }));
+    offs.push(k.clickable(plate.parts.Plate_Rinka || plate.parts.GlassPlate_Body || plate, { label: 'done plating', jp: '盛りつけ完了', lift: 0, onClick: () => { if (s.state.plated.length) finish(); } }));
   });
+  if (glass && k.p.Kohaku) await scatterKohaku(s, plate);
   s.say('Cute. Very cute. Unbearably cute.', 'かわいい。とても');
+}
+
+/** Wagashi go on a clear table: the board (and the leftover cocoa paste on it) goes back to the counter, and the
+ *  kohakutou wait in the upturned wooden lid of the paste jar. */
+function clearForGlass(s) {
+  const k = s.k, b = k.p.Board;
+  const fp = s.state.face?.pivot;
+  if (fp) b.attach(fp);
+  if (s.sheetPivot) s.sheetPivot.visible = false;
+  arc(b, { pos: B(1.12, 2.8, 0.85), quat: yaw(-3) }, { dur: 1.2, height: 0.12, squash: 0 }).then(() => s.audio.play('wood_tap', { vol: 0.3 }));
+  const lid = k.p.ShiroAn?.parts.ShiroAn_Lid, pile = k.p.Kohaku;
+  if (lid && pile) {
+    const bb = new THREE.Box3().setFromObject(lid), c = bb.getCenter(new THREE.Vector3());
+    k.scene.attach(pile);
+    pile.position.set(c.x, bb.max.y - 0.0035, c.z);
+  }
+}
+
+/** Kohakutou: crystal sugar jelly, broken into shards, scattered round the seals like sea ice. */
+async function scatterKohaku(s, plate) {
+  const k = s.k, pile = k.p.Kohaku;
+  const shards = Object.values(pile.parts).filter((o) => o.isMesh);
+  s.say('And some ice. Kohakutou. Sprinkle it round them.', '琥珀糖を、氷みたいに');
+  const h = s.hint('kohakutou: scatter it', '琥珀糖をちらす', () => pile.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.02, 0)), { circle: 40 });
+  await s.click(pile, 'kohakutou', '琥珀糖');
+  h.remove();
+  const body = plate.parts.GlassPlate_Body;
+  const rc = new THREE.Raycaster();
+  const seals = s.state.plated.map((c) => plate.worldToLocal(c.holder.getWorldPosition(new THREE.Vector3())));
+  const spots = [];
+  for (let tries = 0; spots.length < Math.min(10, shards.length) && tries < 400; tries++) {
+    const a = Math.random() * Math.PI * 2, r = 0.03 + Math.random() * 0.042;
+    const p = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
+    if (seals.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.026)) continue;
+    if (spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.012)) continue;
+    spots.push(p);
+  }
+  body.updateWorldMatrix(true, false);
+  const jobs = spots.map(async (p, i) => {
+    const o = shards[i];
+    const w = plate.localToWorld(p.clone().setY(0.06));
+    rc.set(w, new THREE.Vector3(0, -1, 0));
+    const hit = rc.intersectObject(body, false)[0];
+    const at = hit ? hit.point : plate.localToWorld(p.clone().setY(0.002));
+    const n = hit ? hit.face.normal.clone().transformDirection(body.matrixWorld) : new THREE.Vector3(0, 1, 0);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28));
+    await wait(i * 0.09);
+    k.scene.attach(o);
+    await arc(o, { pos: at, quat: q }, { dur: 0.55, height: 0.09, squash: 0 });
+    plate.attach(o);
+    s.audio.play('ceramic_clink', { vol: 0.12, rate: 2.2 + Math.random() * 0.5 });
+  });
+  await Promise.all(jobs);
+  s.state.kohaku = spots.length;
 }
 
 // ------------------------------------------------------------------ photo
@@ -155,7 +232,7 @@ export async function phasePhoto(s) {
     requestAnimationFrame(() => flash.classList.add('go'));
     setTimeout(() => flash.remove(), 900);
     // keep the dish: every voxel of every cookie, where it sits on which plate, and the picture
-    const plate = k.p.PlateRinka;
+    const plate = s.state.plateObj || k.p.PlateRinka;
     const cookies = await Promise.all(s.state.plated.map(async (c) => {
       const d = await c.vol.exportData();
       const buf = {};
@@ -164,11 +241,11 @@ export async function phasePhoto(s) {
       return { shape: c.shape, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray() };
     }));
     const id = 'dish_' + Date.now();
-    await save.set('dishes', id, { id, recipe: 'animal_cookies', plate: 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
+    await save.set('dishes', id, { id, recipe: s.recipe, plate: plate.name || 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
     const photos = await save.all('photos').catch(() => []);
     await save.set('photos', id, { id, dish: id, url, cam: { yaw: st.yaw, pitch: st.pitch, dist: st.dist, focus: st.focus }, date: Date.now() }).catch(() => {});
     const pr = document.createElement('div'); pr.className = 'print';
-    pr.innerHTML = `<img src="${url}"><span>くまさんクッキー</span>`;
+    pr.innerHTML = `<img src="${url}"><span>${{ bear: 'くまさんクッキー', hedgehog: 'はりねずみクッキー', seal: 'あざらし練り切り' }[s.recipe] || 'クッキー'}</span>`;
     document.getElementById('hud').appendChild(pr);
     requestAnimationFrame(() => pr.classList.add('in'));
     setTimeout(() => { pr.classList.add('out'); setTimeout(() => pr.remove(), 900); }, 2600);
@@ -268,7 +345,7 @@ export async function phaseEat(s) {
     const c = await new Promise((res) => {
       const offs = left.map((ck) => k.clickable(ck.holder, { label: eaten ? 'another' : 'eat', jp: eaten ? 'もう一枚' : '食べる', lift: 0.005, onClick: () => { offs.forEach((f) => f()); if (doneOff) doneOff(); res(ck); } }));
       let doneOff = null;
-      if (eaten) doneOff = k.clickable(k.p.PlateRinka.parts.Plate_Rinka || k.p.PlateRinka, { label: 'save the rest', jp: '残りはとっておく', lift: 0, onClick: () => { offs.forEach((f) => f()); doneOff(); res(null); } });
+      if (eaten) doneOff = k.clickable((s.state.plateObj || k.p.PlateRinka).parts.Plate_Rinka || s.state.plateObj || k.p.PlateRinka, { label: 'save the rest', jp: '残りはとっておく', lift: 0, onClick: () => { offs.forEach((f) => f()); doneOff(); res(null); } });
     });
     if (!c) break;
     k.lifts.delete(c.holder);
@@ -310,8 +387,10 @@ export async function phaseEat(s) {
       const reach = Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55);
       const bc = new THREE.Vector3(ctr.x, midY, ctr.z).addScaledVector(out, reach + r * 0.42);
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
-      s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
-      s.rig.shake(big ? 0.004 : 0.0025);
+      const soft = s.recipe === 'seal';               // bean paste: a quiet, dense bite, nothing to shatter
+      if (soft) s.audio.play('squeeze', { vol: big ? 0.55 : 0.4, rate: big ? 0.7 : 0.85 });
+      else s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
+      s.rig.shake(soft ? 0.001 : big ? 0.004 : 0.0025);
       const res = await v.ops([{ op: 'bite', c: [bc.x, bc.y, bc.z], dir: [-out.x, 0, -out.z], r }]);
       // almond spines the bite reached go with it; a few caramel flakes fall
       const gone = s.almonds?.bite(c, bc, r) || 0;
@@ -320,7 +399,7 @@ export async function phaseEat(s) {
         crumbs.spawn(wp, [176, 112, 52], new THREE.Vector3((Math.random() - 0.5) * 0.2, Math.random() * 0.2, (Math.random() - 0.5) * 0.2).add(new THREE.Vector3(0, -0.1, 0.12).applyQuaternion(cam.quaternion)));
       }
       if (gone) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.35, rate: 1.25 }), 140);
-      const cr = res?.results?.[0]?.crumbs || [];
+      const cr = soft ? [] : res?.results?.[0]?.crumbs || [];
       for (let i = 0; i < cr.length; i += 7) {
         if (Math.random() > (big ? 0.75 : 0.5)) continue;
         const wp = v.mesh.localToWorld(new THREE.Vector3(cr[i], cr[i + 1], cr[i + 2]));
@@ -328,16 +407,16 @@ export async function phaseEat(s) {
         crumbs.spawn(wp, crumbColor(cr[i + 3], cr[i + 4], cr[i + 5], cr[i + 6], bake), vel);
       }
       tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
-      setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
+      if (!soft) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
       bites++;
-      if (bites === 1 && eaten === 0) setTimeout(() => s.say(['Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ'][0], 'ふちはサクッ、中はほろっ'), 900);
+      if (bites === 1 && eaten === 0) setTimeout(() => (soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
       h?.remove();
       const inf = await v.info();
       if (inf.volume < info0.volume * 0.16) {
         await wait(0.35);
         await v.ops([{ op: 'bite', c: [ctr.x, midY, ctr.z], dir: [0, 0, 1], r: Rad * 1.4 }]);
         s.almonds?.bite(c, new THREE.Vector3(ctr.x, midY, ctr.z), Rad * 3);
-        s.audio.play('crunch_eat', { vol: 0.5 });
+        s.audio.play(soft ? 'squeeze' : 'crunch_eat', { vol: 0.5, rate: soft ? 0.8 : 1 });
         break;
       }
     }

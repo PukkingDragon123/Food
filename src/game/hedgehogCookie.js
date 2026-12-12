@@ -229,4 +229,4 @@ export async function skipHedgehog(s, upto) {
   }
 }
 
-export { domeOf };
+export { domeOf, roll, pull, toLocal, toWorld };

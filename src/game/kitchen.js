@@ -57,6 +57,8 @@ export class Kitchen {
     place('Skewer', B(1.80, 2.70, 0.85), 10);
     place('CutterBear', B(1.5, 2.72, 0.85), 0);
     place('PlateRinka', B(2.62, 0.25, 0.876), 0);
+    if (this.kit.src.GlassPlate) place('GlassPlate', B(2.99, 0.21, 0.876), 0);
+    if (this.kit.src.Kohaku) place('Kohaku', B(2.8, 0.33, 0.876), 0);
     // shopping basket waits by the fridge
     place('Basket', B(2.12, 2.25, 0.0), -24);
     // recipe cards held on the freezer door by their magnets, one per recipe
@@ -67,18 +69,21 @@ export class Kitchen {
       this.scene.add(card);
       const door = ['Fridge_FreezerDoor', 'Fridge_Door'].map((n) => apt.nodes[n]).find((d) => d && new THREE.Box3().setFromObject(d).expandByScalar(0.02).containsPoint(card.position));
       if (door) door.attach(card);
-      // the magnet grips the paper's top edge instead of sitting on the title
+      // the magnet grips the top-left corner, half over the edge, so the handwritten title stays readable
       const mg = card.getObjectByName('Recipe_Magnet');
-      if (mg && !mg.userData.raised) { mg.position.z -= 0.0105; mg.userData.raised = true; }
+      if (mg) mg.position.set(-0.044, mg.position.y, -0.0735);
       Object.assign(card.userData, { recipe: id, recipeEn: en, recipeJp: jp });
       this.cards.set(card, id);
       return card;
     };
-    const card = pin(place('RecipeCard', B(2.74, 2.552, 1.18), 0), 'bear', B(2.745, 2.552, 1.19), -3, 'bear cookies', 'くまさんクッキー');
-    pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.565, 2.552, 1.17), 4, 'hedgehog cookies', 'はりねずみクッキー');
+    const card = pin(place('RecipeCard', B(2.74, 2.552, 1.18), 0), 'bear', B(2.645, 2.552, 1.19), -3, 'bear cookies', 'くまさんクッキー');
+    pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.462, 2.552, 1.17), 4, 'hedgehog cookies', 'はりねずみクッキー');
+    pin(this.kit.make('RecipeCard'), 'seal', B(2.826, 2.552, 1.165), 3, 'seal nerikiri', 'あざらし練り切り');
     this.card = card;
     // caramel almonds wait on the pantry's top shelf
     if (this.kit.src.Almonds) place('Almonds', B(0.22, 1.98, 1.318), 75);
+    // homemade white bean paste keeps in the fridge, middle shelf
+    if (this.kit.src.ShiroAn) place('ShiroAn', B(2.64, 2.86, 0.556), 12);
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));
     return this;

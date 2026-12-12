@@ -302,7 +302,7 @@ export async function phaseKnead(s) {
   const v = s.sheet;
   s.audio.play('knead', { vol: 0.6 });
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.22, floor: 0 }, { op: 'smooth', c: [SHALF, 0.01, SHALF], r: 0.1, s: 0.25 }]);
-  await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, { op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }]);
+  await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
   await faceDough(s);
@@ -703,6 +703,10 @@ function decorate(cookie, mode, hit, size, color, plainColor, prev) {
   const n = hit.face ? hit.face.normal.clone() : new THREE.Vector3(0, 1, 0);
   if (mode === 'face' || mode === 'plain') {
     const r = size, col = mode === 'face' ? color : plainColor;
+    if (cookie.shape === 'seal') {            // nerikiri eyes: small beads set into the soft paste, round from any side
+      const rr = r * 0.55, c = L.clone().addScaledVector(n, -rr * 0.3);
+      return v.ops([{ op: 'ball', c: [c.x, c.y, c.z], r: [rr, rr * 1.08, rr], color: col, paint: mode === 'face' ? [18, 13, 11, 255] : undefined, mat: mode === 'face' ? 1 : undefined, k: 0.0003, lump: 0, seed: Math.random() * 30 }]);
+    }
     if (cookie.shape === 'hedgehog_dome') {   // round little ears / dots that sit up off the dome
       const c = L.clone().addScaledVector(n, r * 0.35);
       return v.ops([{ op: 'ball', c: [c.x, c.y, c.z], r: [r * 0.95, r * 0.9, r * 0.95], color: col, k: 0.0009, lump: 0.0001, seed: Math.random() * 30 }]);
@@ -719,7 +723,7 @@ function decorate(cookie, mode, hit, size, color, plainColor, prev) {
     const a = prev.clone().addScaledVector(n, -0.0003), b = L.clone().addScaledVector(n, -0.0003);
     return v.ops([{ op: 'carve', a: [a.x, a.y, a.z], b: [b.x, b.y, b.z], r: 0.0005, k: 0.0004 }]);
   }
-  if (mode === 'blush') return v.ops([{ op: 'paintBrush', c: [L.x, L.y, L.z], r: 0.0048, paint: [236, 142, 136, 205], strength: 0.62, mat: 3 }]);
+  if (mode === 'blush') return v.ops([{ op: 'paintBrush', c: [L.x, L.y, L.z], r: cookie.shape === 'seal' ? 0.0036 : 0.0048, paint: [240, 146, 146, 225], strength: cookie.shape === 'seal' ? 0.85 : 0.62, mat: 3 }]);
   return null;
 }
 
@@ -729,7 +733,8 @@ export async function phaseDecorate(s) {
   await s.view(k.frame(tc.clone().add(new THREE.Vector3(0, 0.0, 0.01)), { back: 0.2, up: 0.3, fov: 38 }), { duration: 1.3 });
   s.game.engine.focus(0.36, 0.12, 1.4);
   const hh = s.recipe === 'hedgehog';
-  if (hh) s.say('Ears from the plain dough. Chocolate for eyes and the nose tip.', '耳はプレーン生地、目と鼻はチョコで');
+  if (s.recipe === 'seal') s.say('Cocoa paste. Two sleepy little lines for eyes, a dot for the nose. Tiny.', 'ココアで、ねむい目と鼻。ちいさくね');
+  else if (hh) s.say('Ears from the plain dough. Chocolate for eyes and the nose tip.', '耳はプレーン生地、目と鼻はチョコで');
   else s.say('Faces. Make them yours.', '顔をつけて。自由にね');
   // tool spots along the near edge of the tray
   const near = (dx, dz = 0.145) => tray.localToWorld(new THREE.Vector3(dx, 0, dz)).setY(TABLE_Y + 0.0002);
@@ -935,4 +940,4 @@ async function skipHedgehogBoard(s, ph, order, idx, v) {
 
 function plainOf(s) { return (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8)); }
 
-export { SHALF, CHALF, boardFrame, rayHit, clickOn, TRAY_HOME };
+export { SHALF, CHALF, CH, CN, CNY_DOME, COCOA_DOUGH, boardFrame, rayHit, clickOn, TRAY_HOME, makeSheet, traySlots, trayToTable, squash, toLocal, plainOf };

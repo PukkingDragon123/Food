@@ -50,6 +50,7 @@ export function createDoughMaterial(opts = {}) {
   const u = m.userData.uniforms = {
     uBake: { value: 0 },        // live browning amount
     uCrack: { value: 1 },       // crackle strength (soft domes barely crack)
+    uGrain: { value: 1 },       // surface relief: cookie dough is lumpy, bean paste nearly smooth
     uSpread: { value: 0 },      // live spread
     uSink: { value: 0 },
     uCenter: { value: new THREE.Vector3() },
@@ -74,7 +75,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj;
-        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack;
+        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain;
         float gRough; float gCoat; float gSub; float gHeight;
         ${noiseGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -92,8 +93,8 @@ export function createDoughMaterial(opts = {}) {
           vec3 alb = raw * (0.94 + 0.12 * (n1 - 0.5));
           float speck = smoothstep(0.91, 0.97, vn3(p * 1500. + 3.1)) * uSpecks * AAF(1500.);
           alb *= 1. - 0.55 * speck;
-          float rough = mix(0.5, 0.62, n2) - uWet * 0.12;
-          float hgt = (n1 - 0.5) * 0.00018 + (n2 - 0.5) * 0.00004;
+          float rough = mix(0.56 - 0.06 * uGrain, 0.56 + 0.06 * uGrain, n2) - uWet * 0.12;
+          float hgt = ((n1 - 0.5) * 0.00018 + (n2 - 0.5) * 0.00004) * uGrain;
           // ---- baking: exposure-weighted browning + crackle
           float b = clamp(uBake * (0.35 + expo * 1.25) + (n1 - 0.5) * 0.08 * uBake, 0., 2.2);
           vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));

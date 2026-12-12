@@ -27,7 +27,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await this._loadAlmonds(aniso);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso)]);
     return this;
   }
 
@@ -48,6 +48,58 @@ export class PropKit {
       part.geoBox = new THREE.Box3().setFromBufferAttribute(part.skin.attributes.position);
       if (part.flesh) part.geoBox.union(new THREE.Box3().setFromBufferAttribute(part.flesh.attributes.position));
       this.almondSlices.push(part);
+    });
+  }
+
+  /** paste.glb (tools/blender/build_paste.py): shiro-an bean paste in a glass canister. */
+  async _loadPaste(aniso) {
+    const g = await loadGLTF('/assets/models/paste.glb').catch(() => null);
+    if (!g) return;
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material.map) o.material.map.anisotropy = Math.min(8, aniso);
+      if (o.name.startsWith('ShiroAn_Glass')) {
+        // thick borosilicate: clear, glossy, catches the room in its rim
+        o.material = new THREE.MeshPhysicalMaterial({ color: 0xf4f8f6, roughness: 0.04, metalness: 0, transparent: true, opacity: 0.1, envMapIntensity: 1.8, clearcoat: 1, clearcoatRoughness: 0.03, depthWrite: false });
+        // glass reads by its edges: opacity rises toward grazing angles, so walls show as clean bright outlines
+        o.material.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+            float fres = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.6);
+            diffuseColor.a = mix(diffuseColor.a, 0.78, fres);
+            outgoingLight += vec3(0.9, 0.95, 0.93) * fres * 0.12;
+            #include <opaque_fragment>`);
+        };
+        o.renderOrder = 3; o.castShadow = false;
+      } else if (o.name.startsWith('ShiroAn_Paste')) {
+        o.material = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.93, 0.88, 0.79, THREE.SRGBColorSpace), roughness: 0.62, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(1, 0.97, 0.92), vertexColors: !!o.geometry.attributes.color });
+      }
+    });
+  }
+
+  /** sealplate.glb (tools/blender/build_sealplate.py): pale blue pressed-glass plate and kohakutou shards. */
+  async _loadSealPlate() {
+    const g = await loadGLTF('/assets/models/sealplate.glb').catch(() => null);
+    if (!g) return;
+    const glass = new THREE.MeshPhysicalMaterial({
+      // opal-blue pressed glass: mostly milky, a little light comes through the thin centre
+      color: new THREE.Color().setRGB(0.47, 0.7, 0.9, THREE.SRGBColorSpace), roughness: 0.22, metalness: 0,
+      transmission: 0.3, thickness: 0.003, ior: 1.5, attenuationColor: new THREE.Color().setRGB(0.55, 0.78, 0.94, THREE.SRGBColorSpace),
+      attenuationDistance: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.2,
+    });
+    // sugar-crusted jelly: a frosted skin over a clear, faintly aqua body
+    const kohaku = new THREE.MeshPhysicalMaterial({
+      vertexColors: true, roughness: 0.52, metalness: 0, transmission: 0.6, thickness: 0.006, ior: 1.38,
+      attenuationColor: new THREE.Color().setRGB(0.7, 0.9, 0.93, THREE.SRGBColorSpace), attenuationDistance: 0.01,
+      sheen: 0.4, sheenRoughness: 0.4, sheenColor: new THREE.Color(1, 1, 1), envMapIntensity: 1.1,
+    });
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.name.startsWith('GlassPlate')) { o.material = glass; o.castShadow = false; }
+      else if (o.name.startsWith('Kohaku')) o.material = kohaku;
     });
   }
 

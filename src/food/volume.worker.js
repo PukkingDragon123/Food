@@ -129,6 +129,55 @@ const OPS = {
       v.d[n] = nd;
     });
   },
+  /** Ease the whole piece toward a target form: a smooth union of oriented ellipsoids, resting on the floor.
+   *  The target is scaled about its base so the paste keeps its mass. {parts:[{c,r,ax(9),k}], t, floor, lump, seed, keep} */
+  morph(v, o) {
+    const P = o.parts, t = o.t ?? 1, floor = o.floor ?? 0.0004, lump = o.lump ?? 0.00025, sd = o.seed ?? 1;
+    const bx = o.base?.[0] ?? (v.nx - 1) * v.h / 2, bz = o.base?.[2] ?? (v.nz - 1) * v.h / 2;
+    const target = (x, y, z, sc) => {
+      const qx = bx + (x - bx) / sc, qy = y / sc, qz = bz + (z - bz) / sc;
+      let d = 1e9;
+      for (const p of P) {
+        const dx = qx - p.c[0], dy = qy - p.c[1], dz = qz - p.c[2], a = p.ax;
+        const e = sdEllipsoid(dx * a[0] + dy * a[1] + dz * a[2], dx * a[3] + dy * a[4] + dz * a[5], dx * a[6] + dy * a[7] + dz * a[8], p.r[0], p.r[1], p.r[2]);
+        d = d === 1e9 ? e : smin(d, e, p.k ?? 0.004);
+      }
+      return smax(d * sc, floor - y, 0.0025);
+    };
+    const X = (v.nx - 1) * v.h, Y = (v.ny - 1) * v.h, Z = (v.nz - 1) * v.h;
+    let sc = o.scale ?? 1;
+    if (o.keep !== false) {
+      // match the paste's current volume: two probes give the scale (volume ~ sc^3)
+      const cur = v.volume() / v.h ** 3;
+      let n = 0; const st = 2;
+      v.each(0, 0, 0, X, Y, Z, (i, x, y, z) => { if (((i % v.nx) % st) || ((((i / v.nx) | 0) % v.ny) % st)) return; if (target(x, y, z, 1) < 0) n++; });
+      n *= st * st;
+      if (n > 0 && cur > 0) sc = Math.cbrt(cur / n);
+    }
+    v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+      const dT = target(x, y, z, sc) + (lump ? fbm(x * 110 + sd, y * 110, z * 110) * lump : 0);
+      v.d[n] += (Math.min(dT, v.band) - v.d[n]) * t;
+    });
+    v.lastScale = sc;
+  },
+  /** Fill a hollow up to a level: an ellipsoid cavity (lemon cup, tart shell, pudding cup) cut by a flat top, the
+   *  edge softened like a meniscus. add: merge with what is there; else replace. {c, r, level, k, color, mat, add} */
+  mold(v, o) {
+    const [cx, cy, cz] = o.c, [rx, ry, rz] = o.r, lv = o.level, k = o.k ?? 0.0012, lump = o.lump ?? 0;
+    const X = (v.nx - 1) * v.h, Y = (v.ny - 1) * v.h, Z = (v.nz - 1) * v.h;
+    v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+      let d = smax(sdEllipsoid(x - cx, y - cy, z - cz, rx, ry, rz), y - lv, k);
+      if (lump) d += fbm(x * 120, y * 120, z * 120) * lump;
+      d = Math.min(d, v.band);
+      const nd = o.add ? smin(v.d[n], d, 0.0008) : d;
+      if (o.color && d < v.h * 1.5 && (!o.add || d < v.d[n])) {
+        v.col[n * 3] = o.color[0]; v.col[n * 3 + 1] = o.color[1]; v.col[n * 3 + 2] = o.color[2];
+        if (o.mat != null) v.mat[n] = o.mat;
+        if (!o.add) { v.paint[n * 4 + 3] = 0; }
+      }
+      v.d[n] = nd;
+    });
+  },
   carve(v, o) { // capsule {a, b, r, k}
     const { a, b, r } = o, k = o.k ?? 0.0015;
     const m = r + k + v.h * 2;
@@ -143,8 +192,9 @@ const OPS = {
     v.each(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.min(a[2], b[2]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, Math.max(a[2], b[2]) + m, (n, x, y, z) => {
       const d = sdCapsule(x, y, z, a[0], a[1], a[2], b[0], b[1], b[2], r);
       const before = v.d[n];
-      if (d < Math.max(before, 0) + v.h * 1.2) {
-        const w = clamp(1.2 - d / (v.h * 1.5), 0, 1);
+      const edge = o.edge ?? v.h * 1.5;   // how far the colour bleeds past the line: small = crisp
+      if (d < Math.max(before, 0) + Math.max(v.h * 1.2, edge)) {
+        const w = clamp(1.2 - d / edge, 0, 1);
         if (o.paint) for (let c = 0; c < 4; c++) v.paint[n * 4 + c] = Math.max(v.paint[n * 4 + c] * (1 - w), 0) + o.paint[c] * w;
         if (o.mat != null && w > 0.55) v.mat[n] = o.mat;
       }

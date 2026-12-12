@@ -81,7 +81,14 @@ export const RECIPE_HEDGEHOG = {
     ['粉を入れて、さっくりまとめる', 'fold in flour, bring together'], ['丸めてドームに、鼻をつまむ', 'round into domes, pinch a nose'],
     ['背中にアーモンドをさす', 'almond spines on the back'], ['耳と目をつけて170℃で14分', 'ears + eyes, bake 170°C 14 min']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG };
+export const RECIPE_SEAL = {
+  title: 'あざらし練り切り', en: 'seal nerikiri', foot: 'こねすぎると、べたべたになるよ',
+  items: [['白あん', 'white bean paste', '100g'], ['ココア', 'cocoa (eyes)', 'ひとつまみ']],
+  steps: [['白あんを台にとりだす', 'scoop the paste onto the board'], ['なめらかになるまでこねる', 'knead until smooth'],
+    ['ひとつ25gにちぎる', 'pinch off 25 g pieces'], ['まんまるに丸める', 'roll each one round'],
+    ['前をつまんで口もと', 'pinch a tiny muzzle at the front'], ['ココアで、ねむい目と鼻', 'cocoa paste: sleepy eyes, a nose']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();

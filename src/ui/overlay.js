@@ -48,12 +48,14 @@ export class Overlay {
 
   // ------------------------------------------------------------ speech
   /** text: english; jp: small japanese line; anchor: () => Vector3 */
-  say(text, { jp = '', anchor, duration, voice = 'squeak', side = 1 } = {}) {
+  say(text, { jp = '', anchor, alt = null, duration, voice = 'squeak', side = 1 } = {}) {
     for (const it of this.items) if (it.kind === 'speech') this._remove(it, true);
     const el = document.createElement('div');
     el.className = 'speech';
     const sc = document.createElement('div'); sc.className = 'scrap';
-    const chars = [...text].map((c) => `<span class="ch">${c === ' ' ? ' ' : c.replace('<', '&lt;')}</span>`).join('');
+    // characters stay separate spans for the typewriter reveal, but each word is kept whole when the note wraps
+    const esc = (c) => c.replace('&', '&amp;').replace('<', '&lt;');
+    const chars = text.split(' ').map((w) => `<span class="w">${[...w].map((c) => `<span class="ch">${esc(c)}</span>`).join('')}</span>`).join('<span class="ch"> </span>');
     sc.innerHTML = chars + (jp ? `<span class="jp">${jp}</span>` : '');
     el.appendChild(sc);
     const tail = document.createElementNS(NS, 'svg'); tail.setAttribute('class', 'tail'); tail.setAttribute('viewBox', '0 0 40 30');
@@ -61,7 +63,7 @@ export class Overlay {
     sc.appendChild(tail);
     this.world.appendChild(el);
     const spans = sc.querySelectorAll('.ch');
-    const it = { kind: 'speech', el, anchor, t: 0, side, life: duration ?? Math.max(2.6, text.length * 0.075 + 1.6), revealed: 0, spans, voice, rot: (Math.random() - 0.5) * 3 };
+    const it = { kind: 'speech', el, anchor, alt, t: 0, side, life: duration ?? Math.max(2.6, text.length * 0.075 + 1.6), revealed: 0, spans, voice, rot: (Math.random() - 0.5) * 3 };
     this.items.add(it);
     return new Promise((res) => { it.done = res; });
   }
@@ -97,6 +99,24 @@ export class Overlay {
     setTimeout(kill, fast ? 250 : 520);
   }
 
+  /** World points the speech note must not cover (the tray pieces land on, a pan...). */
+  keepClear(pts) { this.clear = pts || []; }
+
+  _placeSpeech(it, s, w, h) {
+    const rect = (p, sd) => {
+      let x = p.x + 26 * sd - (sd < 0 ? w : 0), y = p.y - h - 40;
+      x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(16, Math.min(innerHeight - h - 16, y));
+      return [x - 24, y - 24, x + w + 24, y + h + 24];
+    };
+    const pts = [];
+    for (const o of this.items) if (o.kind !== 'speech' && o.anchor) pts.push(this.project(typeof o.anchor === 'function' ? o.anchor() : o.anchor));
+    for (const c of this.clear || []) pts.push(this.project(typeof c === 'function' ? c() : c));
+    const hits = (r) => pts.filter((p) => !p.behind && p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]).length;
+    const a = hits(rect(s, it.side)), b = hits(rect(this.project(it.alt()), -1));
+    it.flip = b < a;
+    return true;
+  }
+
   clearHints() { for (const it of [...this.items]) if (it.kind !== 'speech') this._remove(it); }
 
   update(dt) {
@@ -113,7 +133,9 @@ export class Overlay {
           it.revealed++;
         }
         const w = it.el.firstChild.offsetWidth, h = it.el.firstChild.offsetHeight;
-        let x = s.x + 26 * it.side - (it.side < 0 ? w : 0), y = s.y - h - 40;
+        if (it.alt && !it.placed && w) it.placed = this._placeSpeech(it, s, w, h);
+        const ss = it.flip ? this.project(it.alt()) : s, sd = it.flip ? -1 : it.side;
+        let x = ss.x + 26 * sd - (sd < 0 ? w : 0), y = ss.y - h - 40;
         x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(16, Math.min(innerHeight - h - 16, y));
         const bob = Math.sin(it.t * 1.6) * 2;
         it.el.style.transform = `translate(${x}px, ${y + bob}px) rotate(${it.rot}deg) scale(${Math.min(1, 0.85 + it.t * 1.5)})`;

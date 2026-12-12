@@ -206,3 +206,5 @@ svg.stroke-layer .ghost { fill: none; stroke: rgba(246, 239, 226, .55); stroke-w
 #veil { position: absolute; inset: 0; z-index: 20; pointer-events: none; opacity: 0; transition: opacity var(--veil, 1s) ease;
   background: radial-gradient(120% 100% at 50% 52%, #fff6e2 0%, #f6dfb6 46%, #d9a86d 100%); }
 #veil.on { opacity: 1; }
+
+.speech .w { white-space: nowrap; }

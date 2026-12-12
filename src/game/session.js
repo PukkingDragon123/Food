@@ -11,27 +11,33 @@ import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './
 import { phaseBake } from './bake.js';
 import { phaseShape, phaseAlmonds } from './hedgehogCookie.js';
 import { AlmondSpines } from './almonds.js';
+import { phaseScoop, phaseDivide, phaseSealShape, skipSeal } from './seal.js';
 import { phasePlate, phasePhoto, phaseEat } from './finish.js';
 
 const FLOW = {
   bear: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'],
   hedgehog: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'],
+  seal: ['recipe', 'gather', 'unpack', 'scoop', 'knead', 'divide', 'shape', 'decorate', 'plate', 'photo', 'eat'],
 };
 const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, shape: 4, almonds: 5, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_HH = { ...NOTE_OF, decorate: 6 };
+const NOTE_OF_SEAL = { recipe: 0, gather: 0, unpack: 0, scoop: 1, knead: 2, divide: 3, shape: 4, decorate: 6, plate: 7, photo: 7, eat: 7 };
+const NOTES = { bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL };
 
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
   Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
   Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
+  ShiroAn: [1.6, 1.53, 8],
 };
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
   hedgehog: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Almonds', 'ChocoChips'], extra: [], line: ['Flour, sugar, the caramel almonds, chocolate.', '粉と砂糖、キャラメルアーモンド、チョコ'] },
+  seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'] },
 };
 const LABEL = {
   Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
-  Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'],
+  Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'], ShiroAn: ['white bean paste', '白あん'],
 };
 
 /** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
@@ -81,8 +87,10 @@ export class CookieSession {
     // the bubble comes from Hana when she is in view; otherwise from just off-screen
     const fromHer = hh && hh.onScreen(cam);
     const anchor = o.anchor || (fromHer ? () => hh.headWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.025, 0)) : () => cam.localToWorld(new THREE.Vector3(0.12, 0.07, -0.5)));
+    // off-screen voice: the note may take the opposite top corner if this one would cover the work
+    const alt = !o.anchor && !fromHer ? () => cam.localToWorld(new THREE.Vector3(-0.12, 0.07, -0.5)) : null;
     hh?.react('talk', Math.max(1.2, text.length * 0.05));
-    return this.ov.say(text, { jp, anchor, voice: hh ? 'squeak' : null, ...o });
+    return this.ov.say(text, { jp, anchor, alt, voice: hh ? 'squeak' : null, ...o });
   }
 
   hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }
@@ -113,8 +121,9 @@ export class CookieSession {
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
       this.phase = ph;
-      this.note((this.recipe === 'hedgehog' ? NOTE_OF_HH : NOTE_OF)[ph]);
+      this.note(NOTES[this.recipe][ph]);
       window.__phase = ph;
+      this.ov.keepClear([]);
       await this['phase_' + ph]();
       if (!['recipe', 'gather', 'photo'].includes(ph)) this.game.hedgehog?.react('happy');   // a little hop for every finished step
     }
@@ -131,6 +140,7 @@ export class CookieSession {
       this.state.have = new Set([...N.fridge, ...N.pantry]);
       k.p.Basket.position.copy(B(2.42, 1.3, 0)); k.p.Basket.quaternion.copy(yaw(-30));
     }
+    if (this.recipe === 'seal') { await skipSeal(this, ph); return; }
     // batched: one worker round trip per stage instead of one per stroke
     const swirl = (n, r, step, o) => Array.from({ length: n }, (_, i) => { const a = i * step; return { op: 'smudge', c: [0.105 + Math.cos(a) * r, 0.013, 0.105 + Math.sin(a) * r], r: 0.02, delta: [-Math.sin(a) * 0.006, 0, Math.cos(a) * 0.006], flourKeep: 0.9, ...o }; });
     const BOWLC = { c: [0.105, 0.002, 0.105], r0: 0.0465, ax: 0.0565, ay: 0.0814 };
@@ -350,5 +360,9 @@ for (const [name, fn] of Object.entries({ phaseCream, phaseEgg, phaseFlour, phas
   const key = 'phase_' + name.slice(5).toLowerCase();
   CookieSession.prototype[key] = function () { return fn(this); };
 }
+// seal nerikiri: paste instead of a mixing bowl, pinched pieces instead of cutters
+CookieSession.prototype.phase_scoop = function () { return phaseScoop(this); };
+CookieSession.prototype.phase_divide = function () { return phaseDivide(this); };
+CookieSession.prototype.phase_shape = function () { return this.recipe === 'seal' ? phaseSealShape(this) : phaseShape(this); };
 
 export { FLOW };
