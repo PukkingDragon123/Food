@@ -58,7 +58,9 @@ export async function phaseHalve(s) {
   const k = s.k, lemon = k.p.Lemon, knife = k.p.Knife, G = grid(s);
   const { center } = boardFrame(s);
   const at = center.clone().add(new V3(0.05, 0, 0.01));
-  await s.view(k.frame(at.clone().add(new V3(0, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.3 });
+  // see the lemon where it waits and the board it is going to
+  const lp = lemon.getWorldPosition(new V3());
+  await s.view(k.frame(at.clone().lerp(lp, 0.45).add(new V3(0, 0.02, 0)), { back: 0.42, up: 0.46, fov: 40 }), { duration: 1.3 });
   s.say('Lemon first. Halve it the long way. Two little boats.', 'まずレモン。たてに半分。小舟をふたつ');
   let h = s.hint('lemon', 'レモン', () => lemon.getWorldPosition(new V3()).add(new V3(0, 0.07, 0)), { circle: 40 });
   await s.click(lemon, 'lemon', 'レモン');
@@ -67,6 +69,7 @@ export async function phaseHalve(s) {
   await arc(lemon, { pos: at, quat: yaw(0) }, { dur: 0.8, height: 0.08, squash: 0.03 });
   k.scene.attach(lemon);
   s.audio.play('wood_tap', { vol: 0.3, rate: 1.5 });
+  s.view(k.frame(at.clone().add(new V3(0, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.0 });
   const H = 2 * (G.cut + 0.0022);                                      // the whole lemon's height (the cup lost a sliver)
   // the knife comes over, edge down, along the lemon
   const home = { pos: knife.position.clone(), quat: knife.quaternion.clone(), parent: knife.parent };
