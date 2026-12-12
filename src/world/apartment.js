@@ -298,7 +298,7 @@ export class Apartment {
   }
 
   _clockUpdate() {
-    const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000;
+    const d = new Date(Date.now() + (this.clockOffset || 0)), s = d.getSeconds() + d.getMilliseconds() / 1000;
     if (Math.floor(s) === this._tick) return;
     this._tick = Math.floor(s);                                                  // the second hand steps, like a real quartz movement
     const sec = Math.floor(s), min = d.getMinutes() + sec / 60, hr = (d.getHours() % 12) + min / 60;

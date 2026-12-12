@@ -8,10 +8,10 @@ import { HOME } from './session.js';
 const UP = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
-function bowlView(s) { return s.k.frame(s.bowl.center().add(new THREE.Vector3(0, 0.045, 0)), { back: 0.33, up: 0.3, side: -0.02, fov: 38 }); }
+export function bowlView(s) { return s.k.frame(s.bowl.center().add(new THREE.Vector3(0, 0.045, 0)), { back: 0.33, up: 0.3, side: -0.02, fov: 38 }); }
 
 /** Turn the scale on (its real ON/OFF button). */
-async function scaleOn(s) {
+export async function scaleOn(s) {
   if (s.scale.on) return;
   const btn = s.scale.buttons['ON/OFF'] || s.k.p.Scale;
   const at = () => btn.getWorldPosition(new THREE.Vector3());

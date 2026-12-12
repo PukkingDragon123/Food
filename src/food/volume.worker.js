@@ -178,6 +178,50 @@ const OPS = {
       v.d[n] = nd;
     });
   },
+  /** A baked hollow (signed distance grid, aligned with this volume's voxels) kept for later fills. {dims, data(Int16), unit, off:[i,j,k]} */
+  setGrid(v, o) { v.grid = { dims: o.dims, data: o.data instanceof Int16Array ? o.data : new Int16Array(o.data), unit: o.unit, off: o.off || [0, 0, 0] }; },
+  /** Fill the baked hollow up to a level. grow: push the surface into the wall so nothing gaps at the pith.
+   *  pattern 'lemon': juice cells in wedge segments round the long axis (axis:[y,z], n segments), white membranes
+   *  and core. Otherwise a plain colour. {level, grow, k, color, mat, pattern, axis, n, lump, empty} */
+  fill(v, o) {
+    const G = v.grid;
+    if (!G) return;
+    const [gx, gy, gz] = G.dims, [ox, oy, oz] = G.off, lv = o.level, grow = o.grow ?? 0, k = o.k ?? 0.0012, lump = o.lump ?? 0;
+    const lemon = o.pattern === 'lemon';
+    const ay = o.axis?.[0] ?? lv, az = o.axis?.[1] ?? 0, NS = o.n ?? 10;
+    for (let kk = 0; kk < v.nz; kk++) for (let j = 0; j < v.ny; j++) for (let i = 0; i < v.nx; i++) {
+      const n = v.idx(i, j, kk);
+      const x = i * v.h, y = j * v.h, z = kk * v.h;
+      const gi = i - ox, gj = j - oy, gk = kk - oz;
+      let dc = 0.01;
+      if (gi >= 0 && gj >= 0 && gk >= 0 && gi < gx && gj < gy && gk < gz) dc = G.data[(gk * gy + gj) * gx + gi] * G.unit;
+      else if (gi >= 0 && gk >= 0 && gi < gx && gk < gz && gj >= gy) dc = -0.002;          // above the grid: open top
+      let d = o.empty ? 0.01 : smax(dc - grow, y - lv, k);
+      if (lump) d += fbm(x * 120, y * 120, z * 120) * lump;
+      d = Math.min(d, v.band);
+      if (d < v.h * 2.5 && o.color) {
+        let r = o.color[0], g = o.color[1], b = o.color[2];
+        if (lemon) {
+          const dy = ay - y, dz = z - az, rho = Math.hypot(dy, dz), th = Math.atan2(dz, dy);
+          const seg = (th / (2 * Math.PI)) * NS + 0.5;
+          const f = Math.abs(seg - Math.round(seg));                    // 0 on a membrane
+          const wob = vnoise(x * 160, rho * 400, 3) * 0.06;
+          const mem = clamp(1 - (f + wob) / (0.035 + 0.0006 / Math.max(rho, 0.002)), 0, 1);
+          const core = clamp(1 - rho / 0.0032, 0, 1);
+          // juice sacs: long teardrops pointing at the axis, each a little different in colour
+          const sac = vnoise(x * 520, rho * 1500, th * 26);
+          const t = 0.82 + sac * 0.32;
+          r = Math.min(255, 240 * t); g = Math.min(255, 206 * t); b = 88 * (0.7 + sac * 0.6);
+          const w = Math.max(mem, core);
+          r += (250 - r) * w; g += (243 - g) * w; b += (214 - b) * w;
+        }
+        v.col[n * 3] = r; v.col[n * 3 + 1] = g; v.col[n * 3 + 2] = b;
+        v.mat[n] = o.mat ?? 0;
+        v.paint[n * 4 + 3] = 0;
+      }
+      v.d[n] = d;
+    }
+  },
   carve(v, o) { // capsule {a, b, r, k}
     const { a, b, r } = o, k = o.k ?? 0.0015;
     const m = r + k + v.h * 2;
@@ -197,6 +241,38 @@ const OPS = {
         const w = clamp(1.2 - d / edge, 0, 1);
         if (o.paint) for (let c = 0; c < 4; c++) v.paint[n * 4 + c] = Math.max(v.paint[n * 4 + c] * (1 - w), 0) + o.paint[c] * w;
         if (o.mat != null && w > 0.55) v.mat[n] = o.mat;
+      }
+      v.d[n] = smin(before, d, k);
+    });
+  },
+  /** Piped cream through a star tip: a rope whose cross-section has `teeth` ridges that twist along the stroke
+   *  (s0..s1 is the stroke length so far, so consecutive segments keep the spiral continuous). The cream is
+   *  laid over what is there with a small blend so ridges stay crisp. {a, b, r, teeth, ridge, twist, s0, s1, color, mat, k} */
+  pipe(v, o) {
+    const { a, b, r } = o, k = o.k ?? 0.0004, T = o.teeth ?? 8, rg = o.ridge ?? 0.2, tw = o.twist ?? 0;
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1e-9;
+    const tx = dx / L, ty = dy / L, tz = dz / L;
+    // a frame round the stroke
+    let ux = -tz, uy = 0, uz = tx; if (Math.abs(ty) > 0.9) { ux = 1; uy = 0; uz = 0; }
+    const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const wx = ty * uz - tz * uy, wy = tz * ux - tx * uz, wz = tx * uy - ty * ux;
+    const s0 = o.s0 ?? 0, s1 = o.s1 ?? L;
+    const m = r * (1 + rg) + k + v.h * 2;
+    v.each(Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.min(a[2], b[2]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m, Math.max(a[2], b[2]) + m, (n, x, y, z) => {
+      const px = x - a[0], py = y - a[1], pz = z - a[2];
+      const t = clamp((px * tx + py * ty + pz * tz) / L, 0, 1);
+      const qx = px - tx * t * L, qy = py - ty * t * L, qz = pz - tz * t * L;
+      const rho = Math.hypot(qx, qy, qz);
+      const th = Math.atan2(qx * wx + qy * wy + qz * wz, qx * ux + qy * uy + qz * uz);
+      const sAt = s0 + (s1 - s0) * t;
+      const R = r * (1 + rg * Math.cos(T * th + tw * sAt));
+      const d = (rho - R) * 0.8;
+      const before = v.d[n];
+      if (o.color && d < Math.max(before, 0) + v.h * 1.5) {
+        const w = clamp(1.2 - d / (v.h * 1.5), 0, 1);
+        for (let c = 0; c < 3; c++) v.col[n * 3 + c] = v.col[n * 3 + c] * (1 - w) + o.color[c] * w;
+        if (o.mat != null && w > 0.5) v.mat[n] = o.mat;
+        v.paint[n * 4 + 3] *= 1 - w;
       }
       v.d[n] = smin(before, d, k);
     });
@@ -640,11 +716,17 @@ const OPS = {
     v.each(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (n, x, y, z) => {
       const px = x - cx, py = y - cy, pz = z - cz;
       const a = px * ux + py * uy + pz * uz, b = px * vx + py * vy + pz * vz, c = px * dx + py * dy + pz * dz;
-      let d = sdEllipsoid(a, b, c, r * 1.0, r * 0.62, r * 1.05);
-      // tooth scallops along the rim
-      const ang = Math.atan2(b, a);
-      d += Math.abs(Math.sin(ang * teeth * 0.5)) * r * 0.08 - r * 0.03;
-      d += vnoise(x * 700, y * 700, z * 700) * r * 0.06;
+      let d;
+      if (o.spoon) {
+        // a spoon's oval bowl: a smooth scoop, the wall slightly dragged
+        d = sdEllipsoid(a, b, c, r * 1.12, r * 0.82, r * 0.72) + vnoise(x * 900, y * 900, z * 900) * r * 0.02;
+      } else {
+        d = sdEllipsoid(a, b, c, r * 1.0, r * 0.62, r * 1.05);
+        // tooth scallops along the rim
+        const ang = Math.atan2(b, a);
+        d += Math.abs(Math.sin(ang * teeth * 0.5)) * r * 0.08 - r * 0.03;
+        d += vnoise(x * 700, y * 700, z * 700) * r * 0.06;
+      }
       const before = v.d[n];
       if (before < 0 && d < 0 && d > -v.h * 2.5 && Math.random() < 0.08 && pts.length < 60) {
         pts.push(x, y, z, v.col[n * 3], v.col[n * 3 + 1], v.col[n * 3 + 2], v.depth0[n]);

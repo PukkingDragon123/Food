@@ -13,31 +13,36 @@ import { phaseShape, phaseAlmonds } from './hedgehogCookie.js';
 import { AlmondSpines } from './almonds.js';
 import { phaseScoop, phaseDivide, phaseSealShape, skipSeal } from './seal.js';
 import { phasePlate, phasePhoto, phaseEat } from './finish.js';
+import { phaseHalve, phaseHollow, phaseLemonMix, phaseFill, phaseChill, phaseLemonDecorate, skipLemon } from './lemon.js';
 
 const FLOW = {
   bear: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'],
   hedgehog: ['recipe', 'gather', 'unpack', 'cream', 'egg', 'flour', 'knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'],
   seal: ['recipe', 'gather', 'unpack', 'scoop', 'knead', 'divide', 'shape', 'decorate', 'plate', 'photo', 'eat'],
+  lemon: ['recipe', 'gather', 'unpack', 'halve', 'hollow', 'mix', 'fill', 'chill', 'decorate', 'plate', 'photo', 'eat'],
 };
 const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, shape: 4, almonds: 5, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_HH = { ...NOTE_OF, decorate: 6 };
 const NOTE_OF_SEAL = { recipe: 0, gather: 0, unpack: 0, scoop: 1, knead: 2, divide: 3, shape: 4, decorate: 6, plate: 7, photo: 7, eat: 7 };
-const NOTES = { bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL };
+const NOTE_OF_LEMON = { recipe: 0, gather: 0, unpack: 0, halve: 1, hollow: 2, mix: 3, fill: 4, chill: 5, decorate: 6, plate: 7, photo: 7, eat: 7 };
+const NOTES = { bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON };
 
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
   Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
   Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
-  ShiroAn: [1.6, 1.53, 8],
+  ShiroAn: [1.6, 1.53, 8], Lemon: [1.36, 1.43, 10], CreamCheese: [1.74, 1.44, -6], KuroGoma: [1.48, 1.56, 5],
 };
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
   hedgehog: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Almonds', 'ChocoChips'], extra: [], line: ['Flour, sugar, the caramel almonds, chocolate.', '粉と砂糖、キャラメルアーモンド、チョコ'] },
-  seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'] },
+  seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'], fline: ['The jar of bean paste. Middle shelf.', '白あんの瓶。まんなかの段'] },
+  lemon: { fridge: ['Lemon', 'CreamCheese'], pantry: ['Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Sugar, chocolate, and my black sesame paste.', '砂糖、チョコ、黒ごまペースト'], fline: ['A lemon and the cream cheese. Middle shelf.', 'レモンとクリームチーズ。まんなかの段'] },
 };
 const LABEL = {
   Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
   Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'], ShiroAn: ['white bean paste', '白あん'],
+  Lemon: ['lemon', 'レモン'], CreamCheese: ['cream cheese', 'クリームチーズ'], KuroGoma: ['black sesame paste', '黒ごまペースト'],
 };
 
 /** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
@@ -141,6 +146,7 @@ export class CookieSession {
       k.p.Basket.position.copy(B(2.42, 1.3, 0)); k.p.Basket.quaternion.copy(yaw(-30));
     }
     if (this.recipe === 'seal') { await skipSeal(this, ph); return; }
+    if (this.recipe === 'lemon') { await skipLemon(this, ph); return; }
     // batched: one worker round trip per stage instead of one per stroke
     const swirl = (n, r, step, o) => Array.from({ length: n }, (_, i) => { const a = i * step; return { op: 'smudge', c: [0.105 + Math.cos(a) * r, 0.013, 0.105 + Math.sin(a) * r], r: 0.02, delta: [-Math.sin(a) * 0.006, 0, Math.cos(a) * 0.006], flourKeep: 0.9, ...o }; });
     const BOWLC = { c: [0.105, 0.002, 0.105], r0: 0.0465, ax: 0.0565, ay: 0.0814 };
@@ -289,7 +295,7 @@ export class CookieSession {
     h.remove(); g.remove();
     apt.hinges.Fridge_Door.toggle(true);
     this.station('fridgeIn', { duration: 1.2 });
-    this.say('Butter and eggs. Top shelf.', 'バターとたまご。上の段ね');
+    this.say(...(this.needs.fline || ['Butter and eggs. Top shelf.', 'バターとたまご。上の段ね']));
     let release = await this.collect(this.needs.fridge);
     release();
     apt.hinges.Fridge_Door.toggle(false);
@@ -364,5 +370,12 @@ for (const [name, fn] of Object.entries({ phaseCream, phaseEgg, phaseFlour, phas
 CookieSession.prototype.phase_scoop = function () { return phaseScoop(this); };
 CookieSession.prototype.phase_divide = function () { return phaseDivide(this); };
 CookieSession.prototype.phase_shape = function () { return this.recipe === 'seal' ? phaseSealShape(this) : phaseShape(this); };
+// lemon seal cheesecake: a knife, a spoon, a pour and a cold night instead of an oven
+CookieSession.prototype.phase_halve = function () { return phaseHalve(this); };
+CookieSession.prototype.phase_hollow = function () { return phaseHollow(this); };
+CookieSession.prototype.phase_mix = function () { return phaseLemonMix(this); };
+CookieSession.prototype.phase_fill = function () { return phaseFill(this); };
+CookieSession.prototype.phase_chill = function () { return phaseChill(this); };
+CookieSession.prototype.phase_decorate = function () { return this.recipe === 'lemon' ? phaseLemonDecorate(this) : phaseDecorate(this); };
 
 export { FLOW };

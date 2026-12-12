@@ -1,0 +1,561 @@
+import * as THREE from 'three';
+import { DoughVolume } from '../food/dough.js';
+import { boardFrame, rayHit, squash } from './board.js';
+import { tween, wait, arc, ease } from './motion.js';
+import { yaw, TABLE_Y } from './kitchen.js';
+import { stir, pourInto, bowlView, scaleOn } from './prep.js';
+import { B } from '../core/assets.js';
+
+/**
+ * Lemon seal cheesecake (レモンのあざらしチーズケーキ). A lemon is halved the long way, the flesh is scooped out
+ * with a spoon (it goes into the bowl as juice), cream cheese and sugar are beaten smooth with it and poured into the
+ * two peel cups. Three hours in the fridge, then a face: chocolate bead eyes, a black-sesame muzzle and brows,
+ * two dabs of filling for paws.
+ *
+ * Each cup carries one volume on the voxel lattice of the cup's baked hollow (lemon_cavity.bin): the flesh, and
+ * later the cheesecake, fill exactly the space inside the pith, so scooping and pouring follow the real cup.
+ */
+const V3 = THREE.Vector3;
+const UP = new V3(0, 1, 0);
+const CAKE = [247, 239, 214];             // cream cheese, sugar, lemon: ivory
+const CHEESE = [246, 242, 230];
+const PULP = [238, 204, 84];
+const EXTRA = 16;                          // voxels above the hollow's grid: room for the face
+const INK = { choc: [14, 11, 10, 255], goma: [146, 142, 137, 255], cream: [251, 248, 238, 255] };
+const MAT = { choc: 1, goma: 2, cream: 2 };
+
+const grid = (s) => s.k.kit.lemonGrid;
+const cupLevel = (G, inset = 0) => G.cut - G.origin[1] - inset;           // the cut plane in volume-local y
+const axisOf = (G) => [G.cut - G.origin[1], -G.origin[2]];
+
+function fleshLook(v) {
+  const u = v.material.userData.uniforms;
+  u.uSpecks.value = 0; u.uWet.value = 1; u.uGloss.value = 0.55; u.uGrain.value = 0.35; u.uPores.value = 0; u.uSubK.value = 3.2;
+  v.material.sheen = 0.15;
+}
+
+function cakeLook(v, set) {
+  const u = v.material.userData.uniforms;
+  u.uSpecks.value = 0; u.uWet.value = set ? 0.3 : 0.85; u.uGloss.value = set ? 0.06 : 0.4; u.uGrain.value = set ? 0.1 : 0.04; u.uPores.value = 0; u.uSubK.value = 2.4;
+  v.material.sheen = set ? 0.45 : 0.2; v.material.sheenRoughness = 0.5;
+}
+
+/** A half-lemon cup with its own volume, aligned to the baked hollow. */
+async function makeCup(s, flesh = true) {
+  const G = grid(s), cup = s.k.kit.make('LemonCup');
+  s.k.scene.add(cup);
+  const v = new DoughVolume([G.dims[0], G.dims[1] + EXTRA, G.dims[2]], G.h);
+  v.group.position.set(...G.origin);
+  cup.body.add(v.group);
+  await v.create([{ op: 'setGrid', dims: G.dims, data: G.data, unit: G.unit },
+    flesh ? { op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006 } : { op: 'fill', empty: true }]);
+  if (flesh) fleshLook(v); else cakeLook(v, true);
+  return { cup, vol: v };
+}
+
+// ------------------------------------------------------------------ halve
+export async function phaseHalve(s) {
+  const k = s.k, lemon = k.p.Lemon, knife = k.p.Knife, G = grid(s);
+  const { center } = boardFrame(s);
+  const at = center.clone().add(new V3(0.05, 0, 0.01));
+  await s.view(k.frame(at.clone().add(new V3(0, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.3 });
+  s.say('Lemon first. Halve it the long way. Two little boats.', 'まずレモン。たてに半分。小舟をふたつ');
+  let h = s.hint('lemon', 'レモン', () => lemon.getWorldPosition(new V3()).add(new V3(0, 0.07, 0)), { circle: 40 });
+  await s.click(lemon, 'lemon', 'レモン');
+  h.remove();
+  const halves = Promise.all([makeCup(s), makeCup(s)]);               // the flesh is built while you line up the knife
+  await arc(lemon, { pos: at, quat: yaw(0) }, { dur: 0.8, height: 0.08, squash: 0.03 });
+  k.scene.attach(lemon);
+  s.audio.play('wood_tap', { vol: 0.3, rate: 1.5 });
+  const H = 2 * (G.cut + 0.0022);                                      // the whole lemon's height (the cup lost a sliver)
+  // the knife comes over, edge down, along the lemon
+  const home = { pos: knife.position.clone(), quat: knife.quaternion.clone(), parent: knife.parent };
+  knife.body.quaternion.identity(); knife.body.position.set(0, 0, 0);
+  const top = at.y + H + 0.004;
+  let slide = 0, depth = 0;
+  const kpose = () => ({ pos: new V3(at.x + slide, top - depth * (H + 0.004), at.z), quat: yaw(0) });
+  await arc(knife, kpose, { dur: 0.9, height: 0.08, squash: 0 });
+  k.scene.attach(knife);
+  s.audio.play('butter_knife', { vol: 0.25, rate: 1.3 });
+  // a pencil line along the top shows where it goes
+  const guide = dashedLine(new V3(at.x - 0.05, top - 0.0035, at.z), new V3(at.x + 0.05, top - 0.0035, at.z));
+  k.scene.add(guide);
+  h = s.hint('hold and saw back and forth', '押したまま前後に動かして切る', () => new V3(at.x + 0.06, top + 0.01, at.z), { offset: [16, -30] });
+  const g = s.ov.gesture('tap', { anchor: () => knife.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), size: 36 });
+  let lastX = null, lastDir = 0, strokes = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const p = s.input.planeHit(new V3(0, 0, 1), at);
+      if (s.input.down && p) {
+        const x = THREE.MathUtils.clamp(p.x - at.x, -0.06, 0.06);
+        if (lastX !== null) {
+          const dx = x - lastX;
+          // sawing cuts; pushing straight down through the peel helps a little too
+          depth = Math.min(1, depth + Math.abs(dx) * 3.4 + Math.max(0, (top - p.y) - depth * H) * dt * 2);
+          const dir = Math.sign(dx);
+          if (dir && dir !== lastDir && Math.abs(dx) > 0.0004) {
+            lastDir = dir; strokes++;
+            s.audio.play('butter_knife', { vol: 0.35 + depth * 0.25, rate: 0.95 + Math.random() * 0.2 });
+            if (strokes % 2 === 0) squash(lemon, 0.03, 0.25);
+          }
+        }
+        lastX = x;
+        slide += (x - slide) * (1 - Math.exp(-dt * 18));
+        g.remove();
+      } else lastX = null;
+      const kp = kpose(); knife.position.copy(kp.pos);
+      if (depth >= 1) { off(); res(); }
+    });
+  });
+  h.remove(); guide.removeFromParent(); guide.geometry.dispose();
+  // through: two halves fall open, cut faces up
+  const [A, Bc] = await halves;
+  s.audio.play('squeeze', { vol: 0.55, rate: 1.1 });
+  s.audio.play('wood_tap', { vol: 0.3, rate: 1.2 });
+  lemon.visible = false;
+  const cy = at.y + H / 2;
+  const qa = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2), qb = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -Math.PI / 2);
+  A.cup.position.set(at.x, cy, at.z - G.cut); A.cup.quaternion.copy(qa);
+  Bc.cup.position.set(at.x, cy, at.z + G.cut); Bc.cup.quaternion.copy(qb);
+  s.state.cups = [A, Bc];
+  arc(knife, { pos: new V3(at.x + 0.02, top + 0.03, at.z - 0.12), quat: yaw(-8) }, { dur: 0.6, height: 0.02, squash: 0 });
+  await Promise.all([
+    arc(A.cup, { pos: new V3(at.x, at.y, at.z - 0.042), quat: yaw(-3) }, { dur: 0.55, height: 0.012, squash: 0.05 }),
+    arc(Bc.cup, { pos: new V3(at.x + 0.004, at.y, at.z + 0.042), quat: yaw(3) }, { dur: 0.6, height: 0.012, squash: 0.05 }),
+  ]);
+  s.audio.play('knead', { vol: 0.3, rate: 1.5 });
+  // the knife goes back to the counter
+  knife.body.quaternion.setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2);
+  arc(knife, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 0.9, height: 0.1, squash: 0 }).then(() => home.parent.attach(knife));
+  s.state.cookies = s.state.cups.map((c) => ({ vol: c.vol, holder: c.cup, shape: 'lemon seal', face: new V3(0, 0, 1), container: 'LemonCup' }));
+  s.say('Juicy. Good lemon. Now empty them.', 'みずみずしい。いいレモン。中身をくりぬいて');
+}
+
+/** A pencil-dash guide line just above a surface. */
+function dashedLine(a, b, n = 14) {
+  const pts = [];
+  for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 0.55) / n; pts.push(a.clone().lerp(b, t0), a.clone().lerp(b, t1)); }
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const line = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x3a2e24, transparent: true, opacity: 0.7, depthTest: false }));
+  line.renderOrder = 6;
+  return line;
+}
+
+// ------------------------------------------------------------------ hollow
+export async function phaseHollow(s) {
+  const k = s.k, spoon = k.p.Spoon, cups = s.state.cups, bowl = s.bowl;
+  const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
+  const bc = bowl.center();
+  await s.view(k.frame(mid.clone().lerp(bc, 0.3).add(new V3(0, 0.02, 0)), { back: 0.36, up: 0.42, fov: 38 }), { duration: 1.3 });
+  s.say('Scoop the flesh into the bowl. Keep the white pith, that is the cup.', '果肉をボウルへ。白いわたは残してね');
+  const home = { pos: spoon.position.clone(), quat: spoon.quaternion.clone(), parent: spoon.parent };
+  const info0 = await Promise.all(cups.map((c) => c.vol.info()));
+  // spoon pose: bowl of the spoon at the point, its tip dipped into the flesh
+  const tipPose = (p, dirA = 0, dig = 0) => {
+    const q = yaw(THREE.MathUtils.radToDeg(dirA)).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -0.55 - dig * 0.5));
+    return { pos: p.clone().add(new V3(0, 0.004, 0)), quat: q };
+  };
+  const rest = mid.clone().add(new V3(0.07, 0.05, 0));
+  await arc(spoon, tipPose(rest, Math.PI * 0.9), { dur: 0.8, height: 0.08, squash: 0 });
+  k.scene.attach(spoon);
+  s.audio.play('ceramic_clink', { vol: 0.2, rate: 1.7 });
+  let h = s.hint('hold and drag through the flesh', '押したまま果肉をすくう', () => cups[0].cup.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { offset: [20, -40] });
+  const meshes = () => cups.map((c) => c.vol.mesh);
+  let hold = null, busy = false, left = [1, 1], finished = false, scoops = 0;
+  const offIn = s.input.on((t) => {
+    if (busy) return;
+    if (t === 'down') {
+      const hit = rayHit(s, meshes());
+      hold = hit ? { cup: cups.find((c) => c.vol.mesh === hit.object), last: null, carved: 0 } : null;
+    }
+    if (t === 'up' && hold) {
+      const c = hold, n = c.carved;
+      hold = null;
+      if (n > 0) flick(c.cup);
+    }
+  });
+  // each spoonful is flicked into the bowl
+  const flick = async (cupObj) => {
+    busy = true;
+    scoops++;
+    const lip = bowl.center().add(new V3(-0.02 + Math.random() * 0.04, 0.07, 0.02));
+    await arc(spoon, tipPose(lip, Math.PI * 0.9, 0.2), { dur: 0.42, height: 0.05, squash: 0 });
+    await tween(0.12, (e) => { spoon.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -0.05 * e)); }, ease.in);
+    s.audio.play('squeeze', { vol: 0.3, rate: 1.3 + Math.random() * 0.2 });
+    const L = bowl.toLocal(lip);
+    bowl.addLump('lemon', 7, PULP, new V3(L.x + (Math.random() - 0.5) * 0.02, 0, L.z + (Math.random() - 0.5) * 0.02), { density: 1, lump: 0.0022, k: 0.003, flat: 0.55 });
+    const p = cupObj.getWorldPosition(new V3()).add(new V3(0, 0.05, 0));
+    await arc(spoon, tipPose(p, Math.PI * 0.9), { dur: 0.38, height: 0.02, squash: 0 });
+    busy = false;
+    const inf = await Promise.all(cups.map((c) => c.vol.info()));
+    left = inf.map((x, i) => x.volume / Math.max(1e-9, info0[i].volume));
+    if (scoops === 2) { h.remove(); h = null; }
+    if (left.every((x) => x < 0.22)) finished = true;
+    if (scoops === 6 && !finished) s.say('Scrape right to the walls. The pith stays.', 'かべまでこそげて。わたは残す');
+  };
+  const live = s.game.engine.add(() => {
+    if (!hold || busy || !s.input.down) return;
+    const hit = rayHit(s, [hold.cup.vol.mesh]);
+    if (!hit) return;
+    const v = hold.cup.vol;
+    const L = v.toLocal(hit.point);
+    const n = hit.face ? hit.face.normal.clone() : UP.clone();
+    const dirA = hold.last ? Math.atan2(-(L.z - hold.last.z), L.x - hold.last.x) : 0;
+    const sp = tipPose(hit.point, dirA, 0.5);
+    spoon.position.lerp(sp.pos, 0.5); spoon.quaternion.slerp(sp.quat, 0.5);
+    if (hold.last && L.distanceTo(hold.last) < 0.0015) return;
+    if (v.busy) return;
+    const r = 0.0062;
+    const a = (hold.last || L).clone().addScaledVector(n, -r * 0.45), b = L.clone().addScaledVector(n, -r * 0.45);
+    v.ops([{ op: 'carve', a: a.toArray(), b: b.toArray(), r, k: 0.0012 }]);
+    if (hold.carved % 3 === 0) s.audio.play('squeeze', { vol: 0.16, rate: 1.5 + Math.random() * 0.3 });
+    hold.last = L; hold.carved++;
+  });
+  // after enough, you can call it done; scraping clean finishes the last bits
+  const doneOff = k.clickable(k.p.Board, { label: 'scrape the rest', jp: 'のこりをこそげる', lift: 0, onClick: () => { if (left.every((x) => x < 0.6)) finished = true; } });
+  await new Promise((res) => { const poll = s.game.engine.add(() => { if (finished && !busy) { poll(); res(); } }); });
+  offIn(); live(); doneOff(); h?.remove();
+  s.audio.play('squeeze', { vol: 0.4, rate: 0.9 });
+  await Promise.all(cups.map((c) => c.vol.ops([{ op: 'fill', empty: true }])));
+  s.state.lemonJuice = scoops;
+  await arc(spoon, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 0.8, height: 0.08, squash: 0 });
+  home.parent.attach(spoon);
+  s.say('Clean little cups. The juice is in the bowl for the filling.', 'きれいなカップ。果汁はフィリングに使うよ');
+}
+
+// ------------------------------------------------------------------ mix
+export async function phaseLemonMix(s) {
+  const k = s.k, box = k.p.CreamCheese;
+  await s.view(bowlView(s), { duration: 1.4 });
+  await scaleOn(s);
+  s.say('Cream cheese. The whole block, soft from the fridge door.', 'クリームチーズ。ひと箱ぜんぶ');
+  let h = s.hint('cream cheese', 'クリームチーズ', () => box.getWorldPosition(new V3()).add(new V3(0, 0.04, 0)), { circle: 34 });
+  await s.click(box, 'cream cheese', 'クリームチーズ');
+  h.remove();
+  // unwrap: the foil opens out flat under the block
+  s.audio.play('paper_bag', { vol: 0.45, rate: 1.5 });
+  const wrap = box.parts.CreamCheese_Wrap, foil = box.parts.CreamCheese_Foil, block = box.parts.CreamCheese_Block;
+  if (wrap) {
+    await tween(0.3, (e) => wrap.scale.set(1 + e * 0.08, 1 - e * 0.5, 1 + e * 0.12), ease.in);
+    wrap.visible = false;
+  }
+  if (foil) { foil.visible = true; foil.scale.set(0.6, 1, 0.6); tween(0.35, (e) => foil.scale.set(0.6 + 0.4 * e, 1, 0.6 + 0.4 * e), ease.back); }
+  s.audio.play('paper_bag', { vol: 0.3, rate: 1.9 });
+  await wait(0.3);
+  const C = s.bowl.center();
+  if (block) {
+    await arc(block, { pos: C.clone().add(new V3(0, 0.1, 0.01)), quat: yaw(30) }, { dur: 0.8, height: 0.06, squash: 0 });
+    await tween(0.35, (e) => { block.position.y -= e * e * 0.02; block.rotation.z += 0.05; }, ease.in);
+    block.visible = false;
+  }
+  s.audio.play('knead', { vol: 0.55, rate: 0.85 });
+  await s.bowl.addLump('cheese', 100, CHEESE, new V3(0.105, 0, 0.1), { density: 1.05, lump: 0.0011, k: 0.002, flat: 0.62 });
+  await wait(0.3);
+  s.say('Twenty grams of sugar.', '砂糖20g');
+  h = s.hint('sugar', '砂糖', () => k.world('Sugar'), { circle: 34 });
+  await s.click(k.p.Sugar, 'sugar', '砂糖');
+  h.remove();
+  s.state.sugar = await pourInto(s, 'Sugar', 20, { kind: 'sugar' });
+  s.say('Beat it smooth. No lumps, or the face goes bumpy.', 'なめらかに。だまがあると顔がでこぼこに');
+  await stir(s, 'Spatula', { travel: 1.5, mix: 0.36, toward: CAKE, towardK: 0.08, r: 0.022, sound: 'spoon', hintText: 'hold and beat', hintJp: '押したまま混ぜる' });
+  s.say('Silky. Taste it. No? Fine, I will.', 'なめらか。味見する？ じゃあ私が');
+  s.game.profile.stat('creamed');
+}
+
+// ------------------------------------------------------------------ fill
+/** A ribbon of batter falling from the bowl's lip: a tapered lathe that thins as it falls, rippling as it pours. */
+function batterStream() {
+  const prof = [];
+  for (let i = 0; i <= 16; i++) { const t = i / 16; prof.push(new THREE.Vector2(0.0034 * (1 - t * 0.5) + Math.sin(t * 9) * 0.0002, -t)); }
+  const geo = new THREE.LatheGeometry(prof, 14);
+  const mat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...CAKE.map((c) => c / 255), THREE.SRGBColorSpace), roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.3 });
+  const u = { uT: { value: 0 } };
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uT = u.uT;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      float rip = 1.0 + 0.16 * sin(position.y * 60.0 + uT * 18.0) + 0.08 * sin(position.y * 23.0 - uT * 11.0);
+      transformed.xz *= rip;`);
+  };
+  const m = new THREE.Mesh(geo, mat);
+  m.userData.u = u;
+  m.castShadow = true;
+  return m;
+}
+
+export async function phaseFill(s) {
+  const k = s.k, bowlObj = k.p.Bowl, cups = s.state.cups, G = grid(s);
+  const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
+  await s.view(k.frame(mid.clone().add(new V3(0, 0.03, 0)), { back: 0.36, up: 0.38, fov: 38 }), { duration: 1.3 });
+  s.say('Pour it in. Up to the rim, not over it.', 'ふちまで流して。こぼさないで');
+  const home = { pos: bowlObj.position.clone(), quat: bowlObj.quaternion.clone(), parent: bowlObj.parent };
+  const stream = batterStream();
+  stream.visible = false;
+  k.scene.add(stream);
+  const full = cupLevel(G, 0.0012);
+  const bottom = 0.002;
+  for (let i = 0; i < cups.length; i++) {
+    const c = cups[i];
+    cakeLook(c.vol, false);
+    const target = c.cup.localToWorld(new V3(0, G.cut, 0));
+    // lip at +x of the bowl, tipped toward the cup from behind it
+    const lipL = new V3(0.1, 0.081, 0);
+    const pose = (tilt) => {
+      const q = yaw(-90).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -tilt));
+      const lipW = lipL.clone().applyQuaternion(q);
+      return { pos: target.clone().add(new V3(0, 0.075, -0.012)).sub(lipW), quat: q };
+    };
+    await arc(bowlObj, pose(0.55), { dur: 1.0, height: 0.1, squash: 0 });
+    k.scene.attach(bowlObj);
+    const h = s.hint('hold to pour', '押したまま流す', () => target.clone().add(new V3(0, 0.03, 0)), { offset: [30, -20] });
+    let level = c.level ?? bottom, tilt = 0.55, pouring = 0;
+    const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
+    await new Promise((res) => {
+      const off = s.game.engine.add((dt) => {
+        const on = s.input.down && level < full;
+        pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * 10));
+        tilt += ((on ? 0.95 : 0.55) - tilt) * (1 - Math.exp(-dt * 6));
+        const p = pose(tilt); bowlObj.position.copy(p.pos); bowlObj.quaternion.copy(p.quat);
+        loop.set(pouring * 0.4, 0.05);
+        const lipW = lipL.clone().applyQuaternion(p.quat).add(p.pos);
+        const surf = c.cup.localToWorld(new V3(0, G.origin[1] + level, 0)).y;
+        stream.visible = pouring > 0.05;
+        if (stream.visible) {
+          stream.position.copy(lipW);
+          stream.scale.set(pouring, Math.max(0.005, lipW.y - surf), pouring);
+          stream.userData.u.uT.value += dt;
+        }
+        if (on && !c.vol.busy) {
+          level = Math.min(full, level + dt * 0.006 * 4);
+          c.vol.ops([{ op: 'fill', level, grow: 0.0009, color: CAKE, k: 0.0014 }]);
+          if (level >= full) { s.audio.play('squeeze', { vol: 0.3, rate: 0.7 }); s.say('Stop! Perfect.', 'ストップ！完璧'); }
+        }
+        if (level >= full && pouring < 0.05) { off(); res(); }
+      });
+    });
+    loop.stop(0.2);
+    h.remove();
+    c.level = level;
+    stream.visible = false;
+  }
+  stream.removeFromParent();
+  await arc(bowlObj, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 1.0, height: 0.1, squash: 0.02 });
+  home.parent.attach(bowlObj);
+  // tap the board: bubbles rise and the tops level out
+  s.say('Tap the board. Bubbles out, tops flat.', 'まな板をトントン。泡をぬいて平らに');
+  const h = s.hint('tap tap', 'トントン', () => mid.clone().add(new V3(0, 0.01, 0.06)), { circle: 40 });
+  for (let n = 0; n < 2; n++) {
+    await s.click(k.p.Board, 'tap', 'トントン', { lift: 0 });
+    s.audio.play('wood_tap', { vol: 0.5, rate: 1.0 + n * 0.1 });
+    s.rig.shake(0.002);
+    cups.forEach((c) => squash(c.cup, 0.04, 0.35));
+  }
+  h.remove();
+  await Promise.all(cups.map((c) => c.vol.ops([{ op: 'fill', level: full, grow: 0.0009, color: CAKE, k: 0.0016 }])));
+}
+
+// ------------------------------------------------------------------ chill
+export async function phaseChill(s) {
+  const k = s.k, apt = s.game.apartment, cups = s.state.cups;
+  s.say('Fridge. Three hours. Do not open the door every five minutes.', '冷蔵庫で3時間。何回もあけないでね');
+  const h = s.hint('to the fridge', '冷蔵庫へ', () => cups[0].cup.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 40 });
+  await new Promise((res) => { const offs = cups.map((c) => k.clickable(c.cup, { label: 'to the fridge', jp: '冷蔵庫へ', onClick: () => { offs.forEach((f) => f()); res(); } })); });
+  h.remove();
+  const back = cups.map((c) => ({ pos: c.cup.position.clone(), quat: c.cup.quaternion.clone() }));
+  await s.station('fridge', { duration: 1.5 });
+  apt.hinges.Fridge_Door.toggle(true);
+  s.audio.play('fridge_open', { vol: 0.5 });
+  await s.station('fridgeIn', { duration: 1.1 });
+  const shelf = [B(2.5, 2.84, 0.556), B(2.79, 2.86, 0.556)];
+  for (let i = 0; i < cups.length; i++) {
+    await arc(cups[i].cup, { pos: shelf[i], quat: yaw(-6 + i * 10) }, { dur: 0.8, height: 0.08, squash: 0.03 });
+    k.scene.attach(cups[i].cup);
+    s.audio.play('plate_set', { vol: 0.25, rate: 1.5 });
+  }
+  await wait(0.3);
+  apt.hinges.Fridge_Door.toggle(false);
+  s.audio.play('fridge_close', { vol: 0.5 });
+  await wait(0.5);
+  // three hours on the wall clock
+  s.ov.caption('Three hours later', '3時間後', 3.2);
+  const t0 = apt.clockOffset || 0;
+  s.audio.play('clock_tick', { vol: 0.3 });
+  await tween(2.6, (e) => { apt.clockOffset = t0 + e * 3 * 3600e3; }, ease.inOut);
+  cups.forEach((c) => cakeLook(c.vol, true));
+  apt.hinges.Fridge_Door.toggle(true);
+  s.audio.play('fridge_open', { vol: 0.5 });
+  await wait(0.6);
+  s.say('Set. Firm, cold, wobbly in the middle.', 'かたまった。ひんやり、まんなかふるふる');
+  for (let i = 0; i < cups.length; i++) {
+    await arc(cups[i].cup, back[i], { dur: 0.9, height: 0.12, squash: 0.03 });
+    k.scene.attach(cups[i].cup);
+  }
+  apt.hinges.Fridge_Door.toggle(false);
+  s.audio.play('fridge_close', { vol: 0.4 });
+  await s.station('prep', { duration: 1.4 });
+}
+
+// ------------------------------------------------------------------ decorate
+/** Where the face goes on a cup's flat top (cup-local x along the lemon, z toward the paws). */
+const FACE = {
+  eyes: [[-0.0118, -0.0028], [0.0118, -0.0028]],
+  brows: [[-0.0132, -0.0105], [0.0132, -0.0105]],
+  nose: [[0, 0.0026]],
+  muzzle: [[-0.0034, 0.0055], [0.0034, 0.0055]],
+  paws: [[-0.0115, 0.0185], [0.0115, 0.0185]],
+};
+const SIZES = { eyes: 0.0019, brows: 0.0011, nose: 0.0012, muzzle: 0.0031, paws: 0.0041 };
+const TOOL_OF = { eyes: 'choc', nose: 'choc', brows: 'goma', muzzle: 'goma', paws: 'cream' };
+
+/** One decoration: a dot (a == b) or a piped line, sitting on the cheesecake's top. */
+function decoOp(G, tool, a, b, r) {
+  const y = cupLevel(G, 0.0012);
+  const lift = tool === 'choc' ? r * 0.35 : tool === 'cream' ? -r * 0.15 : -r * 0.35;
+  const ya = a[1] ?? y, yb = b[1] ?? y;
+  return { op: 'add', a: [a[0], ya + lift, a[2]], b: [b[0], yb + lift, b[2]], r, k: tool === 'choc' ? 0.0004 : 0.0009, paint: INK[tool], mat: MAT[tool], edge: G.h * 0.9 };
+}
+
+/** cup-local (x, z) on the top -> volume-local point. */
+const topPt = (G, x, z) => [x - G.origin[0], undefined, z - G.origin[2]];
+
+/** The reference face, laid by hand for tests and for the photo memory. */
+export async function autoFace(s) {
+  const G = grid(s);
+  for (const c of s.state.cups) {
+    const ops = [];
+    for (const [part, pts] of Object.entries(FACE)) for (const [x, z] of pts) { const p = topPt(G, x, z); ops.push(decoOp(G, TOOL_OF[part], p, p, SIZES[part])); }
+    await c.vol.ops(ops);
+  }
+}
+
+export async function phaseLemonDecorate(s) {
+  const k = s.k, cups = s.state.cups, G = grid(s);
+  const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
+  await s.view(k.frame(mid.clone().add(new V3(0, 0.03, 0)), { back: 0.1, up: 0.27, fov: 36 }), { duration: 1.3 });
+  s.game.engine.focus(0.28, 0.1, 1.2);
+  s.say('Faces. Chocolate eyes, sesame muzzle and brows, two dabs of filling for paws.', 'チョコの目、ごまの口もとと眉、フィリングで手');
+  // tools within reach along the near edge of the board
+  const near = (dx, dz = 0.12) => mid.clone().add(new V3(dx, 0, dz)).setY(TABLE_Y);
+  const tools = [];
+  const add = (mode, obj, pos, deg = 0) => {
+    if (!obj) return;
+    tools.push({ mode, obj });
+    arc(obj, { pos, quat: yaw(deg) }, { dur: 0.9, height: 0.1, squash: 0.03 }).then(() => k.scene.attach(obj));
+  };
+  add('choc', k.p.ChocoChips, near(-0.14, 0.1), -12);
+  add('goma', k.p.KuroGoma, near(0.13, 0.1), 8);
+  add('cream', k.p.Spatula, near(0.0, 0.135), 90);
+  const TOOLS = {
+    choc: { en: 'melted chocolate', jp: 'とかしたチョコ', hint: 'click: a dot · drag: a line', hjp: 'クリックで点・なぞって線' },
+    goma: { en: 'black sesame cream', jp: '黒ごまクリーム', hint: 'click: a dot · drag: a line', hjp: 'クリックで点・なぞって線' },
+    cream: { en: 'filling (paws)', jp: 'フィリング（手）', hint: 'click: a soft dab', hjp: 'クリックでぽってり' },
+  };
+  const cur = { mode: 'choc' };
+  let toolHint = null;
+  const select = (t) => {
+    cur.mode = t.mode;
+    s.audio.play('cloth', { vol: 0.12, rate: 1.5 });
+    toolHint?.remove();
+    const T = TOOLS[t.mode];
+    toolHint = s.hint(T.hint, T.hjp, () => t.obj.getWorldPosition(new V3()).add(new V3(0, 0.035, 0)), { offset: [-60, -36], life: 4.5 });
+  };
+  const offs = tools.map((t) => k.clickable(t.obj, { label: TOOLS[t.mode].en, jp: TOOLS[t.mode].jp, onClick: () => select(t) }));
+  if (tools[0]) select(tools[0]);
+  // translucent pencil marks on the first cup show the photo's layout; you can ignore them
+  const guides = new THREE.Group();
+  const gm = new THREE.MeshBasicMaterial({ color: 0x4a3a2e, transparent: true, opacity: 0.45, depthWrite: false });
+  for (const [part, pts] of Object.entries(FACE)) {
+    for (const [x, z] of pts) {
+      const r = SIZES[part] * 1.25;
+      for (let d = 0; d < 8; d++) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.00028, 4, 1, (d / 8) * Math.PI * 2, Math.PI / 8), gm);
+        ring.rotation.x = -Math.PI / 2; ring.position.set(x, G.cut - 0.0006, z);
+        guides.add(ring);
+      }
+    }
+  }
+  cups[0].cup.body.add(guides);
+  const ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: 0.35, depthWrite: false }));
+  ghost.visible = false; ghost.renderOrder = 6;
+  k.scene.add(ghost);
+  const meshes = () => cups.map((c) => c.vol.mesh);
+  const cupOf = (m) => cups.find((c) => c.vol.mesh === m);
+  let placed = 0, hold = null, finished = false;
+  const sizeOf = (mode, dt) => (mode === 'choc' ? 0.0011 + Math.min(1, dt / 0.9) * 0.0012 : mode === 'goma' ? 0.0011 + Math.min(1, dt / 0.9) * 0.0024 : 0.0028 + Math.min(1, dt / 0.9) * 0.002);
+  const doneOff = k.clickable(k.p.Board, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 2) finished = true; } });
+  const offIn = s.input.on((t) => {
+    if (t === 'down') {
+      const hit = rayHit(s, meshes());
+      hold = hit ? { cup: cupOf(hit.object), t0: performance.now(), last: hit.point.clone(), drew: 0 } : null;
+    }
+    if (t === 'up' && hold) {
+      if (!hold.drew) {
+        const r = sizeOf(cur.mode, (performance.now() - hold.t0) / 1000);
+        const L = hold.cup.vol.toLocal(hold.last).toArray();
+        hold.cup.vol.ops([decoOp(G, cur.mode, [L[0], L[1], L[2]], [L[0], L[1], L[2]], r)]);
+        s.audio.play(cur.mode === 'choc' ? 'chocolate_snap' : 'knead', { vol: 0.2, rate: cur.mode === 'choc' ? 1.6 : 1.9 });
+        placed++;
+      }
+      hold = null; ghost.visible = false;
+    }
+  });
+  const live = s.game.engine.add(() => {
+    if (!hold || !s.input.down) return;
+    const hit = rayHit(s, [hold.cup.vol.mesh]);
+    if (!hit) return;
+    const moved = hit.point.distanceTo(hold.last);
+    if (cur.mode !== 'cream' && moved > 0.0016 && !hold.cup.vol.busy) {
+      const a = hold.cup.vol.toLocal(hold.last).toArray(), b = hold.cup.vol.toLocal(hit.point).toArray();
+      hold.cup.vol.ops([decoOp(G, cur.mode, a, b, cur.mode === 'choc' ? 0.0007 : 0.0009)]);
+      hold.last.copy(hit.point); hold.drew++; placed++;
+      if (hold.drew % 4 === 1) s.audio.play('squeeze', { vol: 0.08, rate: 2 });
+      ghost.visible = false;
+    } else if (!hold.drew) {
+      const r = sizeOf(cur.mode, (performance.now() - hold.t0) / 1000);
+      ghost.visible = true; ghost.position.copy(hit.point); ghost.scale.set(r, r * 0.6, r);
+    }
+  });
+  let nudged = false;
+  await new Promise((res) => {
+    const poll = s.game.engine.add(() => {
+      if (!nudged && placed >= 8) { nudged = true; s.say('When it looks back at you, click the board.', '目が合ったら、まな板をクリック'); }
+      if (finished) { poll(); res(); }
+    });
+  });
+  offs.forEach((f) => f()); doneOff(); offIn(); live();
+  toolHint?.remove(); ghost.removeFromParent(); guides.removeFromParent();
+  s.game.engine.focus(1.2, 0.5, 0);
+  s.game.profile.stat('decorations', placed);
+}
+
+// ------------------------------------------------------------------ dev: arrange the world as if earlier steps were played
+export async function skipLemon(s, ph) {
+  const order = ['halve', 'hollow', 'mix', 'fill', 'chill', 'decorate', 'plate', 'photo', 'eat'];
+  const idx = order.indexOf(ph);
+  if (idx <= 0) return;
+  const k = s.k, G = grid(s);
+  const { center } = boardFrame(s);
+  const at = center.clone().add(new V3(0.05, 0, 0.01));
+  k.p.Lemon.visible = false;
+  const [A, Bc] = await Promise.all([makeCup(s, idx < order.indexOf('hollow') + 1), makeCup(s, false)]);
+  if (idx > order.indexOf('hollow')) await A.vol.ops([{ op: 'fill', empty: true }]);
+  A.cup.position.set(at.x, at.y, at.z - 0.042); A.cup.quaternion.copy(yaw(-3));
+  Bc.cup.position.set(at.x + 0.004, at.y, at.z + 0.042); Bc.cup.quaternion.copy(yaw(3));
+  if (idx === order.indexOf('hollow')) await Bc.vol.ops([{ op: 'fill', level: cupLevel(G, 0.0003), grow: 0.0008, color: PULP, pattern: 'lemon', axis: axisOf(G), n: 10, k: 0.0006 }]).then(() => fleshLook(Bc.vol));
+  s.state.cups = [A, Bc];
+  s.state.cookies = s.state.cups.map((c) => ({ vol: c.vol, holder: c.cup, shape: 'lemon seal', face: new V3(0, 0, 1), container: 'LemonCup' }));
+  if (idx > order.indexOf('hollow')) {
+    s.bowl.addLump('lemon', 20, PULP, new V3(0.1, 0, 0.11), { lump: 0.002, k: 0.003, flat: 0.5 });
+  }
+  if (idx > order.indexOf('mix')) {
+    const box = k.p.CreamCheese;
+    box.parts.CreamCheese_Wrap && (box.parts.CreamCheese_Wrap.visible = false);
+    box.parts.CreamCheese_Block && (box.parts.CreamCheese_Block.visible = false);
+    box.parts.CreamCheese_Foil && (box.parts.CreamCheese_Foil.visible = true);
+    s.scale.power(true);
+    await s.bowl.addLump('cheese', 100, CAKE, new V3(0.105, 0, 0.1), { density: 1.05, lump: 0.0004, k: 0.004, flat: 0.45 });
+  }
+  if (idx > order.indexOf('fill')) {
+    for (const c of s.state.cups) { cakeLook(c.vol, idx > order.indexOf('chill')); await c.vol.ops([{ op: 'fill', level: cupLevel(G, 0.0012), grow: 0.0009, color: CAKE, k: 0.0016 }]); }
+  }
+  if (idx > order.indexOf('decorate')) await autoFace(s);
+}

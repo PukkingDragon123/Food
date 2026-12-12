@@ -60,6 +60,8 @@ export function createDoughMaterial(opts = {}) {
     uGloss: { value: 0 },       // egg wash
     uSelect: { value: 0 },
     uCrumbStyle: { value: opts.crumbStyle ?? 0 }, // 0 cookie, 1 bread
+    uPores: { value: 1 },
+    uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -75,7 +77,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj;
-        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain;
+        uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK;
         float gRough; float gCoat; float gSub; float gHeight;
         ${noiseGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -114,13 +116,13 @@ export function createDoughMaterial(opts = {}) {
           if (crumb > 0.01) {
             float pf = uCrumbStyle > 0.5 ? 480. : 1100.;
             vec2 pc = cell3(p * pf);
-            float pore = smoothstep(0.45, 0.2, pc.x) * AAF(pf);
-            vec3 inner = raw * srgb2lin(maillard(0.12 + uDone * 0.18)) / srgb2lin(vec3(.93, .82, .60)) * 1.04;
+            float pore = smoothstep(0.45, 0.2, pc.x) * AAF(pf) * uPores;
+            vec3 inner = mix(raw * 0.985, raw * srgb2lin(maillard(0.12 + uDone * 0.18)) / srgb2lin(vec3(.93, .82, .60)) * 1.04, uPores);
             inner *= 1. - pore * 0.28;
             inner *= 0.92 + 0.16 * mix(0.5, vn3(p * 2400.), AAF(2400.));
             alb = mix(alb, inner, crumb);
-            rough = mix(rough, 0.96, crumb);
-            hgt = mix(hgt, -pore * 0.0003 + (vn3(p * 2200.) - 0.5) * 0.00022 * AAF(2200.), crumb);
+            rough = mix(rough, mix(0.42, 0.96, uPores), crumb);
+            hgt = mix(hgt, -pore * 0.0003 + (vn3(p * 2200.) - 0.5) * 0.00022 * AAF(2200.) * mix(0.25, 1., uPores), crumb);
           }
           // ---- flour dust (raw dough only)
           float fl = flour * smoothstep(0.35, 0.75, mix(0.5, vn3(p * 1800.), AAF(1800.)) * 0.6 + n1 * 0.6) * (1. - bakeMix * 0.85);
@@ -157,7 +159,7 @@ export function createDoughMaterial(opts = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = bumpN(-vViewPosition, normal, gHeight);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.035 * gSub + vec3(1.0, 0.75, 0.35) * uSelect * 0.06;`)
+        totalEmissiveRadiance += diffuseColor.rgb * 0.035 * gSub * uSubK + vec3(1.0, 0.75, 0.35) * uSelect * 0.06;`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
         material.clearcoat = clamp(gCoat, 0., 1.);

@@ -27,7 +27,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso)]);
     return this;
   }
 
@@ -76,6 +76,22 @@ export class PropKit {
         o.material = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.93, 0.88, 0.79, THREE.SRGBColorSpace), roughness: 0.62, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(1, 0.97, 0.92), vertexColors: !!o.geometry.attributes.color });
       }
     });
+    // the same canister holds homemade black sesame paste: glossy, nearly black, oil catching the light
+    const sa = this.src.ShiroAn;
+    if (sa) {
+      const kg = sa.clone(true);
+      kg.name = 'Prop_KuroGoma';
+      kg.userData = { ...sa.userData, ingredient: 'black sesame paste' };
+      kg.traverse((o) => {
+        if (o.isMesh && o.name.startsWith('ShiroAn_Paste')) {
+          o.material = o.material.clone();
+          o.material.color.setRGB(0.2, 0.19, 0.18, THREE.SRGBColorSpace);
+          o.material.roughness = 0.34; o.material.sheen = 0.15; o.material.clearcoat = 0.4; o.material.clearcoatRoughness = 0.3;
+        }
+        if (o.name.startsWith('ShiroAn_')) o.name = o.name.replace('ShiroAn_', 'KuroGoma_');
+      });
+      this.src.KuroGoma = kg;
+    }
   }
 
   /** sealplate.glb (tools/blender/build_sealplate.py): pale blue pressed-glass plate and kohakutou shards. */
@@ -90,9 +106,10 @@ export class PropKit {
     });
     // sugar-crusted jelly: a frosted skin over a clear, faintly aqua body
     const kohaku = new THREE.MeshPhysicalMaterial({
-      vertexColors: true, roughness: 0.52, metalness: 0, transmission: 0.6, thickness: 0.006, ior: 1.38,
-      attenuationColor: new THREE.Color().setRGB(0.7, 0.9, 0.93, THREE.SRGBColorSpace), attenuationDistance: 0.01,
-      sheen: 0.4, sheenRoughness: 0.4, sheenColor: new THREE.Color(1, 1, 1), envMapIntensity: 1.1,
+      color: new THREE.Color().setRGB(0.96, 0.99, 1.0, THREE.SRGBColorSpace), roughness: 0.38, metalness: 0, transmission: 0.92, thickness: 0.004, ior: 1.4,
+      attenuationColor: new THREE.Color().setRGB(0.78, 0.93, 0.97, THREE.SRGBColorSpace), attenuationDistance: 0.012,
+      clearcoat: 0.6, clearcoatRoughness: 0.5, sheen: 0.6, sheenRoughness: 0.35, sheenColor: new THREE.Color(1, 1, 1), envMapIntensity: 1.4,
+      specularIntensity: 1,
     });
     g.scene.traverse((o) => {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
@@ -101,6 +118,39 @@ export class PropKit {
       if (o.name.startsWith('GlassPlate')) { o.material = glass; o.castShadow = false; }
       else if (o.name.startsWith('Kohaku')) o.material = kohaku;
     });
+  }
+
+  /** lemon.glb (tools/blender/build_lemon.py): whole lemon, half-lemon cup + its baked hollow, knife, spoon, cream cheese. */
+  async _loadLemon(aniso) {
+    const g = await loadGLTF('/assets/models/lemon.glb').catch(() => null);
+    if (!g) return;
+    // the cup's peel: the scan's skin outside; the cut edge shows a thin zest band, then white pith all through
+    const pith = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0, sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color(1, 0.98, 0.9), vertexColors: true });
+    pith.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+        float zest = 1.0 - smoothstep(0.1, 0.3, vColor.r);
+        vec3 pithC = vec3(0.93, 0.90, 0.78) * (0.95 + 0.05 * fract(sin(dot(vViewPosition.xy, vec2(12.9898, 78.233))) * 43758.5453));
+        diffuseColor.rgb = mix(pithC, vec3(0.86, 0.6, 0.05), zest);`);
+    };
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      if (o.material.map) o.material.map.anisotropy = Math.min(8, aniso);
+      if (o.material.name === 'LemonPith') o.material = pith;
+      if (/Foil/.test(o.material.name)) { o.material.envMapIntensity = 1.4; o.material.side = THREE.DoubleSide; }
+      if (o.material.name === 'CreamCheese') {
+        o.material = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
+      }
+      if (/Knife|Spoon/.test(o.name)) o.material.envMapIntensity = 1.5;
+      if (o.userData.hidden) o.visible = false;
+    });
+    const cup = this.src.LemonCup;
+    if (cup?.userData.grid) {
+      const G = JSON.parse(cup.userData.grid);
+      const buf = await fetch('/assets/models/' + G.file).then((r) => r.arrayBuffer()).catch(() => null);
+      if (buf) this.lemonGrid = { ...G, data: new Int16Array(buf), cut: cup.userData.cut };
+    }
   }
 
   make(name) {

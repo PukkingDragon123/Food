@@ -88,7 +88,14 @@ export const RECIPE_SEAL = {
     ['ひとつ25gにちぎる', 'pinch off 25 g pieces'], ['まんまるに丸める', 'roll each one round'],
     ['前をつまんで口もと', 'pinch a tiny muzzle at the front'], ['ココアで、ねむい目と鼻', 'cocoa paste: sleepy eyes, a nose']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL };
+export const RECIPE_LEMON = {
+  title: 'レモンのあざらしチーズケーキ', en: 'lemon seal cheesecake', foot: '冷やすと、しっかり固まるよ',
+  items: [['レモン', 'lemon', '1こ'], ['クリームチーズ', 'cream cheese', '100g'], ['砂糖', 'sugar', '20g'], ['黒ごまペースト', 'black sesame paste', 'すこし'], ['チョコ', 'chocolate (eyes)', 'すこし']],
+  steps: [['レモンをたてに半分に切る', 'halve the lemon the long way'], ['スプーンで中身をくりぬく', 'scoop out the flesh'],
+    ['チーズと砂糖、果汁をまぜる', 'mix cheese, sugar and the juice'], ['レモンカップに流しこむ', 'pour into the lemon cups'],
+    ['冷蔵庫で3時間', 'chill for three hours'], ['チョコの目、ごまの口もと', 'chocolate eyes, a sesame muzzle']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();

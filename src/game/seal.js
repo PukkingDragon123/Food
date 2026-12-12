@@ -24,7 +24,7 @@ const PH = 0.00058, PN = 72, PNY = 58, PHALF = ((PN - 1) * PH) / 2;   // one pie
 function pasteLook(vol) {
   const m = vol.material, u = m?.userData?.uniforms;
   if (!u) return;
-  u.uSpecks.value = 0; u.uWet.value = 0.2; if (u.uGrain) u.uGrain.value = 0.12;
+  u.uSpecks.value = 0; u.uWet.value = 0.2; if (u.uGrain) u.uGrain.value = 0.12; if (u.uSubK) u.uSubK.value = 2.6;
   m.clearcoat = 0.35; m.clearcoatRoughness = 0.4; m.sheen = 0.55; m.sheenRoughness = 0.5;
 }
 

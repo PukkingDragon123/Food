@@ -79,11 +79,25 @@ export class Kitchen {
     const card = pin(place('RecipeCard', B(2.74, 2.552, 1.18), 0), 'bear', B(2.645, 2.552, 1.19), -3, 'bear cookies', 'くまさんクッキー');
     pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.462, 2.552, 1.17), 4, 'hedgehog cookies', 'はりねずみクッキー');
     pin(this.kit.make('RecipeCard'), 'seal', B(2.826, 2.552, 1.165), 3, 'seal nerikiri', 'あざらし練り切り');
+    if (this.kit.src.Lemon) pin(this.kit.make('RecipeCard'), 'lemon', B(2.57, 2.552, 0.99), -2, 'lemon seal cheesecake', 'レモンのあざらし');
     this.card = card;
     // caramel almonds wait on the pantry's top shelf
     if (this.kit.src.Almonds) place('Almonds', B(0.22, 1.98, 1.318), 75);
     // homemade white bean paste keeps in the fridge, middle shelf
     if (this.kit.src.ShiroAn) place('ShiroAn', B(2.64, 2.86, 0.556), 12);
+    // lemon cheesecake: lemon and cream cheese in the fridge's lower shelf, black sesame paste in the pantry, knife and spoon on the counter
+    if (this.kit.src.Lemon) {
+      place('Lemon', B(2.5, 2.84, 0.556), -14);
+      place('CreamCheese', B(2.8, 2.88, 0.556), 6);
+      place('Knife', B(1.3, 2.74, 0.85 + (this.kit.src.Knife.userData.thick ?? 0.005)), 0).body.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+      this.p.Knife.quaternion.copy(yaw(-4));
+      place('Spoon', B(2.18, 2.72, 0.85), 92);
+    }
+    if (this.kit.src.ShiroAn) {
+      // homemade black sesame paste: the same canister, charcoal paste
+      const kg = place('KuroGoma', B(0.22, 2.14, 1.318), -20);
+      void kg;
+    }
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));
     return this;

@@ -87,6 +87,15 @@ export class Bowl {
       { op: 'contain', ...BOWL }]);
   }
 
+  /** A soft lump (cream cheese, lemon pulp) set down where it lands. */
+  addLump(kind, grams, color, atLocal, { density = 1, lump = 0.0015, k = 0.002, flat = 0.7 } = {}) {
+    const V = grams / density * 1e-6;
+    const rx = Math.cbrt(V / (4 / 3 * Math.PI) / flat), rz = rx * 0.86, ry = V / (4 / 3 * Math.PI * rx * rz);
+    this._gain(kind, grams);
+    return this.ops([{ op: 'ball', c: [atLocal.x, this.heightLocal(atLocal.x, atLocal.z) + ry * 0.75, atLocal.z], r: [rx, ry, rz], color, lump, k, seed: Math.random() * 50 },
+      { op: 'contain', ...BOWL }]);
+  }
+
   /** Egg contents become part of the batter where they lie. */
   addEgg(atLocal) {
     this._gain('egg', 50);
