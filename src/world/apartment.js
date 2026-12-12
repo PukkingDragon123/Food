@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { RainMaps } from './rainglass.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 /** Door / hinge controller with spring physics and drag-to-open. */
 class Hinge {
@@ -94,10 +95,63 @@ export class Apartment {
         this.curtains.push(o);
       }
     });
+    this.baked = new URLSearchParams(location.search).has('lm') ? await this._lightmaps(g.scene) : false;
     this._lights();
+    if (this.baked) {
+      // sky light and window light are in the bake; real-time lights stay for speculars and dynamic shadows
+      this.balconyLight.intensity = 0; this.kitchenWinLight.intensity = 0; this.hemi.intensity = 0;
+      this.sun.intensity = 0.32;
+    }
     this._hinges();
     this._stations();
     return this;
+  }
+
+  /** Cycles-baked lightmaps: layer A = sky (direct+bounce), layer B = pendant bounce. Mixed live. */
+  async _lightmaps(root) {
+    const need = new Set();
+    root.traverse((o) => { if (o.isMesh && o.userData.lm != null && o.geometry.attributes.uv1) need.add(o.userData.lm); });
+    if (!need.size) return false;
+    const loader = new HDRLoader().setDataType(THREE.HalfFloatType);
+    const load = (f) => new Promise((res) => loader.load(f, res, undefined, () => res(null)));
+    const maps = {};
+    await Promise.all([...need].map(async (k) => {
+      const [a, b] = await Promise.all([load(`/assets/lightmaps/lmA${k}.hdr`), load(`/assets/lightmaps/lmB${k}.hdr`)]);
+      for (const t of [a, b]) if (t) {
+        Object.assign(t, { flipY: false, channel: 1, colorSpace: THREE.LinearSRGBColorSpace, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
+        t.needsUpdate = true;
+      }
+      maps[k] = { a, b };
+    }));
+    const U = this.lmUniforms = { uDay: { value: 1 }, uLamp: { value: 1 } };
+    const cache = new Map();
+    const bakeMat = (m, k) => {
+      const key = m.uuid + ':' + k;
+      if (cache.has(key)) return cache.get(key);
+      const mm = maps[k];
+      if (!mm?.a || m.transparent || m.transmission > 0) { cache.set(key, m); return m; }
+      const c = m.clone();
+      c.lightMap = mm.a; c.lightMapIntensity = Math.PI;
+      const lb = mm.b || mm.a;
+      c.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, U, { lightMapB: { value: lb } });
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDay, uLamp; uniform sampler2D lightMapB;')
+          .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace(
+            'vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;',
+            'vec3 lightMapIrradiance = (lightMapTexel.rgb * uDay + texture2D( lightMapB, vLightMapUv ).rgb * uLamp) * lightMapIntensity;'));
+      };
+      c.customProgramCacheKey = () => 'lm2';
+      cache.set(key, c);
+      return c;
+    };
+    let n = 0;
+    root.traverse((o) => {
+      if (!o.isMesh || o.userData.lm == null || !o.geometry.attributes.uv1) return;
+      o.material = Array.isArray(o.material) ? o.material.map((m) => bakeMat(m, o.userData.lm)) : bakeMat(o.material, o.userData.lm);
+      n++;
+    });
+    console.info('lightmapped meshes', n);
+    return n > 0;
   }
 
   _planarUV(mesh, scale) {
@@ -173,6 +227,7 @@ export class Apartment {
     this.lamp = on;
     this.pendant.intensity = on ? 4.0 : 0;
     this.pendantFill.intensity = on ? 0.7 : 0;
+    if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
     if (this.washi) this.washi.emissiveIntensity = on ? 0.55 : 0;
   }
 

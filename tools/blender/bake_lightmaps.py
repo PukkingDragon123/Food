@@ -177,6 +177,31 @@ def assign(layer, k):
             n.select = True
 
 
+def denoise(im, rad=3):
+    """Edge-aware (bilateral) smoothing of a baked atlas, restricted to covered texels."""
+    import numpy as np
+    w, h = im.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    im.pixels.foreach_get(px)
+    a = px.reshape(h, w, 4)
+    rgb = a[..., :3].copy()
+    lum = rgb.mean(-1)
+    cov = (lum > 1e-6).astype(np.float32)
+    acc = np.zeros_like(rgb); wsum = np.zeros((h, w), np.float32)
+    sr = 0.12 * lum + 0.004
+    for dy in range(-rad, rad + 1):
+        for dx in range(-rad, rad + 1):
+            ws = np.exp(-(dx * dx + dy * dy) / (2.0 * (rad * 0.6) ** 2))
+            sh = np.roll(np.roll(rgb, dy, 0), dx, 1)
+            sl = np.roll(np.roll(lum, dy, 0), dx, 1)
+            sc_ = np.roll(np.roll(cov, dy, 0), dx, 1)
+            wt = ws * sc_ * np.exp(-((sl - lum) ** 2) / (2.0 * sr * sr))
+            acc += sh * wt[..., None]; wsum += wt
+    out = np.where(wsum[..., None] > 1e-6, acc / np.maximum(wsum, 1e-6)[..., None], rgb)
+    a[..., :3] = out * cov[..., None] + rgb * (1 - cov[..., None])
+    im.pixels.foreach_set(a.ravel())
+
+
 def bake(layer, samples, direct, indirect):
     sc.cycles.samples = samples
     sc.render.bake.use_pass_direct = direct
@@ -192,6 +217,7 @@ def bake(layer, samples, direct, indirect):
         tb = time.time()
         bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'} if direct and indirect else ({'INDIRECT'} if indirect else {'DIRECT'}), margin=6, use_clear=True)
         im = images[(layer, k)]
+        denoise(im)
         im.filepath_raw = os.path.join(OUTDIR, f'lm{layer}{k}.hdr')
         im.file_format = 'HDR'
         im.save()

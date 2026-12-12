@@ -658,14 +658,13 @@ def props():
     import_ph('potted_plant_02', (6.7, 0.35, 0.0), 0.0)
     import_ph('alarm_clock_01', (3.16, 0.26, 0.875), -0.5)
     import_ph('wicker_basket_02', (2.64, 2.9, 1.452), 0.2, 0.9)
-    import_ph('tea_set_01', (5.15, 1.62, 0.36), 0.4)
+    import_ph('tea_set_01', (5.15, 1.62, 0.337), 0.4)
     import_ph('jug_01', (2.42, 0.2, 0.875), 0.0)
     import_ph('wooden_bowl_01', (2.72, 0.2, 0.875), 0.0)
     import_ph('food_apple_01', (2.70, 0.19, 0.905), 0.0)
     import_ph('lemon', (2.75, 0.23, 0.9), 1.0)
     import_ph('food_pears_asian_01', (2.68, 0.25, 0.9), 2.0)
     import_ph('mantel_clock_01', (4.0, 2.98, 0.438), 0.0)
-    import_ph('throw_pillows_01', (5.0, 0.55, 0.45), 1.57)
     import_ph('hanging_picture_frame_01', (0.01, 0.55, 1.45), -1.5708)
     # --- dish drainer with plates and cups (left end of counter)
     wire = mat('RackWire', (0.85, 0.85, 0.86), 0.25, 1.0)
@@ -746,8 +745,11 @@ def props():
         box(f'MoveBox{k}_TapeF', (0.05, 0.002, 0.08), (x + sx / 2 - 0.025, y - 0.002, z + sz - 0.08), tape, bevel=0.0005, parent=e)
         e.rotation_euler = (0, 0, rot)
 
-floorplate(); walls(); kitchen_window(); kitchen_counter(); gas_stove(); hood_and_upper()
-fridge(); range_rack(); pantry(); dining(); shokkidana(); entrance(); main_room(); balcony(); stations(); props()
+import kitchen, furniture, rooms
+floorplate(); walls(); kitchen.build(M)
+furniture.build()
+rooms.build(curtain)
+stations(); props()
 
 # lightmap UVs for static meshes are generated in bake step; export now
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
