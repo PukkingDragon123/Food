@@ -162,20 +162,22 @@ export class PropKit {
     // scan's shading only and lay a ripe red under it; seeds stay gold; the leaf texels fused onto the hulled shoulder
     // turn to the paler red of the flesh just under a hull.
     const berry = (m) => {
-      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.22 });
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.22, vertexColors: true });
       n.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
           #ifdef USE_MAP
           vec3 ct = texture2D(map, vMapUv).rgb;
           float rr = max(ct.r, 1e-3);
-          float leaf = smoothstep(1.0, 1.3, ct.g / rr);
-          float seed = smoothstep(0.08, 0.22, ct.g - ct.b) * smoothstep(0.22, 0.45, ct.g / rr) * (1.0 - leaf);
+          float leaf = smoothstep(0.8, 1.0, ct.g / rr);
+          float seed = smoothstep(0.08, 0.22, ct.g - ct.b) * smoothstep(0.22, 0.45, ct.g / rr) * smoothstep(0.35, 0.5, ct.r) * (1.0 - leaf);   // seeds are bright; khaki calyx is not
           vec3 col = vec3(0.30, 0.009, 0.017) * (0.45 + 0.9 * ct.r);
           col = mix(col, vec3(0.5, 0.32, 0.07) * (0.55 + 0.6 * ct.g), seed);
-          diffuseColor.rgb = mix(col, vec3(0.52, 0.09, 0.07), leaf);
-          #endif`);
+          col = mix(col, vec3(0.52, 0.09, 0.07), leaf);
+          // vertex colour = the hulled shoulder where the calyx was (build_tart.py): plain ripe red there
+          diffuseColor.rgb = mix(col, vec3(0.34, 0.012, 0.02) * (0.7 + 0.5 * ct.r), vColor.r);
+          #endif`).replace('#include <color_fragment>', '');
       };
-      n.customProgramCacheKey = () => 'strawberry-v2';
+      n.customProgramCacheKey = () => 'strawberry-v5';
       return n;
     };
     g.scene.traverse((o) => {

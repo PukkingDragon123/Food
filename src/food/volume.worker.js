@@ -126,7 +126,13 @@ const OPS = {
         const w = clamp(0.5 - (d - before) / (2 * Math.max(k, v.h)), 0, 1);
         for (let c = 0; c < 3; c++) v.col[n * 3 + c] = v.col[n * 3 + c] * (1 - w) + o.color[c] * w;
         if (o.mat != null && w > 0.5) { v.mat[n] = o.mat; }
-        if (o.paint) { for (let c = 0; c < 4; c++) v.paint[n * 4 + c] = v.paint[n * 4 + c] * (1 - w) + o.paint[c] * w; }
+        if (o.paint) {
+          // alpha-weighted: new cream over bare dough is cream, not cream mixed with the empty paint's black
+          const a0 = v.paint[n * 4 + 3], wa = Math.min(1, w * 1.6), pa = o.paint[3] * wa;
+          const t = pa / Math.max(1e-3, a0 * (1 - wa) + pa);
+          for (let c = 0; c < 3; c++) v.paint[n * 4 + c] += (o.paint[c] - v.paint[n * 4 + c]) * t;
+          v.paint[n * 4 + 3] = Math.max(a0, pa);
+        }
       }
       v.d[n] = nd;
     });
@@ -440,9 +446,10 @@ const OPS = {
       if (t >= 1) return false;
       const w = (1 - t * t) ** 2;
       const u = dx * tx + dy * ty + dz * tz, b = dx * bx + dy * by + dz * bz, hh = dx * nx + dy * ny + dz * nz;
-      const f = 1 - Math.abs(2 * vnoise(u * 170 + sd, b * 430 - sd, hh * 300 + sd * 0.5) - 1);
-      const lift = amp * w * (f * f * f * 1.5 - 0.42 + (fbm(x * 900 + sd, y * 900, z * 900) - 0.5) * 0.5);
-      const sh = amp * 0.7 * w * (vnoise(u * 380 - sd, b * 380 + sd, hh * 380) - 0.5);
+      // ridges only ever lift: a knife pulls cream up into peaks, it does not dig holes in it
+      const f = 1 - Math.abs(vnoise(u * 160 + sd, b * 400 - sd, hh * 300 + sd * 0.5));   // vnoise is -1..1
+      const lift = amp * w * (f * f * f * 1.4 - 0.12 + vnoise(x * 700 + sd, y * 700, z * 700) * 0.1);
+      const sh = amp * 0.2 * w * vnoise(u * 300 - sd, b * 300 + sd, hh * 300);
       s[0] = x - nx * lift - tx * sh; s[1] = y - ny * lift - ty * sh; s[2] = z - nz * lift - tz * sh;
       return true;
     });

@@ -15,7 +15,7 @@ import { B } from '../core/assets.js';
  * parented to it, so they plate, photograph and get eaten with it.
  */
 const V3 = THREE.Vector3;
-const TH = 0.00075, TN = [120, 118, 120], THALF = ((TN[0] - 1) * TH) / 2;
+const TH = 0.00075, TN = [120, 138, 120], THALF = ((TN[0] - 1) * TH) / 2;
 // the tin as built in tools/blender/build_tart.py; the pastry sits a metal's thickness above its origin
 const TIN = { rb: 0.0305, rt: 0.0362, H: 0.0201, base: 0.00042, nf: 22, af: 0.0015 };
 const T = 0.0032;                                   // pastry thickness
@@ -24,16 +24,17 @@ const PINK = [238, 150, 150, 230];
 const shellOp = (o = {}) => ({ op: 'tartShell', c: [THALF, 0, THALF], rb: TIN.rb, rt: TIN.rt, H: TIN.H, T, nf: TIN.nf, af: TIN.af, color: PASTRY, seed: 5, ...o });
 const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15 });
 // the cream dome inside the shell, and the bear's head on it
-const MOUND = { c: [THALF, 0.012, THALF], r: [0.026, 0.036, 0.026] };
+const MOUND = { c: [THALF, 0.013, THALF], r: [0.0265, 0.046, 0.0265] };
 const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
-const HEAD = { c: [THALF, 0.062, THALF + 0.002], r: [0.0225, 0.0195, 0.0215] };
-const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, k: 0.004, seed: 13 });
+const HEAD = { c: [THALF, 0.0725, THALF + 0.002], r: [0.027, 0.0234, 0.0258] };
+const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, k: 0.009, seed: 13 });
 // a frill of cream laid over the strawberries' shoulders, all the way round under the head
 const COLLAR_N = 12;
 function collarOp(i) {
-  const th = (i / COLLAR_N) * Math.PI * 2 + 0.1, j = Math.sin(i * 12.9898) * 0.5;
-  const rr = 0.0195 + j * 0.0016, y = 0.0425 + Math.sin(i * 4.1) * 0.0012;
-  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0098 + j * 0.001, 0.0072, 0.0098 - j * 0.001], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, k: 0.003, seed: 31 + i };
+  // every other dollop sits lower and further out, drooping over a berry: the scalloped edge in the photo
+  const th = (i / COLLAR_N) * Math.PI * 2 + 0.1, j = Math.sin(i * 12.9898) * 0.5, droop = i % 2;
+  const rr = 0.0245 + droop * 0.004 + j * 0.0014, y = 0.0535 - droop * 0.004 + Math.sin(i * 4.1) * 0.0012;
+  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0128 + j * 0.0012, 0.009, 0.0128 - j * 0.0012], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, k: 0.003, seed: 31 + i };
 }
 const ray = new THREE.Raycaster();
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -63,7 +64,8 @@ function berry(s, c, at, dir, scale = 1) {
 }
 /** where a skirt strawberry goes for an angle round the dome: its cut shoulder high against the cream, leaning on the
  *  dome, the tip out past the rim (the photo's berries stand on the rim and flare out like a skirt) */
-const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0193, 0.0414, THALF + Math.sin(th) * 0.0193), dir: new V3(Math.cos(th) * 0.74, -0.67, Math.sin(th) * 0.74) });
+const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0185, 0.0505, THALF + Math.sin(th) * 0.0185), dir: new V3(Math.cos(th) * 0.56, -0.83, Math.sin(th) * 0.56) });
+const SKIRT_N = 7;
 
 /** a point on the head, seen from the front at (x, y) volume-local, with its normal */
 function frontPoint(c, x, y) {
@@ -279,8 +281,8 @@ export async function phaseTartBerries(s) {
   // faint pencil marks where they look good
   const guides = new THREE.Group();
   const gm = new THREE.MeshBasicMaterial({ color: 0x4a3a2e, transparent: true, opacity: 0.4, depthWrite: false });
-  for (let i = 0; i < 7; i++) {
-    const th = (i / 7) * Math.PI * 2 + 0.25, sk = skirt(th);
+  for (let i = 0; i < SKIRT_N; i++) {
+    const th = (i / SKIRT_N) * Math.PI * 2 + 0.25, sk = skirt(th);
     const m = new THREE.Mesh(new THREE.RingGeometry(0.0052, 0.0057, 24), gm);
     m.position.copy(sk.at).addScaledVector(sk.dir, 0.006); m.lookAt(m.position.clone().add(new V3(Math.cos(th), 0.6, Math.sin(th))));
     guides.add(m);
@@ -295,12 +297,12 @@ export async function phaseTartBerries(s) {
     if (!r) return;
     const q = c.vol.mesh.worldToLocal(r.point.clone());
     const th = Math.atan2(q.z - THALF, q.x - THALF);
-    if (c.berries.some((b) => { const a = Math.atan2(b.position.z - THALF, b.position.x - THALF); return Math.abs(Math.atan2(Math.sin(a - th), Math.cos(a - th))) < 0.55; })) {
+    if (c.berries.some((b) => { const a = Math.atan2(b.position.z - THALF, b.position.x - THALF); return Math.abs(Math.atan2(Math.sin(a - th), Math.cos(a - th))) < 0.5; })) {
       s.say('Squashed. Give them room.', 'つぶれちゃう。間をあけて'); return;
     }
     const src = left().pop();
     const sk = skirt(th + (Math.random() - 0.5) * 0.06);
-    const b = berry(s, c, sk.at, sk.dir, 1.0 + Math.random() * 0.07);
+    const b = berry(s, c, sk.at, sk.dir, 0.97 + Math.random() * 0.06);
     const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
     k.scene.attach(b);
     if (src) { src.getWorldPosition(b.position); src.visible = false; } else bowl.getWorldPosition(b.position);
@@ -311,7 +313,7 @@ export async function phaseTartBerries(s) {
     });
     placed++;
     if (placed === 3) s.say('Lovely. Keep going round.', 'いいね。ぐるっと');
-    if (placed >= 8) done = true;
+    if (placed >= SKIRT_N) done = true;
   });
   await new Promise((res) => { const poll = s.game.engine.add(() => { if (done) { poll(); res(); } }); });
   await wait(0.7);
@@ -320,19 +322,19 @@ export async function phaseTartBerries(s) {
 }
 
 // ------------------------------------------------------------------ 4. the bear
-const FACE = { eyes: [[-0.0049, 0.0642, 0.00105], [0.0049, 0.0642, 0.00105]], nose: [[0, 0.0607, 0.00092]], blush: [[-0.0088, 0.0588], [0.0088, 0.0588]] };
-const EARS = [[-0.0142, 0.0772], [0.0142, 0.0772]];
+const FACE = { eyes: [[-0.0059, 0.0753, 0.00125], [0.0059, 0.0753, 0.00125]], nose: [[0, 0.0711, 0.0011]], blush: [[-0.0106, 0.0689], [0.0106, 0.0689]] };
+const EARS = [[-0.017, 0.0907], [0.017, 0.0907]];
 /** one pass of the palette knife at q (volume-local) on a surface with normal n, moving along tan */
-const knife = (q, n, tan, seed, amp = 0.0011) => ({ op: 'spatula', c: q.toArray(), r: 0.0058, n: n.toArray(), dir: tan.toArray(), amp, seed });
+const knife = (q, n, tan, seed, amp = 0.0012) => ({ op: 'spatula', c: q.toArray(), r: 0.0066, n: n.toArray(), dir: tan.toArray(), amp, seed });
 
 export async function phaseTartDecorate(s) {
   const k = s.k, c = s.state.cookies[0], bag = k.p.PipingBag;
   const P = c.holder.getWorldPosition(new V3());
-  await s.view(k.frame(P.clone().add(new V3(0, 0.055, 0)), { back: 0.24, up: 0.09, fov: 34 }), { duration: 1.2 });
-  s.game.engine.focus(0.24, 0.08, 1.2);
+  await s.view(k.frame(P.clone().add(new V3(0, 0.062, 0)), { back: 0.28, up: 0.1, fov: 34 }), { duration: 1.2 });
+  s.game.engine.focus(0.28, 0.09, 1.2);
   // a frill of cream over the strawberries' shoulders, round and round
   s.say('First a frill of cream over the strawberry tops. Hold, and go round.', 'いちごの上にクリームのフリル。押して、ぐるっと');
-  let h = s.hint('hold to pipe round', '押してぐるっと絞る', () => c.holder.localToWorld(new V3(0.04, 0.05, 0)), { offset: [20, -20] });
+  let h = s.hint('hold to pipe round', '押してぐるっと絞る', () => c.holder.localToWorld(new V3(0.045, 0.055, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let pend = false, ci = 0, ct = 0;
   await new Promise((res) => {
@@ -349,7 +351,7 @@ export async function phaseTartDecorate(s) {
   h.remove();
   // the head: a big round of cream on the dome
   s.say('A head. Big and round, on top.', 'てっぺんに、大きくまるい頭');
-  h = s.hint('hold to pipe the head', '押して頭を絞る', () => c.holder.localToWorld(new V3(0.04, 0.075, 0)), { offset: [20, -20] });
+  h = s.hint('hold to pipe the head', '押して頭を絞る', () => c.holder.localToWorld(new V3(0.045, 0.085, 0)), { offset: [20, -20] });
   let kk = 0.3;
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -366,8 +368,8 @@ export async function phaseTartDecorate(s) {
   // rough it up with the spatula: the photo's bear is all soft knife peaks
   s.say('Now rough it up with the spatula. Short strokes, all over. Bears are fluffy.', 'へらでざっくり。くまはふわふわ');
   const sp = k.p.Spatula, spHome = sp ? { pos: sp.position.clone(), quat: sp.quaternion.clone() } : null;
-  h = s.hint('drag over the cream', 'クリームをなでる', () => c.holder.localToWorld(new V3(0.04, 0.075, 0)), { offset: [20, -20] });
-  const gd = s.ov.gesture('back-forth', { anchor: () => c.holder.localToWorld(new V3(0, 0.065, 0.02)), size: 50 });
+  h = s.hint('drag over the cream', 'クリームをなでる', () => c.holder.localToWorld(new V3(0.045, 0.085, 0)), { offset: [20, -20] });
+  const gd = s.ov.gesture('back-forth', { anchor: () => c.holder.localToWorld(new V3(0, 0.075, 0.025)), size: 50 });
   let dabs = 0, lastP = null;
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
@@ -375,7 +377,7 @@ export async function phaseTartDecorate(s) {
       const r = rayHit(s, [c.vol.mesh]);
       if (!r || pend) return;
       const q = c.vol.mesh.worldToLocal(r.point.clone());
-      if (q.y < 0.036) return;
+      if (q.y < 0.044) return;
       if (sp) { sp.position.copy(r.point).add(new V3(0, 0.012, 0.01)); sp.quaternion.setFromEuler(new THREE.Euler(-0.9, 0, 0.3)); }
       if (lastP && lastP.distanceTo(q) < 0.0025) return;
       const tan = lastP ? q.clone().sub(lastP).normalize() : new V3(1, 0, 0);
@@ -416,7 +418,7 @@ export async function phaseTartDecorate(s) {
     const hh = s.hint('cheek', 'ほっぺ', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
     await s.click(c.holder, 'cheek', 'ほっぺ', { lift: 0 });
     hh.remove();
-    await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.0042, paint: PINK, strength: 0.7, mat: 3 }]);
+    await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.005, paint: PINK, strength: 0.6 }]);
     s.audio.play('cloth', { vol: 0.1, rate: 1.9 });
   }
   // one more strawberry, on its head
@@ -433,16 +435,16 @@ export async function phaseTartDecorate(s) {
 function earOps(fp) {
   const n = fp.n.clone().setZ(Math.max(fp.n.z, 0.1)).normalize();
   const cc = fp.p.clone().addScaledVector(n, 0.002);
-  const front = cc.clone().add(new V3(0, 0, 0.0034)).addScaledVector(n, 0.0008);
+  const front = cc.clone().add(new V3(0, 0, 0.004)).addScaledVector(n, 0.0009);
   return [
-    { op: 'ball', c: cc.toArray(), r: [0.0058, 0.006, 0.0042], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0016, seed: 21 },
-    { op: 'paintBrush', c: front.toArray(), r: 0.0034, paint: PINK, strength: 0.85, mat: 3 },
+    { op: 'ball', c: cc.toArray(), r: [0.007, 0.0072, 0.005], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0016, seed: 21 },
+    { op: 'paintBrush', c: front.toArray(), r: 0.004, paint: PINK, strength: 0.85 },
   ];
 }
 
 async function topBerry(s, c, animate) {
   const at = new V3(THALF + 0.001, HEAD.c[1] + HEAD.r[1] - 0.003, THALF + 0.001);
-  const b = berry(s, c, at, new V3(0.08, 1, 0.05), 0.62);
+  const b = berry(s, c, at, new V3(0.08, 1, 0.05), 0.6);
   if (animate) {
     const bowl = s.k.p.FreshStrawberries;
     const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
@@ -481,9 +483,9 @@ export async function skipTart(s, ph, order) {
   if (idx <= at('berries')) return;
   const bowl = k.p.FreshStrawberries;
   const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
-  for (let i = 0; i < 7; i++) {
-    const sk = skirt((i / 7) * Math.PI * 2 + 0.25);
-    berry(s, c, sk.at, sk.dir, 1.0 + (i % 3) * 0.035);
+  for (let i = 0; i < SKIRT_N; i++) {
+    const sk = skirt((i / SKIRT_N) * Math.PI * 2 + 0.25);
+    berry(s, c, sk.at, sk.dir, 0.97 + (i % 3) * 0.03);
     if (src[i]) src[i].visible = false;
   }
   if (idx <= at('decorate')) return;
@@ -498,11 +500,11 @@ export async function skipTart(s, ph, order) {
     const face = n.z > 0.6 && Math.abs(n.y) < 0.45 && Math.abs(n.x) < 0.6;
     ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0005 : 0.0011));
   }
-  for (let i = 0; i < 26; i++) {
-    const th = rnd() * Math.PI * 2, rr = 0.022 + rnd() * 0.006;
+  for (let i = 0; i < 48; i++) {
+    const th = rnd() * Math.PI * 2, rr = 0.026 + rnd() * 0.009;
     const n = new V3(Math.cos(th) * 0.8, 0.6, Math.sin(th) * 0.8).normalize();
-    const q = new V3(THALF + Math.cos(th) * rr, 0.0415 + rnd() * 0.004, THALF + Math.sin(th) * rr);
-    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.6, Math.cos(th)), rnd() * 100, 0.0012));
+    const q = new V3(THALF + Math.cos(th) * rr, 0.05 + rnd() * 0.007, THALF + Math.sin(th) * rr);
+    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.8, Math.cos(th)), rnd() * 100, 0.0015));
   }
   await c.vol.ops(ops);
   for (const [x, y] of EARS) {
@@ -515,8 +517,8 @@ export async function skipTart(s, ph, order) {
   }
   for (const [x, y] of FACE.blush) {
     const fp = frontPoint(c, THALF + x, y);
-    if (fp) await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.0042, paint: PINK, strength: 0.7, mat: 3 }]);
+    if (fp) await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.005, paint: PINK, strength: 0.6 }]);
   }
   await topBerry(s, c, false);
-  if (src[7]) src[7].visible = false;
+  if (src[SKIRT_N]) src[SKIRT_N].visible = false;
 }

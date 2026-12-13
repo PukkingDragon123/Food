@@ -21,7 +21,10 @@ export class CameraRig {
   }
 
   set(pos, target, fov = this.fov) {
+    // a cut ends any glide in progress: whoever awaits it carries on
+    const m = this.move;
     this.pos.copy(pos); this.target.copy(target); this.fov = fov; this.move = null;
+    m?.onDone();
   }
 
   /** Move with an arc. opts: duration, lift (m), fov, onDone */

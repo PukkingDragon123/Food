@@ -215,19 +215,47 @@ for v in bm.verts:
     key = (int((v.co.z - cut_z) / ((z_top - cut_z) / 40)), int((math.atan2(v.co.y, v.co.x) + math.pi) / math.tau * 16) % 16)
     bins.setdefault(key, []).append(v)
 pulled = 0
-for vs in bins.values():
-    if len(vs) < 4: continue
-    med = median(math.hypot(v.co.x, v.co.y) for v in vs)
-    for v in vs:
-        rr = math.hypot(v.co.x, v.co.y)
-        if rr > med * 1.05:
-            v.co.x *= med / rr; v.co.y *= med / rr; pulled += 1
+for rnd in range(2):
+    for vs in bins.values():
+        if len(vs) < 4: continue
+        med = median(math.hypot(v.co.x, v.co.y) for v in vs)
+        for v in vs:
+            rr = math.hypot(v.co.x, v.co.y)
+            if rr > med * 1.02:
+                v.co.x *= med / rr; v.co.y *= med / rr; pulled += 1
+    bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.co.z < band * 1.15 and not v.is_boundary], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=False)
 print('STRAWBERRY leaf spikes pulled', pulled)
 bm.to_mesh(src.data); bm.free()
+# the shoulder still carries the calyx's khaki and green texels: mark them in a vertex colour so the shader paints
+# that skin ripe red (seeds there go too: the shoulder sits in cream)
+me = src.data
+uvl = me.uv_layers.active.data
+lp = [0.0] * len(me.vertices); ln = [0] * len(me.vertices)
+for poly in me.polygons:
+    if poly.material_index != 0: continue
+    for li in poly.loop_indices:
+        u, v = uvl[li].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
+        k = (y * W + x) * 4; r, g = px[k], px[k + 1]
+        vi = me.loops[li].vertex_index
+        leafy = g > r * 0.85 or (r < 0.5 and g > r * 0.6)      # green, olive, khaki, dead brown; not seeds or flesh
+        lp[vi] += 1.0 if leafy else 0.0; ln[vi] += 1
+zt = max(v.co.z for v in me.vertices)
+mask = []
+for i, vt in enumerate(me.vertices):
+    near = 1.0 - min(1.0, max(0.0, (vt.co.z - cut_z) / (zt - cut_z) - 0.5) / 0.15)
+    mask.append((lp[i] / ln[i] if ln[i] else 0.0) * near)
+adj = [[] for _ in me.vertices]
+for e in me.edges: a_, b_ = e.vertices; adj[a_].append(b_); adj[b_].append(a_)
+for it in range(2):
+    mask = [max(m, sum(mask[j] for j in adj[i]) / max(1, len(adj[i]))) for i, m in enumerate(mask)]
+ca = me.color_attributes.new('Shoulder', 'BYTE_COLOR', 'POINT')
+for i, m in enumerate(mask): ca.data[i].color = (m, m, m, 1.0)
+me.color_attributes.active_color = ca
+print('STRAWBERRY shoulder verts masked', sum(1 for m in mask if m > 0.5), 'of', len(mask))
 flesh = mat('StrawberryFlesh', color=(0.93, 0.55, 0.5), rough=0.45, sheen=0.2)
 if len(src.data.materials) < 2: src.data.materials.append(flesh)
 mn, mx = bounds(src)
-S = 0.031 / (mx.z - mn.z)                             # a good 3 cm berry after hulling
+S = 0.036 / (mx.z - mn.z)                             # a big 3.6 cm berry after hulling, the kind tarts get
 src.data.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
 src.data.transform(Matrix.Scale(S, 4))
 for p in src.data.polygons: p.use_smooth = True
@@ -268,5 +296,5 @@ export += [r_bb, bb]
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'assets_src/tart.blend'))
 out = os.path.join(ROOT, 'public/assets/models/tart.glb')
-export_glb(out, export)
+export_glb(out, export, export_vertex_color='ACTIVE')
 print('TART exported', out, os.path.getsize(out))
