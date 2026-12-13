@@ -114,7 +114,7 @@ export class Kitchen {
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
       pin(this.kit.make('RecipeCard'), 'tart', B(2.54, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
       if (this.kit.src.FreshBlueberries) {
-        place('FreshBlueberries', B(2.76, 2.86, 0.785), 15);
+        place('FreshBlueberries', B(2.6, 2.88, 0.306), 15);          // the bottom shelf: the top one is full
         pin(this.kit.make('RecipeCard'), 'tartcat', B(2.73, 2.552, 0.79), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
       }
     }

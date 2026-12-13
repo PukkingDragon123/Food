@@ -47,7 +47,7 @@ const NEEDS = {
   seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'], fline: ['The jar of bean paste. Middle shelf.', '白あんの瓶。まんなかの段'] },
   puff: { fridge: ['Butter', 'Eggs', 'CreamJug', 'Cherries'], pantry: ['Flour', 'Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Flour, sugar, chocolate and the sesame paste.', '粉、砂糖、チョコ、黒ごまペースト'], fline: ['Butter, eggs, the cream jug and the cherries.', 'バター、たまご、生クリーム、さくらんぼ'] },
   tart: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshStrawberries'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the strawberries up top.', 'バター、たまご、生クリーム、上の段のいちご'] },
-  tartcat: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshBlueberries'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the blueberries up top.', 'バター、たまご、生クリーム、上の段のブルーベリー'] },
+  tartcat: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshBlueberries'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the blueberries on the bottom shelf.', 'バター、たまご、生クリーム、下の段のブルーベリー'] },
   lemon: { fridge: ['Lemon', 'CreamCheese'], pantry: ['Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Sugar, chocolate, and my black sesame paste.', '砂糖、チョコ、黒ごまペースト'], fline: ['A lemon and the cream cheese. Middle shelf.', 'レモンとクリームチーズ。まんなかの段'] },
 };
 const LABEL = {
