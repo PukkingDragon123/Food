@@ -56,7 +56,9 @@ vec3 cas(vec2 uv, vec3 c) {
   vec3 mn = min(c, min(min(a, b), min(d, e)));
   vec3 mx = max(c, max(max(a, b), max(d, e)));
   vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
-  vec3 w = -amp * mix(0.08, 0.2, uSharp);
+  // only real detail gets sharpened: below ~2% local contrast it is noise (grain, shading dither) and is left alone
+  vec3 cn = mx - mn;
+  vec3 w = -amp * mix(0.08, 0.2, uSharp) * smoothstep(0.018, 0.06, max(cn.r, max(cn.g, cn.b)));
   return max((c + (a + b + d + e) * w) / (1.0 + 4.0 * w), 0.0);
 }
 

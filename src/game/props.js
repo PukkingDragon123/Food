@@ -27,7 +27,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso)]);
     return this;
   }
 
@@ -132,10 +132,10 @@ export class PropKit {
           #ifdef USE_MAP
           vec4 ct = texture2D(map, vMapUv);
           float cl = smoothstep(0.02, 0.5, dot(ct.rgb, vec3(0.5, 0.4, 0.1)));
-          diffuseColor.rgb = mix(vec3(0.20, 0.004, 0.006), vec3(0.78, 0.035, 0.03), cl);
+          diffuseColor.rgb = mix(vec3(0.30, 0.006, 0.008), vec3(0.88, 0.03, 0.024), cl);
           #endif`);
       };
-      n.customProgramCacheKey = () => 'glace-cherry-v1';
+      n.customProgramCacheKey = () => 'glace-cherry-v2';
       return n;
     };
     g.scene.traverse((o) => {
@@ -148,6 +148,38 @@ export class PropKit {
         if (m.name === 'NozzleSteel' || m.name === 'brass_pan_01') m.envMapIntensity = 1.5;
         if (m.name === 'PipingBagFilm') { m.side = THREE.DoubleSide; m.envMapIntensity = 1.3; o.renderOrder = 3; }
         if (m.name === 'FreshCream') return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.98, 0.97, 0.93, THREE.SRGBColorSpace), roughness: 0.32, sheen: 0.4, sheenRoughness: 0.4, sheenColor: new THREE.Color(1, 1, 0.97) });
+        return m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+    });
+  }
+
+  /** tart.glb (tools/blender/build_tart.py): fluted tart tin, hulled strawberries (and a bowl of them), a blueberry. */
+  async _loadTart(aniso) {
+    const g = await loadGLTF('/assets/models/tart.glb').catch(() => null);
+    if (!g) return;
+    // the scan was shot in flat bright light: its texels run orange-pink. Ripe red, the pale shoulders kept.
+    const berry = (m) => {
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 0.75, 0.7) });
+      n.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+          #ifdef USE_MAP
+          vec4 ct = texture2D(map, vMapUv);
+          vec3 red = ct.rgb * vec3(0.8, 0.3, 1.3);
+          diffuseColor.rgb = mix(red, ct.rgb * vec3(0.95, 0.9, 0.85), smoothstep(0.42, 0.75, ct.g));
+          #endif`);
+      };
+      n.customProgramCacheKey = () => 'strawberry-v1';
+      return n;
+    };
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const fix = (m) => {
+        if (m.map) m.map.anisotropy = Math.min(8, aniso);
+        if (m.name === 'material_1' && /Strawberr/.test(o.name)) return berry(m);
+        if (m.name === 'Tinplate') m.envMapIntensity = 1.4;
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);

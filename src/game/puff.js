@@ -19,18 +19,38 @@ import { B } from '../core/assets.js';
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const PH = 0.0007;
-const PN = [104, 96, 104];
+const PN = [104, 112, 104];
 const PHALF = (PN[0] - 1) * PH / 2;
 const CHOUX = [238, 202, 132];             // butter, flour and egg: a glossy yolk-yellow paste
-const CRAQ = [206, 158, 102];              // butter, brown sugar, flour
+const CRAQ = [214, 168, 108];              // butter, brown sugar, flour
 const CREAM = [253, 250, 243, 255];
-const GREY = [146, 144, 149, 255];
+const GREY = [104, 102, 108, 255];
 const INK = [7, 5, 4, 255];
 const PASTE_RAW = [232, 214, 170];
 const WATER_ML = 60;
 
 const firstMesh = (o) => { let m = null; o.traverse((c) => { if (!m && c.isMesh) m = c; }); return m; };
 const ray = new THREE.Raycaster();
+
+// chocolate pearls for eyes and nose: real little beads, glossy and crisp-edged, which painted voxels can't be
+let pearlGeo = null, pearlMat = null;
+function pearl(c, p, n, r, nose = false) {
+  if (!pearlGeo) {
+    pearlGeo = new THREE.IcosahedronGeometry(1, 4);
+    const a = pearlGeo.attributes.position, v = new V3();
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); v.multiplyScalar(1 + 0.025 * Math.sin(v.x * 7.1 + v.y * 5.3) * Math.cos(v.z * 6.7)); a.setXYZ(i, v.x, v.y, v.z); }
+    pearlGeo.computeVertexNormals();
+    pearlMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0706, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.06, specularIntensity: 0.6 });
+  }
+  const m = new THREE.Mesh(pearlGeo, pearlMat);
+  m.castShadow = true; m.receiveShadow = true;
+  m.position.copy(p).addScaledVector(n, r * (nose ? 0.35 : 0.5));
+  m.quaternion.setFromUnitVectors(new V3(0, 0, 1), n);
+  if (nose) m.scale.set(r * 1.3, r * 0.95, r * 0.75); else m.scale.setScalar(r);
+  c.vol.mesh.add(m);
+  (c.decor ||= []).push(m);
+  return m;
+}
 
 // ------------------------------------------------------------------ the pan: its inner profile, the liquid, the flame
 class PanSim {
@@ -275,6 +295,7 @@ function bagFill(s, rgb, k) {
 
 /** puff-local helpers: the volume's group sits at (-PHALF, 0, -PHALF) inside its holder */
 const centre = (y = 0) => [PHALF, y, PHALF];
+const MC = 0.92;                           // mound centre over its radius: a small foot, so the bottom rounds under
 
 function newPuff(s, at, parent) {
   const holder = new THREE.Group();
@@ -288,8 +309,9 @@ function newPuff(s, at, parent) {
 
 const choux = (v, raw = true) => lookFor(v, { uWet: raw ? 0.9 : 0.15, uGloss: raw ? 0.35 : 0.0, uGrain: raw ? 0.05 : 0.6, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.2, uCrack: 0.5 });
 
-const moundOp = (rx, ry, sd = 3) => ({ op: 'ball', c: centre(ry * 0.8), r: [rx, ry, rx], color: CHOUX, lump: 0.00035, k: 0.002, seed: sd, flatBottom: 0.0004 });
-const craqOp = (m) => ({ op: 'ball', c: centre(m.ry * 0.8), r: [m.rx + 0.0016, m.ry + 0.002, m.rx + 0.0016], color: CRAQ, mat: 5, lump: 0.00025, k: 0.0004, seed: 7, flatBottom: m.ry * 1.8 - 0.0068 });
+const moundOp = (rx, ry, sd = 3) => ({ op: 'ball', c: centre(ry * MC), r: [rx, ry, rx], color: CHOUX, lump: 0.00035, k: 0.002, seed: sd, flatBottom: 0.0004 });
+// the craquelin sheet drapes the whole mound down to the paper, the way it slumps over a piped choux in the oven
+const craqOp = (m) => ({ op: 'ball', c: centre(m.ry * MC), r: [m.rx + 0.0015, m.ry + 0.0017, m.rx + 0.0015], color: CRAQ, mat: 5, lump: 0.0005, grit: 0.00016, k: 0.0005, seed: 7, flatBottom: 0.0011 });
 
 // ------------------------------------------------------------------ 1. choux paste on the stove
 export async function phaseChoux(s) {
@@ -598,7 +620,7 @@ export async function phasePipe(s) {
           loop.set(0.35, 0.05);
           bagFill(s, CHOUX, Math.max(0.1, 1 - (i + Math.min(1, held / 1.8)) / 2));
           const k2 = Math.min(1.25, held / 1.8);
-          const rx = 0.006 + 0.0165 * Math.min(1, k2) + Math.max(0, k2 - 1) * 0.012, ry = 0.004 + 0.009 * Math.min(1, k2);
+          const rx = 0.006 + 0.0165 * Math.min(1, k2) + Math.max(0, k2 - 1) * 0.012, ry = 0.004 + 0.0108 * Math.min(1, k2);
           if (live.ready && !pend && rx > live.mound.rx + 0.0004) {
             pend = true; live.mound = { rx, ry };
             live.vol.ops([moundOp(rx, ry, 3 + i)]).then(() => { pend = false; });
@@ -614,7 +636,7 @@ export async function phasePipe(s) {
     // the little tail where the bag lifts away
     while (live.vol.busy || !live.ready) await wait(0.05);
     if (!live.mound.rx) { live.mound = { rx: 0.0075, ry: 0.0048 }; await live.vol.ops([moundOp(live.mound.rx, live.mound.ry, 3 + i)]); }
-    const top = live.mound.ry * 1.8;
+    const top = live.mound.ry * (1 + MC);
     await live.vol.ops([{ op: 'add', a: centre(top - 0.001), b: [PHALF + 0.0012, top + 0.0035, PHALF - 0.0006], r: 0.0018, k: 0.0022 }]);
     s.audio.play('squeeze', { vol: 0.25, rate: 1.5 });
     await tween(0.3, (e) => bag.position.y += 0.002 + e * 0.004, ease.out);
@@ -626,12 +648,12 @@ export async function phasePipe(s) {
   // a wet fingertip presses the tails down so they don't burn
   s.say('Wet finger. Press the little tails flat.', '指をぬらして、ツノをおさえる');
   for (const c of puffs) {
-    const at = () => c.holder.localToWorld(new V3(0, c.mound.ry * 1.8 + 0.004, 0));
+    const at = () => c.holder.localToWorld(new V3(0, c.mound.ry * (1 + MC) + 0.004, 0));
     h = s.hint('press the tip', 'ツノをおさえる', at, { circle: 22 });
     await s.click(c.holder, 'press the tip', 'ツノをおさえる', { lift: 0 });
     h.remove();
     s.audio.play('squeeze', { vol: 0.18, rate: 2 });
-    const top = c.mound.ry * 1.8;
+    const top = c.mound.ry * (1 + MC);
     await c.vol.ops([{ op: 'smooth', c: centre(top), r: 0.007, s: 0.7 }, { op: 'press', c: centre(top + 0.003), r: 0.006, amt: 0.6, floor: top - 0.0004 }, { op: 'smooth', c: centre(top), r: 0.008, s: 0.5 }]);
     squash(c.holder, 0.05, 0.4);
   }
@@ -737,7 +759,7 @@ export async function phaseCraquelin(s) {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.0195, 0.0195, 0.0022, 40), new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...CRAQ.map((x) => x / 255), THREE.SRGBColorSpace), roughness: 0.9 }));
     disc.position.copy(hit.point); k.scene.add(disc);
     await tween(0.12, (e) => { cutter.position.y = p0.y - 0.012 + e * 0.02; }, ease.out);
-    await arc(disc, { pos: c.holder.localToWorld(new V3(0, c.mound.ry * 1.8 + 0.002, 0)), quat: new THREE.Quaternion() }, { dur: 0.7, height: 0.08, squash: 0 });
+    await arc(disc, { pos: c.holder.localToWorld(new V3(0, c.mound.ry * (1 + MC) + 0.002, 0)), quat: new THREE.Quaternion() }, { dur: 0.7, height: 0.08, squash: 0 });
     disc.removeFromParent();
     await c.vol.ops([craqOp(c.mound)]);
     s.audio.play('squeeze', { vol: 0.15, rate: 1.8 });
@@ -751,7 +773,7 @@ export async function phaseCraquelin(s) {
 // ------------------------------------------------------------------ bake hooks (bake.js calls these)
 /** the oven's rise, a little at a time while the timer runs */
 export function puffRise(s, step) {
-  return Promise.all(s.state.cookies.map((c) => c.vol.ops([{ op: 'puff', grow: true, rise: 0.16, spread: 0.07, base: [PHALF, PHALF] }])));
+  return Promise.all(s.state.cookies.map((c) => c.vol.ops([{ op: 'puff', grow: true, rise: 0.19, spread: 0.06, base: [PHALF, PHALF] }])));
 }
 
 /** the end of the bake: set the crust, then the shell goes hollow */
@@ -791,7 +813,7 @@ export async function phasePuffCut(s) {
   s.say('Look at them. Hollow inside, I promise. Saw the tops off.', 'ふくらんだ！ 上を横に切って');
   for (const c of puffs) {
     const H = await heightOf(c);
-    const cutY = H * 0.6;
+    const cutY = H * CUT;
     c.height = H;
     const P = c.holder.getWorldPosition(new V3());
     await s.view(k.frame(P.clone().add(new V3(0, cutY, 0)), { back: 0.2, up: 0.07, fov: 36, side: 0.04 }), { duration: 1.1 });
@@ -908,12 +930,32 @@ export async function phaseWhip(s) {
 }
 
 // ------------------------------------------------------------------ 6. the seal: cream head, paws, lid, swirl, cherry
-const headOp = (c, k) => ({ op: 'ball', c: [PHALF, c.lid.cutY + 0.002, PHALF + 0.004], r: [0.0255 * k, 0.0146 * k, 0.0236 * k], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0016, seed: 4, flatBottom: c.lid.cutY - 0.0004 });
+const CUT = 0.66;                          // the knife goes round two-thirds of the way up, as in the photo
+const LID_SIT = 0.0085, LID_TILT = -0.14;  // the lid rests on the cream head, tipped back like a beret
+/** the swirl's path on the lid, in the lid volume's coordinates: a soft-serve curl, wide at the foot, peaked */
+function swirlPt(t, cut, top) {
+  const a = t * Math.PI * 2 * 1.5, R = 0.0092 * (1 - t * 0.9), y = top - 0.0014 + 0.0105 * Math.pow(t, 1.25);
+  return [PHALF + Math.cos(a) * R, cut + y, PHALF + Math.sin(a) * R];
+}
+const swirlR = (t) => 0.0054 * (1 - t * 0.42);
+const SWIRL_TOP = 0.0091;                   // tube centre at the tip, above the lid's crown
+/** cream relaxes a moment after piping: the turns melt into one soft dollop, the ridges stay faint */
+const swirlSoft = (cut, top) => ({ op: 'smooth', c: [PHALF, cut + top + 0.005, PHALF], r: 0.012, s: 0.2 });
+const swirlOp = (a, b, r, s0, len) => ({ op: 'pipe', a, b, r, teeth: 6, ridge: 0.09, twist: 140, s0, s1: s0 + len, paint: CREAM, color: [252, 249, 240], mat: 2, k: 0.0005 });
+/** a glacé cherry sized to the puff, and where it sits: pressed a little into the swirl's tip */
+function makeCherry(k, c) {
+  const ch = k.kit.make('Cherry');
+  ch.scale.setScalar(0.7); ch.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(ch);
+  c.cherrySeat = new V3(0, c.swirlTop - 0.0034 - b.min.y, 0);
+  return ch;
+}
+const headOp = (c, k) => ({ op: 'ball', c: [PHALF, c.lid.cutY + 0.002, PHALF + 0.005], r: [0.026 * k, 0.0165 * k, 0.0245 * k], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0016, seed: 4, flatBottom: c.lid.cutY - 0.0004 });
 
 /** how far the shell's front reaches at height y (puff-local): raycast from the front */
-function frontZ(c, y) {
+function frontZ(c, y, x = 0) {
   const m = c.vol.mesh; m.updateWorldMatrix(true, false);
-  const o = m.localToWorld(new V3(PHALF, y, PHALF + 0.06)), d = m.localToWorld(new V3(PHALF, y, PHALF - 1)).sub(o).normalize();
+  const o = m.localToWorld(new V3(PHALF + x, y, PHALF + 0.06)), d = m.localToWorld(new V3(PHALF + x, y, PHALF - 1)).sub(o).normalize();
   ray.set(o, d);
   const h = ray.intersectObject(m, false)[0];
   return h ? m.worldToLocal(h.point.clone()).z : PHALF + 0.026;
@@ -968,14 +1010,13 @@ export async function phasePuffFill(s) {
     await c.vol.ops([{ op: 'smooth', c: [PHALF, cut + 0.012, PHALF + 0.004], r: 0.03, s: 0.25 }]);
     // two paws over the front rim
     s.say(i ? 'Paws.' : 'Two little paws over the edge.', i ? '手も' : 'ふちに小さな手を2つ');
-    const fz = frontZ(c, cut - 0.002);
-    for (const sx of [-1, 1]) {
-      const pp = new V3(PHALF + sx * 0.0108, cut - 0.0012, fz + 0.0006);
+        for (const sx of [-1, 1]) {
+      const pp = new V3(PHALF + sx * 0.0132, cut - 0.0012, frontZ(c, cut - 0.002, sx * 0.0132) + 0.0002);
       const hp = s.hint('paw', '手', () => c.vol.mesh.localToWorld(pp.clone()), { circle: 16 });
       await s.click(c.holder, 'paw', '手', { lift: 0 });
       hp.remove();
       s.audio.play('squeeze', { vol: 0.2, rate: 1.7 });
-      await c.vol.ops([{ op: 'ball', c: [pp.x, pp.y, pp.z], r: [0.0056, 0.0042, 0.0058], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx },
+      await c.vol.ops([{ op: 'ball', c: [pp.x, pp.y, pp.z], r: [0.0042, 0.0034, 0.0044], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx },
         { op: 'add', a: [pp.x - 0.0016, pp.y - 0.0018, pp.z + 0.0046], b: [pp.x - 0.0016, pp.y + 0.0004, pp.z + 0.0052], r: 0.0004, k: 0.0004, paint: [236, 232, 222, 255], mat: 2, edge: PH },
         { op: 'add', a: [pp.x + 0.0016, pp.y - 0.0018, pp.z + 0.0046], b: [pp.x + 0.0016, pp.y + 0.0004, pp.z + 0.0052], r: 0.0004, k: 0.0004, paint: [236, 232, 222, 255], mat: 2, edge: PH }]);
     }
@@ -985,9 +1026,9 @@ export async function phasePuffFill(s) {
     await s.click(c.lid.vol.group, 'lid', 'ふた', { lift: 0 });
     hl.remove();
     const lp = c.lid.pivot, p0 = lp.position.clone(), r0 = lp.rotation.z;
-    const sit = new V3(0, cut + 0.0146 * 0.9, -0.002);
+    const sit = new V3(0, cut + LID_SIT, -0.0015);
     const ry0 = lp.rotation.y;
-    await tween(0.7, (e) => { lp.position.lerpVectors(p0, sit, e).add(new V3(0, Math.sin(e * Math.PI) * 0.03, 0)); lp.rotation.set(-0.16 * e, ry0 * (1 - e), r0 * (1 - e)); }, ease.inOut);
+    await tween(0.7, (e) => { lp.position.lerpVectors(p0, sit, e).add(new V3(0, Math.sin(e * Math.PI) * 0.03, 0)); lp.rotation.set(LID_TILT * e, ry0 * (1 - e), r0 * (1 - e)); }, ease.inOut);
     s.audio.play('squeeze', { vol: 0.15, rate: 1.9 });
     squash(c.holder, 0.04, 0.35);
     // a swirl of cream on the lid
@@ -999,18 +1040,14 @@ export async function phasePuffFill(s) {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
         loop.set(on ? 0.3 : 0, 0.05);
-        const pt = (t) => {
-          const a = t * Math.PI * 2 * 2.2, R = 0.0105 * (1 - t * 0.85), y = top - 0.0008 + t * 0.0105;
-          return [PHALF + Math.cos(a) * R, cut + y, PHALF + Math.sin(a) * R];
-        };
+        const pt = (t) => swirlPt(t, cut, top);
         const cur = pt(Math.min(1, sv));
         bag.position.lerp(c.lid.vol.mesh.localToWorld(new V3(cur[0], cur[1] + 0.012, cur[2])), 1 - Math.exp(-dt * 12));
         if (on && !pend2) {
           const ns = Math.min(1, sv + dt * 0.45);
           const a = pt(sv), b = pt(ns), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
           pend2 = true;
-          const r = 0.0044 * (1 - sv * 0.4);
-          c.lid.vol.ops([{ op: 'pipe', a: last || a, b, r, teeth: 8, ridge: 0.22, twist: 220, s0, s1: s0 + len, paint: CREAM, color: [252, 249, 240], mat: 2, k: 0.0005 }]).then(() => { pend2 = false; });
+          c.lid.vol.ops([swirlOp(last || a, b, swirlR(sv), s0, len)]).then(() => { pend2 = false; });
           s0 += len; last = b; sv = ns;
         }
         if (sv >= 1 && !pend2) { off(); res(); }
@@ -1019,7 +1056,8 @@ export async function phasePuffFill(s) {
     hs.remove();
     loop.set(0, 0.1);
     s.audio.play('squeeze', { vol: 0.25, rate: 1.4 });
-    c.swirlTop = top + 0.0105 + 0.004;
+    await c.lid.vol.ops([swirlSoft(cut, top)]);
+    c.swirlTop = top + SWIRL_TOP;
   }
   loop.stop(0.2);
   bagFill(s, [253, 250, 243], 0);
@@ -1034,11 +1072,11 @@ export async function phasePuffFill(s) {
     h2.remove();
     const left = Object.values(bowl.parts).filter((o) => /Cherries_C/.test(o.name) && o.visible);
     const from = left.length ? left[left.length - 1] : null;
-    const ch = k.kit.make('Cherry');
+    const ch = makeCherry(k, c);
     k.scene.add(ch);
     if (from) { from.getWorldPosition(ch.position); from.visible = false; } else bowl.getWorldPosition(ch.position);
     const lp = c.lid.pivot;
-    const seat = new V3(0, c.swirlTop - 0.003, 0);
+    const seat = c.cherrySeat;
     await arc(ch, () => ({ pos: lp.localToWorld(seat.clone()), quat: lp.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(35)) }), { dur: 0.8, height: 0.1, squash: 0.06 });
     lp.attach(ch);
     c.cherry = ch;
@@ -1049,10 +1087,10 @@ export async function phasePuffFill(s) {
 // ------------------------------------------------------------------ 7. the face
 /** reference layout on the cream head (puff-local x, height above the cut): bead eyes, a grey ω muzzle, a nose */
 const FACE = {
-  eyes: [[-0.0088, 0.0088, 0.00145], [0.0088, 0.0088, 0.00145]],
-  muzzle: [[-0.0027, 0.0048, 0.0029], [0.0027, 0.0048, 0.0029]],
-  nose: [[0, 0.0068, 0.0011]],
-  dots: [[-0.0034, 0.0052, 0.00028], [-0.0024, 0.0042, 0.00028], [0.0034, 0.0052, 0.00028], [0.0024, 0.0042, 0.00028]],
+  eyes: [[-0.0063, 0.0069, 0.00125], [0.0063, 0.0069, 0.00125]],
+  muzzle: [[-0.0024, 0.0037, 0.0027], [0.0024, 0.0037, 0.0027]],
+  nose: [[0, 0.0057, 0.00105]],
+  dots: [[-0.0031, 0.0042, 0.00026], [-0.0021, 0.0032, 0.00026], [0.0031, 0.0042, 0.00026], [0.0021, 0.0032, 0.00026]],
 };
 
 /** a surface point on the head's front at (x, height above the cut), and its outward normal (puff-local) */
@@ -1072,11 +1110,12 @@ function faceOps(c, part, x, hy, r) {
   const hp = headPoint(c, x, hy);
   if (!hp) return [];
   const { p, n } = hp;
-  if (part === 'eyes' || part === 'nose' || part === 'dots') {
-    const q = p.clone().addScaledVector(n, part === 'dots' ? -r * 0.2 : r * 0.15);
+  if (part === 'eyes' || part === 'nose') { pearl(c, p, n, r, part === 'nose'); return []; }
+  if (part === 'dots') {
+    const q = p.clone().addScaledVector(n, -r * 0.2);
     return [{ op: 'add', a: q.toArray(), b: q.toArray(), r, k: 0.0002, paint: INK, mat: 1, edge: PH * 0.8 }];
   }
-  const q = p.clone().addScaledVector(n, -r * 0.35);
+  const q = p.clone().addScaledVector(n, r * 0.04);                                     // the muzzle pushes forward
   return [{ op: 'ball', c: q.toArray(), r: [r, r * 0.74, r * 0.62], paint: GREY, color: [150, 148, 152], mat: 2, lump: 0.00008, k: 0.0006, seed: x * 1000 }];
 }
 
@@ -1144,10 +1183,11 @@ export async function phasePuffDecorate(s) {
       const m = hold.c.vol.mesh;
       const p = m.worldToLocal(hold.hit.point.clone()), n = hold.hit.face.normal.clone();
       const r = cur.mode === 'choc' ? 0.0009 + Math.min(1, dt / 0.8) * 0.0009 : 0.0018 + Math.min(1, dt / 0.8) * 0.0016;
+      if (cur.mode === 'choc') pearl(hold.c, p, n.clone().normalize(), r * 0.75);
       const ops = cur.mode === 'choc'
-        ? [{ op: 'add', a: p.clone().addScaledVector(n, r * 0.15).toArray(), b: p.clone().addScaledVector(n, r * 0.15).toArray(), r, k: 0.0002, paint: INK, mat: 1, edge: PH * 0.8 }]
+        ? []
         : [{ op: 'ball', c: p.clone().addScaledVector(n, -r * 0.35).toArray(), r: [r, r * 0.74, r * 0.62], paint: GREY, color: [150, 148, 152], mat: 2, lump: 0.00008, k: 0.0006 }];
-      hold.c.vol.ops(ops);
+      if (ops.length) hold.c.vol.ops(ops);
       s.audio.play(cur.mode === 'choc' ? 'chocolate_snap' : 'knead', { vol: 0.18, rate: cur.mode === 'choc' ? 1.7 : 1.9 });
       placed++;
       hold = null;
@@ -1182,7 +1222,7 @@ export async function skipPuff(s, ph) {
   s.state.cookies = [];
   for (const [i, sl] of [slots[3], slots[5]].entries()) {
     const c = newPuff(s, tray.localToWorld(sl.local.clone()), tray);
-    c.mound = { rx: 0.0225, ry: 0.013 };
+    c.mound = { rx: 0.023, ry: 0.0148 };
     await c.vol.create([moundOp(c.mound.rx, c.mound.ry, 3 + i), ...(idx > order.indexOf('craquelin') ? [craqOp(c.mound)] : [])]);
     choux(c.vol, true);
     s.state.cookies.push(c);
@@ -1198,33 +1238,31 @@ export async function skipPuff(s, ph) {
   if (idx <= order.indexOf('cut')) return;
   for (const c of s.state.cookies) {
     c.height = await heightOf(c);
-    const lid = await makeLid(s, c, c.height * 0.6);
+    const lid = await makeLid(s, c, c.height * CUT);
     lid.pivot.position.set(0.004, 0.002, -0.064); lid.pivot.rotation.set(0, 0.4, 0);
   }
   if (idx <= order.indexOf('whip')) return;
   for (const c of s.state.cookies) {
     const cut = c.lid.cutY;
     await c.vol.ops([{ op: 'creamFill', level: cut - 0.0006, paint: CREAM, color: [252, 249, 240], mat: 2 }, headOp(c, 1), { op: 'smooth', c: [PHALF, cut + 0.012, PHALF + 0.004], r: 0.03, s: 0.25 }]);
-    const fz = frontZ(c, cut - 0.002);
-    for (const sx of [-1, 1]) {
-      const pp = [PHALF + sx * 0.0108, cut - 0.0012, fz + 0.0006];
-      await c.vol.ops([{ op: 'ball', c: pp, r: [0.0056, 0.0042, 0.0058], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx }]);
+        for (const sx of [-1, 1]) {
+      const pp = [PHALF + sx * 0.0132, cut - 0.0012, frontZ(c, cut - 0.002, sx * 0.0132) + 0.0002];
+      await c.vol.ops([{ op: 'ball', c: pp, r: [0.0042, 0.0034, 0.0044], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx }]);
     }
     const lp = c.lid.pivot;
-    lp.position.set(0, cut + 0.0146 * 0.9, -0.002); lp.rotation.set(-0.16, 0, 0);
-    const top = c.height - cut;
-    const pts = [];
-    for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * Math.PI * 2 * 2.2, R = 0.0105 * (1 - t * 0.85); pts.push([PHALF + Math.cos(a) * R, cut + top - 0.0008 + t * 0.0105, PHALF + Math.sin(a) * R]); }
+    lp.position.set(0, cut + LID_SIT, -0.0015); lp.rotation.set(LID_TILT, 0, 0);
+    const top = c.height - cut, N = 44;
     const ops = []; let s0 = 0;
-    for (let i = 0; i < 40; i++) {
-      const a = pts[i], b = pts[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      ops.push({ op: 'pipe', a, b, r: 0.0044 * (1 - (i / 40) * 0.4), teeth: 8, ridge: 0.22, twist: 220, s0, s1: s0 + len, paint: CREAM, color: [252, 249, 240], mat: 2, k: 0.0005 });
+    for (let i = 0; i < N; i++) {
+      const a = swirlPt(i / N, cut, top), b = swirlPt((i + 1) / N, cut, top), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      ops.push(swirlOp(a, b, swirlR(i / N), s0, len));
       s0 += len;
     }
     await c.lid.vol.ops(ops);
-    c.swirlTop = top + 0.0105 + 0.004;
-    const ch = k.kit.make('Cherry');
-    lp.add(ch); ch.position.set(0, c.swirlTop - 0.003, 0); ch.quaternion.copy(yaw(35));
+    await c.lid.vol.ops([swirlSoft(cut, top)]);
+    c.swirlTop = top + SWIRL_TOP;
+    const ch = makeCherry(k, c);
+    lp.add(ch); ch.position.copy(c.cherrySeat); ch.quaternion.copy(yaw(35));
     c.cherry = ch;
     const bowl = k.p.Cherries;
     const left = Object.values(bowl.parts).filter((o) => /Cherries_C/.test(o.name) && o.visible);

@@ -118,6 +118,7 @@ const OPS = {
     const fb = o.flatBottom ?? null;
     v.each(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (n, x, y, z) => {
       let d = sdEllipsoid(x - cx, y - cy, z - cz, rx, ry, rz) + fbm(x * 90 + sd, y * 90, z * 90) * lump + vnoise(x * 400, y * 400 + sd, z * 400) * lump * 0.18;
+      if (o.grit) d += (fbm(x * 420 + sd, y * 420, z * 420 - sd) + Math.max(0, vnoise(x * 760 - sd, y * 760, z * 760)) * 0.8) * o.grit;   // crumbly clumps
       if (fb !== null) d = smax(d, fb - y, 0.006);
       const before = v.d[n];
       const nd = smin(before, d, k);

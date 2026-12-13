@@ -182,18 +182,30 @@ export function createDoughMaterial(opts = {}) {
           // craquelin: a brown-sugar crumble laid on choux. Raw it is sandy beige; in the oven the puff grows under
           // it and it breaks into crisp plates, the pale shell showing in the fissures between them
           if (isCraq > 0.01) {
-            vec2 pl = cell3(p * 380. + vec3(1.7, 0., 3.1));
-            float fis = (1. - smoothstep(0.0, 0.06 + fw * 380. * 1.5, pl.y)) * smoothstep(0.1, 0.5, uBake);
-            float sand = mix(0.5, vn3(p * 3400.), AAF(3400.)) * 0.6 + mix(0.5, vn3(p * 1300.), AAF(1300.)) * 0.4;
-            vec3 rawC = raw * (0.9 + 0.2 * sand);
-            vec3 crust = raw * srgb2lin(maillard(clamp(uBake * 1.15 + 0.15 + (n1 - .5) * 0.25, 0., 2.2))) / srgb2lin(vec3(.93, .82, .60));
-            crust *= 0.86 + 0.28 * sand;
-            vec3 under = srgb2lin(maillard(clamp(uBake * 0.7, 0., 2.2)));   // the paler choux shell in the cracks
+            // the crumble: sugared butter-flour granules in clumps, two sizes, each a little dome with shade between
+            vec2 g1 = cell3(p * 1150. + 7.1), g2 = cell3(p * 2300. + 1.3);
+            float gr = mix(0.5, 1. - g1.x, AAF(1150.)) * 0.62 + mix(0.5, 1. - g2.x, AAF(2300.)) * 0.38;
+            float clump = fbm3(p * 480.);
+            // it breaks as the puff grows: small wandering cracks, mostly closed, dark with shade; a few gape onto
+            // the paler shell
+            vec3 wq = p * 430. + vec3(fbm3(p * 120.), fbm3(p * 120. + 5.2), fbm3(p * 120. + 9.4)) * 1.9;
+            vec2 pl = cell3(wq);
+            float opn = smoothstep(0.5, 0.86, vn3(p * 170. + 2.3));
+            float fis = (1. - smoothstep(0.0, 0.03 + 0.06 * opn + fw * 430. * 1.5, pl.y)) * smoothstep(0.1, 0.5, uBake) * (0.12 + 0.88 * opn) * AAF(430.);
+            vec3 rawC = raw * (0.86 + 0.26 * gr);
+            // baked: butter-gold granules, sandier on their crowns, toasted in the gaps (a palette, not a ramp on the
+            // dough colour, which compounds into orange)
+            vec3 cDeep = srgb2lin(vec3(0.54, 0.32, 0.13)), cMid = srgb2lin(vec3(0.86, 0.60, 0.30)), cHi = srgb2lin(vec3(0.94, 0.77, 0.47));
+            vec3 crust = mix(cDeep, cMid, smoothstep(0.18, 0.62, gr + (clump - .5) * 0.3));
+            crust = mix(crust, cHi, smoothstep(0.72, 0.95, gr) * 0.65);
+            crust *= mix(1.08, 0.72, clamp((uBake - 0.7) / 0.9, 0., 1.)) * (0.94 + 0.12 * vn3(p * 90.));
             vec3 cq = mix(rawC, crust, bakeMix);
-            cq = mix(cq, under * 1.06, fis * 0.85);
+            vec3 under = srgb2lin(maillard(clamp(uBake * 0.55, 0., 2.2)));
+            cq = mix(cq, mix(cq * 0.5, under, smoothstep(0.75, 1., opn)), fis * 0.75);
             alb = mix(alb, cq, isCraq);
-            rough = mix(rough, mix(0.9, 0.8 - sand * 0.2, bakeMix), isCraq);
-            hgt = mix(hgt, (sand - 0.5) * 0.00012 - fis * 0.0003 + (pl.x - 0.5) * 0.00008 * bakeMix, isCraq);
+            float glit = smoothstep(0.86, 0.96, gr) * smoothstep(0.6, 0.9, vn3(p * 1700.)) * AAF(1700.) * bakeMix;   // sugar crystals
+            rough = mix(rough, mix(0.9, 0.84 - glit * 0.35, bakeMix), isCraq);
+            hgt = mix(hgt, (gr - 0.5) * 0.00032 + (clump - 0.5) * 0.00018 - fis * 0.0003, isCraq);
           }
           // cavity darkening (soft, dough scatters light so never pitch black)
           alb *= 1. - cav * 0.45;

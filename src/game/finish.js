@@ -259,7 +259,8 @@ export async function phasePhoto(s) {
       const buf = {};
       for (const key of ['d', 'col', 'paint', 'mat', 'expo', 'depth0', 'flour']) buf[key] = await pack(new Uint8Array(d[key].buffer.slice(0)));
       const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.lid.vol.mesh.matrixWorld);
-      const garnish = c.cherry ? [{ prop: 'Cherry', matrix: new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.cherry.matrixWorld).toArray() }] : [];
+      const rel = (o) => new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(o.matrixWorld).toArray();
+      const garnish = [...(c.cherry ? [{ prop: 'Cherry', matrix: rel(c.cherry) }] : []), ...(c.decor || []).filter((o) => o.visible).map((o) => ({ prop: 'Pearl', matrix: rel(o) }))];
       cookies.push({ shape: 'puff lid', container: null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray(), meshSpace: true, garnish });
     }
     const id = 'dish_' + Date.now();
@@ -432,6 +433,7 @@ export async function phaseEat(s) {
       else s.audio.play('cookie_bite', { vol: big ? 0.9 : 0.7, rate: big ? 0.9 : 1.05 });
       s.rig.shake(soft ? 0.001 : big ? 0.004 : 0.0025);
       const res = await v.ops([{ op: 'bite', c: [bc.x, bc.y, bc.z], dir: [-out.x, 0, -out.z], r }]);
+      if (c.decor) for (const o of c.decor) if (o.visible && o.position.distanceTo(bc) < r * 1.2) o.visible = false;   // pearls the bite took
       // almond spines the bite reached go with it; a few caramel flakes fall
       const gone = s.almonds?.bite(c, bc, r) || 0;
       for (let i = 0; i < Math.min(gone, 4); i++) {
