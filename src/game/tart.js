@@ -239,6 +239,7 @@ async function tartToFront(s, animate = true) {
 
 export async function phaseTartFill(s) {
   const k = s.k, bag = k.p.PipingBag, c = s.state.cookies[0];
+  await s.view(k.frame(bag.getWorldPosition(new V3()), { back: 0.5, up: 0.36, fov: 40 }), { duration: 1.2 });
   s.say('Cream into the bag. Then a dome in the tart, high in the middle.', 'クリームを袋に。タルトにこんもり');
   let h = s.hint('piping bag', '絞り袋', () => bag.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 40 });
   await s.click(bag, 'piping bag', '絞り袋');
@@ -292,10 +293,28 @@ export async function phaseTartBerries(s) {
   }
   c.vol.mesh.add(guides);
   const h = s.hint('click round the cream', 'クリームのまわりをクリック', () => P.clone().add(new V3(0.05, 0.05, 0)), { offset: [20, -20] });
-  let placed = 0, done = false;
+  let placed = 0, done = false, turning = false;
+  const tin = k.p.TartTin;
+  // a turntable: after each berry the widest gap swings round to the front, so the back of the dome is never out of reach
+  const turnToGap = async () => {
+    const angs = c.berries.map((b) => Math.atan2(b.position.z - THALF, b.position.x - THALF)).sort((x, y) => x - y);
+    if (!angs.length) return;
+    let best = 0, gap = -1;
+    for (let i = 0; i < angs.length; i++) {
+      const a0 = angs[i], a1 = i + 1 < angs.length ? angs[i + 1] : angs[0] + Math.PI * 2;
+      if (a1 - a0 > gap) { gap = a1 - a0; best = a0 + (a1 - a0) / 2; }
+    }
+    const r0 = tin.rotation.y;
+    let goal = best - Math.PI / 2;                         // local angle best faces the camera (+z) when rotation = best - pi/2
+    goal = r0 + Math.atan2(Math.sin(goal - r0), Math.cos(goal - r0));
+    turning = true;
+    s.audio.play('tray', { vol: 0.08, rate: 2.2 });
+    await tween(0.55, (e) => { tin.rotation.y = r0 + (goal - r0) * e; }, ease.inOut);
+    turning = false;
+  };
   const doneOff = k.clickable(k.p.TartTin.body || k.p.TartTin, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 5) done = true; } });
   const offIn = s.input.on(async (t) => {
-    if (t !== 'up' || done) return;
+    if (t !== 'up' || done || turning) return;
     const r = rayHit(s, [c.vol.mesh]);
     if (!r) return;
     const q = c.vol.mesh.worldToLocal(r.point.clone());
@@ -309,18 +328,24 @@ export async function phaseTartBerries(s) {
     const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
     k.scene.attach(b);
     if (src) { src.getWorldPosition(b.position); src.visible = false; } else bowl.getWorldPosition(b.position);
+    turning = true;
     arc(b, goal, { dur: 0.6, height: 0.08, squash: 0.05 }).then(() => {
       c.vol.mesh.attach(b);
       s.audio.play('squeeze', { vol: 0.22, rate: 1.6 + Math.random() * 0.3 });
       c.vol.ops([{ op: 'press', c: [sk.at.x, sk.at.y, sk.at.z], r: 0.006, amt: 0.08, floor: 0 }]);
+      if (placed < SKIRT_N) turnToGap(); else turning = false;
     });
     placed++;
     if (placed === 3) s.say('Lovely. Keep going round.', 'いいね。ぐるっと');
     if (placed >= SKIRT_N) done = true;
   });
-  await new Promise((res) => { const poll = s.game.engine.add(() => { if (done) { poll(); res(); } }); });
+  await new Promise((res) => { const poll = s.game.engine.add(() => { if (done && !turning) { poll(); res(); } }); });
   await wait(0.7);
   offIn(); doneOff(); h.remove(); guides.removeFromParent();
+  // face the bear's side to the front again
+  const r0 = tin.rotation.y, r1 = Math.round(r0 / (Math.PI * 2)) * Math.PI * 2;
+  if (Math.abs(r1 - r0) > 1e-3) await tween(0.6, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; }, ease.inOut);
+  tin.rotation.y = 0;
   s.game.profile.stat('strawberries', placed);
 }
 
