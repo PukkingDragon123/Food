@@ -103,6 +103,9 @@ class Vol {
       self.d[n] = self.sample(old, sx, sy, sz);
       const i = Math.round(sx / h), j = Math.round(sy / h), k = Math.round(sz / h);
       const m = self.idx(clamp(i, 0, self.nx - 1), clamp(j, 0, self.ny - 1), clamp(k, 0, self.nz - 1));
+      // only carry colour/paint/material from inside the food: a groove samples empty air just outside the surface,
+      // and copying that would strip the cream off, stroke by stroke, until the bare base showed through
+      if (old[m] > h * 0.5 && old[n] <= old[m]) return;
       self.col[n * 3] = oc[m * 3]; self.col[n * 3 + 1] = oc[m * 3 + 1]; self.col[n * 3 + 2] = oc[m * 3 + 2];
       self.paint[n * 4] = op[m * 4]; self.paint[n * 4 + 1] = op[m * 4 + 1]; self.paint[n * 4 + 2] = op[m * 4 + 2]; self.paint[n * 4 + 3] = op[m * 4 + 3];
       self.mat[n] = om[m];

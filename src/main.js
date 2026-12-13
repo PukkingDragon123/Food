@@ -81,7 +81,15 @@ async function startSession() {
 }
 
 /** One updater for whichever world is on screen. */
-engine.add((dt) => { input.update(dt); game.world?.update(dt); if (game.world === game.cafe && !game.leaving) game.cafe.drift(rig, input.ndc); rig.update(dt); });
+engine.add((dt) => { input.update(dt); game.world?.update(dt); if (game.world === game.cafe && !game.leaving) game.cafe.drift(rig, input.ndc); rig.update(dt); scaleAO(); });
+// ambient occlusion sized to what the camera is looking at: room-scale contact shadow across the apartment, a few
+// centimetres on a tart in close-up (a 22 cm radius there greys a whole 5 cm bear's face)
+function scaleAO() {
+  const c = engine.ao?.configuration;
+  if (!c) return;
+  const r = THREE.MathUtils.clamp(rig.pos.distanceTo(rig.target) * 0.3, 0.018, 0.22);
+  if (Math.abs(c.aoRadius - r) > r * 0.04) { c.aoRadius = r; c.distanceFalloff = r * 1.6; }
+}
 
 function setupHana(hh) {
   if (!hh) return;

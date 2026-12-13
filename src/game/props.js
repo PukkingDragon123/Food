@@ -162,7 +162,7 @@ export class PropKit {
     // scan's shading only and lay a ripe red under it; seeds stay gold; the leaf texels fused onto the hulled shoulder
     // turn to the paler red of the flesh just under a hull.
     const berry = (m) => {
-      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.22, vertexColors: true });
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.36, clearcoat: 0.35, clearcoatRoughness: 0.18, vertexColors: true });
       n.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSbY;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSbY = position.y;');
@@ -171,18 +171,23 @@ export class PropKit {
           vec3 ct = texture2D(map, vMapUv).rgb;
           float rr = max(ct.r, 1e-3);
           float leaf = smoothstep(0.8, 1.0, ct.g / rr);
-          float seed = smoothstep(0.08, 0.22, ct.g - ct.b) * smoothstep(0.22, 0.45, ct.g / rr) * smoothstep(0.35, 0.5, ct.r) * (1.0 - leaf);   // seeds are bright; khaki calyx is not
-          vec3 col = vec3(0.30, 0.009, 0.017) * (0.45 + 0.9 * ct.r);
-          col = mix(col, vec3(0.5, 0.32, 0.07) * (0.55 + 0.6 * ct.g), seed);
-          col = mix(col, vec3(0.52, 0.09, 0.07), leaf);
+          // achenes: small, bright, yellow-green on red. A band of g/r, not anything yellowish: the scan's
+          // unripe orange patches read as broad tan smears otherwise
+          float seed = smoothstep(0.1, 0.24, ct.g - ct.b) * smoothstep(0.26, 0.4, ct.g / rr) * (1.0 - smoothstep(0.52, 0.64, ct.g / rr))
+                     * smoothstep(0.42, 0.56, ct.r) * (1.0 - leaf);
+          seed = min(seed, 0.7);
+          // deep crimson: a bright saturated red albedo goes salmon-pink once the tone mapper desaturates it
+          vec3 col = vec3(0.205, 0.006, 0.012) * (0.5 + 0.75 * ct.r);
+          col = mix(col, vec3(0.34, 0.21, 0.05) * (0.6 + 0.5 * ct.g), seed);
+          col = mix(col, vec3(0.3, 0.05, 0.04), leaf);
           // vertex colour = the hulled shoulder where the calyx was (build_tart.py): plain ripe red there
           // the berry stands on its hull cut (local y = 0, 3.6 cm tall): the lower third is where the calyx lay
           float shz = max(vColor.r, 1.0 - smoothstep(0.009, 0.015, vSbY));
-          vec3 ripe = vec3(0.34, 0.012, 0.02) * (0.7 + 0.5 * ct.r);
-          diffuseColor.rgb = mix(col, mix(ripe, vec3(0.5, 0.32, 0.07) * 0.8, seed * 0.3), shz);
+          vec3 ripe = vec3(0.22, 0.007, 0.013) * (0.72 + 0.45 * ct.r);
+          diffuseColor.rgb = mix(col, ripe, shz);
           #endif`).replace('#include <color_fragment>', '');
       };
-      n.customProgramCacheKey = () => 'strawberry-v6';
+      n.customProgramCacheKey = () => 'strawberry-v7';
       return n;
     };
     g.scene.traverse((o) => {
