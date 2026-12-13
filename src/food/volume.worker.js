@@ -590,6 +590,28 @@ const OPS = {
    * lengthens in the rolling direction and spreads a little sideways. axis: 'x'|'z' (travel axis, local),
    * u0 -> u1 travel along it, a0..a1 the pin's reach along the other axis, w contact half-width.
    */
+  /** a sheet rolled out on the board: {c:[x,z], R, t, color, seed} - an uneven round (quarter turns never
+   *  give a perfect circle), edges rounded where the pin pushed them, hairline cracks at the rim, faint pin ripples */
+  sheet(v, o) {
+    const [cx, cz] = o.c, R = o.R, t = o.t, sd = o.seed ?? 3, e = t * 0.42;
+    const m = R * 1.15;
+    v.each(cx - m, 0, cz - m, cx + m, t * 2.2, cz + m, (n, x, y, z) => {
+      const dx = x - cx, dz = z - cz, rr = Math.hypot(dx, dz), th = Math.atan2(dz, dx);
+      const ca = Math.cos(th), sa = Math.sin(th);
+      // outline: a lopsided round, slightly squared where the passes ran, with small torn notches
+      let Re = R * (1 + 0.055 * vnoise(ca * 1.3 + sd, sa * 1.3, 0.7) + 0.022 * vnoise(ca * 4.1, sa * 4.1 + sd, 2.1) + 0.03 * Math.cos(4 * th + sd));
+      Re -= Math.pow(Math.max(0, vnoise(ca * 9 + sd * 2, sa * 9, 5.3)), 5) * 0.009 + Math.pow(Math.max(0, vnoise(ca * 23, sa * 23 - sd, 8.1)), 6) * 0.004;
+      // thickness: thinner toward the rim where the pin rolled off, the faintest ripples across
+      const tt = t * (1 - 0.12 * Math.pow(Math.min(1, rr / Math.max(Re, 1e-4)), 3)) + vnoise(x * 70 + sd, z * 70, 1.7) * 0.00012 + Math.sin((dx * 0.8 + dz * 0.6) * 420 + vnoise(x * 30, z * 30, sd) * 3) * 0.00004;
+      const qx = rr - Re + e, qy = Math.abs(y - tt * 0.5) - tt * 0.5 + e;
+      let d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - e;
+      d += fbm(x * 260 + sd, y * 260, z * 260) * 0.00018;
+      if (d < v.d[n]) {
+        v.d[n] = d;
+        if (o.color) for (let c = 0; c < 3; c++) v.col[n * 3 + c] = o.color[c] * (1 + vnoise(x * 120, z * 120, sd) * 0.025);
+      }
+    });
+  },
   rollPass(v, o, post, out) {
     const { nx, ny, nz, h } = v, alongX = o.axis === 'x';
     const NU = alongX ? nx : nz, NA = alongX ? nz : nx;

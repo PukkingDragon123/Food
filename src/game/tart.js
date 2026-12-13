@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DoughVolume } from '../food/dough.js';
-import { boardFrame, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
+import { boardFrame, sheetMiddle, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
 import { bagHome, bagFill, bagOver, pearl, lookFor, CREAM } from './puff.js';
@@ -95,7 +95,8 @@ export async function phaseTartLine(s) {
   s.audio.play('tray', { vol: 0.25, rate: 1.7 });
   // lift the sheet on the pin: a disc of it comes away and drapes over the tin
   s.say('Roll it round the pin and lay it over. Do not stretch it.', '麺棒に巻いて、型にかぶせて。のばさないで');
-  h = s.hint('click the pastry', '生地をクリック', () => s.sheetPivot.position.clone().add(new V3(0.0, 0.04, 0.0)), { offset: [20, -30] });
+  const mid = sheetMiddle(v);
+  h = s.hint('click the pastry', '生地をクリック', () => mid.clone().add(new V3(0.0, 0.03, 0.0)), { offset: [20, -30] });
   const hit = await new Promise((res) => {
     const off = s.input.on((t) => { if (t !== 'up') return; const r = rayHit(s, [v.mesh]); if (r) { off(); res(r); } });
   });

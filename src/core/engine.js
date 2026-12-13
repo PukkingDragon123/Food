@@ -58,6 +58,7 @@ export class Engine {
       comp.addPass(new EffectPass(this.camera, this.painterly));
     }
     r.shadowMap.autoUpdate = false;     // see activity.js: shadows re-render while things move
+    r.transmissionResolutionScale = 0.5;   // glass (bottles, fridge shelves, rainy windows) refracts a half-size copy of the scene: half the cost, same look
     this._frame = 0;
 
     this.resize();

@@ -66,6 +66,17 @@ function heightmap(v) {
   }
   v.top = top;
 }
+/** world point on top of the sheet's middle: centroid of the dough's footprint, at its typical thickness */
+export function sheetMiddle(v) {
+  const sc = (2 * SHALF) / HMN;
+  let sx = 0, sz = 0, sy = 0, n = 0;
+  for (let cz = 0; cz < HMN; cz++) for (let cx = 0; cx < HMN; cx++) {
+    const y = v.hm[cx + cz * HMN];
+    if (y > 0.0012) { sx += cx; sz += cz; sy += y; n++; }
+  }
+  if (!n) return v.group.localToWorld(new THREE.Vector3(SHALF, 0.004, SHALF));
+  return v.group.localToWorld(new THREE.Vector3((sx / n + 0.5) * sc, sy / n, (sz / n + 0.5) * sc));
+}
 function heightAt(v, x, z) {
   const sc = HMN / (2 * SHALF);
   if (x < 0 || z < 0 || x > 2 * SHALF || z > 2 * SHALF) return 0;
@@ -83,6 +94,7 @@ function makeSheet(s) {
   v.hm = new Float32Array(HMN * HMN);
   v.top = 0;
   v.onMesh = () => heightmap(v);
+  v.middle = () => sheetMiddle(v);
   s.sheet = v; s.sheetPivot = pivot;
   return v;
 }
@@ -96,7 +108,9 @@ function squash(obj, amt = 0.16, dur = 0.55) {
 }
 
 function doughVolume(s) {
-  const grams = Math.max(120, s.bowl.grams || 250);
+  // a tart tin takes about half the batch of sweet pastry: the rest is wrapped for another day, so the sheet
+  // rolls out to a round that lines the tin instead of spreading wall to wall
+  const grams = Math.max(120, s.bowl.grams || 250) * (s.recipe === 'tart' ? 0.5 : 1);
   return { grams, V: (grams / 1.15) * 1e-6 };     // mixed dough ~1.15 g/cm3: the loose flour has hydrated and packed
 }
 
@@ -114,7 +128,7 @@ async function turnOut(s) {
   const bowlAt = bowl.center();      // frame the bowl and the board together: the turn-out travels between them
   const mid = center.clone().lerp(new THREE.Vector3(bowlAt.x, center.y, bowlAt.z), 0.45);
   await s.view(k.frame(mid, { back: 0.44, up: 0.43, fov: 40 }), { duration: 1.3 });
-  s.say('Out it comes. Onto the board.', '台にとりだして');
+  s.say(s.recipe === 'tart' ? 'Half of it. The rest goes in the fridge for next time.' : 'Out it comes. Onto the board.', s.recipe === 'tart' ? '半分だけ。のこりは冷蔵庫へ' : '台にとりだして');
   const h = s.hint('turn it out', 'とりだす', () => bowl.center().add(new THREE.Vector3(0, 0.1, 0)), { offset: [18, -40] });
   await s.click(k.p.Bowl, 'bowl', 'ボウル');
   h.remove();
@@ -846,6 +860,13 @@ export async function skipBoard(s, ph) {
     s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
   }
   if (idx <= order.indexOf('roll')) return;
+  if (s.recipe === 'tart') {
+    // rolled out: the same dough as an uneven round at tart thickness, floured from the pin
+    const t = TART_SHEET, R = Math.sqrt(V / (Math.PI * t * 0.93));
+    await v.create([{ op: 'sheet', c: [SHALF, SHALF], R: Math.min(R, SHALF - 0.012), t, color, seed: 5 },
+      { op: 'flour', c: [SHALF, 0.01, SHALF], r: 0.12, amt: 0.12 }]);
+    const { skipTart } = await import('./tart.js'); return skipTart(s, ph, order);
+  }
   // rolled: real passes, alternating axes
   const passes = [];
   for (let pass = 0, py = 0.024; pass < 14 && py > sheetT(s); pass++) {
@@ -856,7 +877,6 @@ export async function skipBoard(s, ph) {
   }
   await v.ops(passes, { nomesh: true });
   await v.remesh();
-  if (s.recipe === 'tart') { const { skipTart } = await import('./tart.js'); return skipTart(s, ph, order); }
   if (idx <= order.indexOf('cut')) return;
   if (s.recipe === 'hedgehog') return skipHedgehogBoard(s, ph, order, idx, v);
   s.state.have.add('ChocoChips'); s.state.have.add('Strawberry');
