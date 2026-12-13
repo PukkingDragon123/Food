@@ -235,14 +235,16 @@ export class PropKit {
             sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
               #ifdef USE_MAP
               vec4 lt = texture2D(map, vMapUv);
-              float ll = smoothstep(0.06, 0.42, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
-              diffuseColor.rgb *= mix(vec3(0.66, 0.47, 0.016), vec3(0.97, 0.78, 0.045), ll);
-              #endif`);
+              float ll = smoothstep(0.03, 0.34, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
+              // even the dim texels stay lemon, not mustard: a dark end with an orange lean reads olive in shade
+              diffuseColor.rgb *= mix(vec3(0.84, 0.66, 0.03), vec3(0.98, 0.82, 0.06), ll);
+              #endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+              totalEmissiveRadiance += diffuseColor.rgb * 0.2;      // waxy peel scatters light: its shaded side stays lemon, never olive`);
           };
-          m.customProgramCacheKey = () => 'lemon-skin-v2';
+          m.customProgramCacheKey = () => 'lemon-skin-v5';
           m.vertexColors = false;
-          if (m.specularColor) { m.specularColor.setRGB(1, 1, 1); m.specularIntensity = 0.55; }
-          if (m.normalScale) m.normalScale.setScalar(1.4);
+          if (m.specularColor) { m.specularColor.setRGB(1, 0.97, 0.85); m.specularIntensity = 0.45; }
+          if (m.normalScale) m.normalScale.setScalar(1.05);
           m.needsUpdate = true;
         }
         if (/Foil/.test(m.name)) { m.envMapIntensity = 1.4; m.side = THREE.DoubleSide; }

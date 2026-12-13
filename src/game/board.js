@@ -950,14 +950,24 @@ async function skipHedgehogBoard(s, ph, order, idx, v) {
     const { ctr, R, top } = domeOf(c);
     const f = c.face, side = new THREE.Vector3(-f.z, 0, f.x);
     const at = (fw, sd, y) => ctr.clone().addScaledVector(f, fw).addScaledVector(side, sd).setY(y);
+    // each snout was pulled to its own length: find the dough by casting in from the front, so nothing floats
+    const m = c.vol.mesh, rc = new THREE.Raycaster();
+    m.updateWorldMatrix(true, false);
+    const onDough = (fw, sd, y, sink) => {
+      const o = at(R * 3, sd, y), d = at(-R, sd, y).sub(o).normalize();
+      const wo = m.localToWorld(o.clone()), wd = m.localToWorld(o.clone().add(d)).sub(wo).normalize();
+      rc.set(wo, wd);
+      const hit = rc.intersectObject(m, false)[0];
+      return hit ? m.worldToLocal(hit.point.clone()).addScaledVector(f, -sink) : at(fw, sd, y);
+    };
     const ops = [];
     for (const sx of [-1, 1]) {
       const e = at(R * 0.42, sx * R * 0.42, top * 0.84);
       ops.push({ op: 'ball', c: [e.x, e.y, e.z], r: [0.0026, 0.0024, 0.0026], color: plain, k: 0.0009, lump: 0.0001 });
-      const y = at(R * 0.9, sx * R * 0.25, top * 0.6);
+      const y = onDough(R * 0.9, sx * R * 0.25, top * 0.6, 0.0006);
       ops.push({ op: 'ball', c: [y.x, y.y, y.z], r: [0.00155, 0.00155, 0.00155], color: [40, 22, 14], paint: [30, 16, 10, 255], mat: 1, k: 0.0004, lump: 0 });
     }
-    const nz = at(R * 1.2, 0, top * 0.36);
+    const nz = onDough(R * 1.2, 0, top * 0.36, 0.0005);
     ops.push({ op: 'ball', c: [nz.x, nz.y, nz.z], r: [0.0016, 0.0015, 0.0016], color: [40, 22, 14], paint: [30, 16, 10, 255], mat: 1, k: 0.0005, lump: 0 });
     await c.vol.ops(ops);
   }
