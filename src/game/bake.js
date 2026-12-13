@@ -48,7 +48,7 @@ function ovenBits(apt) {
 export async function phaseBake(s) {
   const apt = s.game.apartment, k = s.k, tray = k.p.Tray, N = apt.nodes;
   const bits = ovenBits(apt);
-  const puff = s.recipe === 'puff', tart = s.recipe === 'tart';
+  const puff = s.recipe === 'puff', tart = s.base === 'tart';
   if (puff) s.say('Toaster oven, one-ninety. And do NOT open the door.', 'トースターで190度。扉はあけないで');
   else if (tart) s.say('One-eighty. Golden all over, no pale corners.', '180度。すみまできつね色に');
   else s.say('Into the toaster oven. One-seventy.', 'トースターへ。170度');

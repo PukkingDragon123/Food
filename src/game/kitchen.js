@@ -112,7 +112,11 @@ export class Kitchen {
     if (this.kit.src.TartTin) {
       place('TartTin', B(1.42, 2.93, 0.89), 0);
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
-      pin(this.kit.make('RecipeCard'), 'tart', B(2.62, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
+      pin(this.kit.make('RecipeCard'), 'tart', B(2.54, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
+      if (this.kit.src.FreshBlueberries) {
+        place('FreshBlueberries', B(2.76, 2.86, 0.785), 15);
+        pin(this.kit.make('RecipeCard'), 'tartcat', B(2.73, 2.552, 0.79), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
+      }
     }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste

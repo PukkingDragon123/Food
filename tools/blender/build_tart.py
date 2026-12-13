@@ -272,6 +272,43 @@ r_bb = root('Blueberry', (0.2, 0.0, 0.0), kind='garnish', fruit='blueberry')
 bb.parent = r_bb
 export += [r_bb, bb]
 
+# a bowl of blueberries for the cat tart: a floor layer packed in hex, a second layer in the hollows above.
+# The top layer is listed last so the game takes those first
+bwl = join(imported(os.path.join(ROOT, 'assets_src/models/wooden_bowl_02/wooden_bowl_02.gltf')), 'Blueberries_Bowl')
+mn, mx = bounds(bwl)
+bwl.data.transform(Matrix.Scale(0.115 / (mx.x - mn.x), 4))
+mn, mx = bounds(bwl)
+bwl.data.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
+mn, mx = bounds(bwl)
+# find the bowl's inner floor height by casting down its middle
+depsg = bpy.context.evaluated_depsgraph_get()
+hit = bwl.ray_cast(Vector((0, 0, mx.z + 0.05)), Vector((0, 0, -1)))
+floor_z = hit[1].z if hit[0] else mx.z * 0.3
+r_bbs = root('FreshBlueberries', (0.45, 0.0, 0.0), kind='ingredient', ingredient='blueberries')
+bwl.parent = r_bbs
+export += [r_bbs, bwl]
+random.seed(7)
+D = 0.0128
+spots = []
+for layer, (rmax, dz) in enumerate(((0.036, 0.0062), (0.027, 0.0165), (0.016, 0.0268))):
+    off = (D * 0.5, D * 0.29)[layer - 1] if layer else 0.0
+    for iy in range(-4, 5):
+        for ix in range(-4, 5):
+            x = (ix + (iy % 2) * 0.5) * D + off; y = iy * D * 0.866 + off * 0.5
+            rr = math.hypot(x, y)
+            if rr > rmax: continue
+            spots.append((x + random.uniform(-0.0012, 0.0012), y + random.uniform(-0.0012, 0.0012), floor_z + dz + rr * rr * 3.2))
+for i, (x, y, z) in enumerate(spots):
+    o = bb.copy(); o.data = bb.data; o.name = 'Blueberries_B%d' % i
+    sc.collection.objects.link(o)
+    o.parent = r_bbs
+    o.rotation_euler = (random.uniform(0, math.tau), random.uniform(0, math.tau), random.uniform(0, math.tau))
+    s_ = random.uniform(0.9, 1.08); o.scale = (s_, s_, s_)
+    half = (bounds(bb)[1].z - bounds(bb)[0].z) * 0.5 * s_          # the mesh sits on its base: pivot about its middle
+    o.location = Vector((x, y, z)) - o.rotation_euler.to_matrix() @ Vector((0, 0, half))
+    export.append(o)
+print('BLUEBERRIES in bowl', len(spots), 'floor', round(floor_z, 4))
+
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, 'assets_src/tart.blend'))
 out = os.path.join(ROOT, 'public/assets/models/tart.glb')
 export_glb(out, export, export_vertex_color='ACTIVE')

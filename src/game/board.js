@@ -13,7 +13,7 @@ const CNY_DOME = 36;                                                 // domed co
 const FH = 0.0012, FN = 41, FNY = 30, FHALF = ((FN - 1) * FH) / 2;   // cocoa face dough
 const SHEET = 0.007;                                                 // rolled thickness (Japanese cut-out cookies, a little thick)
 const TART_SHEET = 0.0042;                                           // sweet pastry for a tart: thin
-const sheetT = (s) => (s.recipe === 'tart' ? TART_SHEET : SHEET);
+const sheetT = (s) => (s.base === 'tart' ? TART_SHEET : SHEET);
 const HMN = 64;
 const COCOA_DOUGH = DOUGH_COLORS.cocoa;
 export const CUTTERS = [
@@ -110,7 +110,7 @@ function squash(obj, amt = 0.16, dur = 0.55) {
 function doughVolume(s) {
   // a tart tin takes about half the batch of sweet pastry: the rest is wrapped for another day, so the sheet
   // rolls out to a round that lines the tin instead of spreading wall to wall
-  const grams = Math.max(120, s.bowl.grams || 250) * (s.recipe === 'tart' ? 0.5 : 1);
+  const grams = Math.max(120, s.bowl.grams || 250) * (s.base === 'tart' ? 0.5 : 1);
   return { grams, V: (grams / 1.15) * 1e-6 };     // mixed dough ~1.15 g/cm3: the loose flour has hydrated and packed
 }
 
@@ -128,7 +128,7 @@ async function turnOut(s) {
   const bowlAt = bowl.center();      // frame the bowl and the board together: the turn-out travels between them
   const mid = center.clone().lerp(new THREE.Vector3(bowlAt.x, center.y, bowlAt.z), 0.45);
   await s.view(k.frame(mid, { back: 0.44, up: 0.43, fov: 40 }), { duration: 1.3 });
-  s.say(s.recipe === 'tart' ? 'Half of it. The rest goes in the fridge for next time.' : 'Out it comes. Onto the board.', s.recipe === 'tart' ? '半分だけ。のこりは冷蔵庫へ' : '台にとりだして');
+  s.say(s.base === 'tart' ? 'Half of it. The rest goes in the fridge for next time.' : 'Out it comes. Onto the board.', s.base === 'tart' ? '半分だけ。のこりは冷蔵庫へ' : '台にとりだして');
   const h = s.hint('turn it out', 'とりだす', () => bowl.center().add(new THREE.Vector3(0, 0.1, 0)), { offset: [18, -40] });
   await s.click(k.p.Bowl, 'bowl', 'ボウル');
   h.remove();
@@ -321,7 +321,7 @@ export async function phaseKnead(s) {
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
-  if (s.recipe !== 'tart') await faceDough(s);
+  if (s.base !== 'tart') await faceDough(s);
 }
 
 // ------------------------------------------------------------------ roll
@@ -422,7 +422,7 @@ async function rollOut(s, { quick = false } = {}) {
 export async function phaseRoll(s) {
   const { center } = boardFrame(s);
   await s.view(s.k.frame(center, { back: 0.3, up: 0.44, fov: 40 }), { duration: 1.2 });
-  if (s.recipe === 'tart') s.say('Roll it thin. Four millimetres, and keep it round.', '4ミリくらいに、うすく丸くのばして');
+  if (s.base === 'tart') s.say('Roll it thin. Four millimetres, and keep it round.', '4ミリくらいに、うすく丸くのばして');
   else s.say('Roll it out. Seven millimetres, nice and even.', '7ミリくらいにのばして');
   await rollOut(s);
   s.say('Even. I am impressed. Slightly.', 'きれい。ちょっと感心');
@@ -839,7 +839,7 @@ export async function phaseDecorate(s) {
 // ------------------------------------------------------------------ dev: build the board state for later phases
 export async function skipBoard(s, ph) {
   const order = s.recipe === 'hedgehog' ? ['knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat']
-    : s.recipe === 'tart' ? ['knead', 'roll', 'line', 'bake', 'whip', 'fill', 'berries', 'decorate', 'plate', 'photo', 'eat'] : ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
+    : s.base === 'tart' ? ['knead', 'roll', 'line', 'bake', 'whip', 'fill', 'berries', 'decorate', 'plate', 'photo', 'eat'] : ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
   const idx = order.indexOf(ph);
   if (idx <= 0) return;
   const v = makeSheet(s);
@@ -850,7 +850,7 @@ export async function skipBoard(s, ph) {
   s.bowl.vol.group.visible = false; s.bowl.grams = 0;
   await v.create([{ op: 'ball', c: [SHALF, r * 0.74, SHALF], r: [r, r * 0.78, r * 0.96], color, lump: 0.0024, k: 0, flatBottom: 0.0005, seed: 7 },
     { op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.4, floor: 0 }, { op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }]);
-  if (s.recipe !== 'tart') {
+  if (s.base !== 'tart') {
     // face dough
     const { center } = boardFrame(s);
     const fp = new THREE.Group(); fp.position.copy(center.clone().add(new THREE.Vector3(-0.132, 0, 0.082))); s.k.scene.add(fp);
@@ -860,7 +860,7 @@ export async function skipBoard(s, ph) {
     s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
   }
   if (idx <= order.indexOf('roll')) return;
-  if (s.recipe === 'tart') {
+  if (s.base === 'tart') {
     // rolled out: the same dough as an uneven round at tart thickness, floured from the pin
     const t = TART_SHEET, R = Math.sqrt(V / (Math.PI * t * 0.93));
     await v.create([{ op: 'sheet', c: [SHALF, SHALF], R: Math.min(R, SHALF - 0.012), t, color, seed: 5 },

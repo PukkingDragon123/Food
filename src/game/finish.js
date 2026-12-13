@@ -48,7 +48,7 @@ export async function phasePlate(s) {
   if (s.recipe === 'puff') {
     spots.length = 0;
     spots.push({ x: -0.036, z: 0.006, lift: 0, tilt: 0, yaw: 0 }, { x: 0.037, z: -0.008, lift: 0, tilt: 0, yaw: 0 });
-  } else if (s.recipe === 'tart') {
+  } else if (s.base === 'tart') {
     spots.length = 0;
     spots.push({ x: 0.002, z: 0.0, lift: 0, tilt: 0, yaw: 0 });
   } else if (s.recipe === 'lemon') {
@@ -77,7 +77,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);

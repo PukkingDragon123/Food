@@ -5,11 +5,15 @@ import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
 import { bagHome, bagFill, bagOver, pearl, lookFor, CREAM } from './puff.js';
 import { B } from '../core/assets.js';
+import { RECIPES } from './paper.js';
 
 /**
  * Strawberry bear tart (the middle one in the photo): sweet pastry lined into a fluted tin, blind baked, a dome of
  * whipped cream with hulled strawberries standing round it like a skirt, and a rough spatula-textured cream bear
  * on top with round pink ears, chocolate-pearl eyes, a blush and one more strawberry on its head.
+ *
+ * The blueberry cat (the front one) shares every step up to the decoration: blueberries tumbled on in rows, then a
+ * lavender blueberry-cream cat with pointed ears, jam specks and piped purple glasses.
  *
  * The tart is one DoughVolume: pastry, then cream piped into it. The strawberries and pearls are real meshes
  * parented to it, so they plate, photograph and get eaten with it.
@@ -28,14 +32,21 @@ const MOUND = { c: [THALF, 0.013, THALF], r: [0.0265, 0.046, 0.0265] };
 const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
 // proportions from the photo (a berry is ~3.6 cm): a head about 4 cm across on a frill not much wider
 const HEAD = { c: [THALF, 0.0748, THALF + 0.0015], r: [0.0199, 0.0176, 0.019] };
-const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, ruffle: 0.00035, k: 0.009, seed: 13 });
+/** which animal: the strawberry bear (default) or the blueberry cat */
+const kindOf = (s) => RECIPES[s.recipe]?.kind || 'bear';
+// the cream each animal is piped in: the bear plain whipped cream, the cat folded through with blueberry jam
+const LOOK = {
+  bear: { paint: CREAM, color: [252, 249, 240], bag: [253, 250, 243] },
+  cat: { paint: [204, 200, 222, 255], color: [206, 202, 224], bag: [204, 200, 222] },
+};
+const headOp = (k, L = LOOK.bear) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: L.paint, color: L.color, mat: 2, lump: 0.0006, ruffle: 0.00035, k: 0.009, seed: 13 });
 // a frill of cream laid over the strawberries' shoulders, all the way round under the head
 const COLLAR_N = 14;
-function collarOp(i) {
+function collarOp(i, L = LOOK.bear) {
   // every other dollop sits lower and further out, drooping over a berry: the scalloped edge in the photo
   const th = (i / COLLAR_N) * Math.PI * 2 + 0.1, j = Math.sin(i * 12.9898) * 0.5, droop = i % 2;
   const rr = 0.0168 + droop * 0.0026 + j * 0.001, y = 0.0572 - droop * 0.0028 + Math.sin(i * 4.1) * 0.0008;
-  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0079 + j * 0.0008, 0.0062, 0.0079 - j * 0.0008], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, ruffle: 0.0006, k: 0.003, seed: 31 + i };
+  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0079 + j * 0.0008, 0.0062, 0.0079 - j * 0.0008], paint: L.paint, color: L.color, mat: 2, lump: 0.0007, ruffle: 0.0006, k: 0.003, seed: 31 + i };
 }
 const ray = new THREE.Raycaster();
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -49,7 +60,8 @@ function newTart(s, tin) {
   lookFor(v, { uSubK: 4 });
   v.group.position.set(-THALF, 0, -THALF);
   holder.add(v.group);
-  const c = { vol: v, holder, shape: 'strawberry bear tart', face: new V3(0, 0, 1), decor: [], berries: [] };
+  const kind = kindOf(s);
+  const c = { vol: v, holder, kind, shape: kind === 'cat' ? 'blueberry cat tart' : 'strawberry bear tart', face: new V3(0, 0, 1), decor: [], berries: [] };
   s.state.cookies = [c];
   return c;
 }
@@ -302,6 +314,7 @@ export async function phaseTartFill(s) {
 
 // ------------------------------------------------------------------ 3. strawberries round it
 export async function phaseTartBerries(s) {
+  if (kindOf(s) === 'cat') return phaseCatBerries(s);
   const k = s.k, c = s.state.cookies[0], bowl = k.p.FreshStrawberries;
   const P = c.holder.getWorldPosition(new V3());
   await s.view(k.frame(P.clone().add(new V3(0, 0.03, 0)), { back: 0.24, up: 0.2, fov: 36 }), { duration: 1.0 });
@@ -380,6 +393,167 @@ export async function phaseTartBerries(s) {
   s.game.profile.stat('strawberries', placed);
 }
 
+// ------------------------------------------------------------------ 3b. blueberries, for the cat
+// rows of slots round the dome, from the rim up to where the frill will sit; each a little proud of the cream
+const BB_ROWS = [{ r: 0.0298, y: 0.0232, n: 14 }, { r: 0.0274, y: 0.0328, n: 13 }, { r: 0.0238, y: 0.0418, n: 10 }, { r: 0.0192, y: 0.0498, n: 7 }];
+const bbSlots = () => BB_ROWS.flatMap((row, ri) => Array.from({ length: row.n }, (_, i) => {
+  const th = (i / row.n) * Math.PI * 2 + ri * 0.37 + Math.sin(i * 7.3 + ri) * 0.06;     // staggered, not in columns
+  return { at: new V3(THALF + Math.cos(th) * row.r, row.y, THALF + Math.sin(th) * row.r), n: new V3(Math.cos(th), 0.2 + ri * 0.22, Math.sin(th)).normalize() };
+}));
+
+/** a blueberry pressed into the cream at a slot: its middle on the slot, the crown turned roughly outward */
+function blueberry(s, c, at, n, scale = 1) {
+  const b = s.k.kit.make('Blueberry');
+  b.userData.prop = 'Blueberry';
+  b.scale.setScalar(scale);
+  const d = n.clone().add(new V3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.9)).normalize();
+  b.quaternion.setFromUnitVectors(new V3(0, 1, 0), d).multiply(yaw(Math.random() * 360));
+  b.position.copy(at).addScaledVector(d, -0.006 * scale);         // the mesh sits on its base
+  c.vol.mesh.add(b);
+  c.decor.push(b); c.berries.push(b);
+  return b;
+}
+
+async function phaseCatBerries(s) {
+  const k = s.k, c = s.state.cookies[0], bowl = k.p.FreshBlueberries, tin = k.p.TartTin;
+  const P = c.holder.getWorldPosition(new V3());
+  await s.view(k.frame(P.clone().add(new V3(0, 0.03, 0)), { back: 0.24, up: 0.2, fov: 36 }), { duration: 1.0 });
+  s.say('Blueberries all round the cream. Hold and drag; they tumble on.', 'クリームのまわりにブルーベリー。押したままなぞって');
+  const left = () => Object.values(bowl.parts).filter((o) => /Blueberries_B\d/.test(o.name) && o.visible);
+  const slots = bbSlots(), free = new Set(slots.map((_, i) => i));
+  const h = s.hint('hold and drag round the cream', '押したままクリームをなぞる', () => P.clone().add(new V3(0.05, 0.04, 0)), { offset: [20, -20] });
+  let placed = 0, cool = 0, flying = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      cool -= dt;
+      if (s.input.down) tin.rotation.y += dt * 0.55;             // a turntable under the hand: the back comes round
+      if (s.input.down && cool <= 0 && free.size) {
+        const r = rayHit(s, [c.vol.mesh]);
+        const q = r && c.vol.mesh.worldToLocal(r.point.clone());
+        let best = -1, bd = 0.016;
+        if (q) for (const i of free) { const d = slots[i].at.distanceTo(q); if (d < bd) { bd = d; best = i; } }
+        if (best >= 0) {
+          free.delete(best); cool = 0.1; placed++; flying++;
+          const j = () => (Math.random() - 0.5) * 0.0018, at = slots[best].at.clone().add(new V3(j(), j(), j()));
+          const b = blueberry(s, c, at, slots[best].n, 0.98 + Math.random() * 0.14);
+          const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
+          k.scene.attach(b);
+          const src = left().pop();
+          if (src) { src.getWorldPosition(b.position); src.visible = false; } else bowl.getWorldPosition(b.position);
+          arc(b, goal, { dur: 0.45, height: 0.06, squash: 0.08 }).then(() => {
+            c.vol.mesh.attach(b); flying--;
+            s.audio.play('squeeze', { vol: 0.1, rate: 2.2 + Math.random() * 0.5 });
+            c.vol.ops([{ op: 'press', c: at.toArray(), r: 0.0042, amt: 0.05, floor: 0 }]);
+          });
+          if (placed === 6) s.say('Pile them up. Row on row.', 'どんどん重ねて');
+        }
+      }
+      if (!free.size && !flying) { off(); res(); }
+    });
+  });
+  h.remove();
+  s.say('A blueberry skirt.', 'ブルーベリーのスカート');
+  const r0 = tin.rotation.y, r1 = Math.round(r0 / (Math.PI * 2)) * Math.PI * 2;
+  await tween(0.7, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; }, ease.inOut);
+  tin.rotation.y = 0;
+  s.game.profile.stat('blueberries', placed);
+}
+
+// ------------------------------------------------------------------ cat parts
+const CAT_FACE = { eyes: [[-0.0056, 0.0772, 0.00075], [0.0056, 0.0772, 0.00075]], nose: [[0, 0.0742, 0.0007]] };
+const CAT_EARS = [[-0.0122, 0.0898], [0.0122, 0.0898]];
+
+/** a pointed cat ear: four rounds of cream stacked and tapering, blended into one cone; a darker jam-pink inside */
+function catEarOps(fp, L) {
+  const n = fp.n.clone().setZ(Math.max(fp.n.z, 0.05)).normalize(), side = Math.sign(fp.p.x - THALF) || 1;
+  const up = new V3(side * 0.38, 1, 0.04).normalize().lerp(n, 0.25).normalize();
+  const b0 = fp.p.clone().addScaledVector(n, 0.0008), at = (d) => b0.clone().addScaledVector(up, d).toArray();
+  const base = { op: 'ball', paint: L.paint, color: L.color, mat: 2, lump: 0.0002, seed: 23 };
+  const inner = b0.clone().addScaledVector(up, 0.0034).add(new V3(0, 0, 0.0026));
+  return [
+    { ...base, c: at(0), r: [0.0056, 0.0042, 0.0044], k: 0.0016 },
+    { ...base, c: at(0.0036), r: [0.0036, 0.0034, 0.003], k: 0.0016 },
+    { ...base, c: at(0.0064), r: [0.0021, 0.0022, 0.0019], k: 0.0014 },
+    { ...base, c: at(0.0083), r: [0.001, 0.0012, 0.001], k: 0.001 },
+    { op: 'paintBrush', c: inner.toArray(), r: 0.0026, paint: [150, 112, 178, 235], strength: 0.75 },
+  ];
+}
+
+/** drop a volume-local point onto the cream, cast toward ctr from outside */
+function onCream(c, q, ctr) {
+  const m = c.vol.mesh; m.updateWorldMatrix(true, false);
+  const dir = q.clone().sub(ctr).normalize(), o = m.localToWorld(q.clone().addScaledVector(dir, 0.012));
+  ray.set(o, m.localToWorld(ctr.clone()).sub(o).normalize());
+  const hh = ray.intersectObject(m, false)[0];
+  return hh ? { p: m.worldToLocal(hh.point.clone()), n: hh.face.normal.clone().normalize() } : null;
+}
+
+/** blueberry jam specks through the cat's cream (lighter on the face, so the eyes read) */
+function speckOps(c, rnd) {
+  const ops = [], ctr = new V3(...HEAD.c);
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.75, rr = Math.sqrt(Math.max(0, 1 - Math.min(1, yN * yN)));
+    const q = yN > -0.6 ? ctr.clone().add(new V3(Math.cos(a) * rr * HEAD.r[0], yN * HEAD.r[1], Math.sin(a) * rr * HEAD.r[2]))
+      : new V3(THALF + Math.cos(a) * 0.022, 0.054 + rnd() * 0.006, THALF + Math.sin(a) * 0.022);
+    const face = q.z - ctr.z > HEAD.r[2] * 0.5 && Math.abs(q.x - THALF) < 0.012 && Math.abs(q.y - 0.0755) < 0.009;
+    if (face && rnd() < 0.75) continue;
+    const hit = onCream(c, q, yN > -0.6 ? ctr : new V3(THALF, q.y, THALF));
+    if (hit) ops.push({ op: 'paintBrush', c: hit.p.toArray(), r: 0.0006 + rnd() * 0.0007, paint: [62, 40, 98, 245], strength: 0.95 });
+  }
+  return ops;
+}
+
+let glassMat = null;
+/** piped purple icing glasses: two wobbly rings round the eyes, a bridge and short arms, all lying on the cream */
+function glassesCurves(c, eyes) {
+  const ctr = new V3(...HEAD.c), R = 0.0039;
+  const ring = (e, i0) => {
+    const n = e.n.clone().setY(e.n.y * 0.5).normalize(), t1 = new V3(0, 1, 0).cross(n).normalize(), t2 = n.clone().cross(t1).normalize();
+    const pts = [];
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2, rr = R * (1 + 0.05 * Math.sin(a * 3 + i0));
+      const g = e.p.clone().addScaledVector(t1, Math.cos(a) * rr).addScaledVector(t2, Math.sin(a) * rr * 0.9);
+      const hit = onCream(c, g, ctr);
+      pts.push(hit ? hit.p.addScaledVector(hit.n, 0.00035) : g);
+    }
+    return { curve: new THREE.CatmullRomCurve3(pts, true, 'centripetal'), t1 };
+  };
+  const [lr, rr] = [ring(eyes[0], 1.3), ring(eyes[1], 4.1)];
+  const along = (pts) => pts.map((g) => { const hit = onCream(c, g, ctr); return hit ? hit.p.addScaledVector(hit.n, 0.00035) : g; });
+  const inL = eyes[0].p.clone().addScaledVector(lr.t1, R), inR = eyes[1].p.clone().addScaledVector(rr.t1, -R);
+  const mid = inL.clone().lerp(inR, 0.5).add(new V3(0, 0.0005, 0));
+  const bridge = new THREE.CatmullRomCurve3(along([inL, inL.clone().lerp(mid, 0.5).add(new V3(0, 0.0003, 0)), mid, mid.clone().lerp(inR, 0.5).add(new V3(0, 0.0003, 0)), inR]));
+  const arm = (e, t1, sgn) => {
+    const o = e.p.clone().addScaledVector(t1, -sgn * R);
+    return new THREE.CatmullRomCurve3(along([o, o.clone().addScaledVector(t1, -sgn * 0.003).add(new V3(0, 0.0004, -0.0025)), o.clone().addScaledVector(t1, -sgn * 0.005).add(new V3(0, 0.0006, -0.0065))]));
+  };
+  return [lr.curve, rr.curve, bridge, arm(eyes[0], lr.t1, -1), arm(eyes[1], rr.t1, 1)];
+}
+function pipeTube(c, curve, closed) {
+  glassMat ||= new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.43, 0.29, 0.63, THREE.SRGBColorSpace), roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2, sheen: 0.3, sheenColor: new THREE.Color(0.8, 0.7, 1) });
+  const g = new THREE.TubeGeometry(curve, closed ? 110 : 40, 0.0006, 8, closed);
+  // piped icing is never a perfect cord: swell and pinch it along its length
+  const pos = g.attributes.position, nrm = g.attributes.normal, v = new V3(), nn = new V3(), rad = 9;
+  for (let i = 0; i < pos.count; i++) {
+    const ring = Math.floor(i / rad), w = 1 + 0.18 * Math.sin(ring * 0.9) * Math.sin(ring * 0.23 + 1.7);
+    v.fromBufferAttribute(pos, i); nn.fromBufferAttribute(nrm, i);
+    v.addScaledVector(nn, 0.0006 * (w - 1)); pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, glassMat);
+  m.castShadow = true; m.receiveShadow = true;
+  c.vol.mesh.add(m); c.decor.push(m);
+  return m;
+}
+async function pipeGrow(s, m, dur) {
+  const n = m.geometry.index.count;
+  m.geometry.setDrawRange(0, 0);
+  const loop = s && s.audio.loop('knead_loop', { vol: 0.25, bus: 'sfx', fadeIn: 0.05 });
+  await tween(dur, (e) => m.geometry.setDrawRange(0, Math.floor((n * e) / 6) * 6), ease.inOut);
+  m.geometry.setDrawRange(0, Infinity);
+  loop && loop.stop(0.1);
+}
+
 // ------------------------------------------------------------------ 4. the bear
 const FACE = { eyes: [[-0.0046, 0.0768, 0.00098], [0.0046, 0.0768, 0.00098]], nose: [[0, 0.0738, 0.00088]], blush: [[-0.0084, 0.0722], [0.0084, 0.0722]] };
 const EARS = [[-0.0128, 0.0893], [0.0128, 0.0893]];
@@ -390,11 +564,14 @@ const knife = (q, n, tan, seed, amp = 0.001) => ({ op: 'spatula', c: q.toArray()
 
 export async function phaseTartDecorate(s) {
   const k = s.k, c = s.state.cookies[0], bag = k.p.PipingBag;
+  const kind = kindOf(s), L = LOOK[kind], cat = kind === 'cat';
   const P = c.holder.getWorldPosition(new V3());
   await s.view(k.frame(P.clone().add(new V3(0, 0.062, 0)), { back: 0.28, up: 0.1, fov: 34 }), { duration: 1.2 });
   s.game.engine.focus(0.28, 0.09, 1.2);
   // a frill of cream over the strawberries' shoulders, round and round
-  s.say('First a frill of cream over the strawberry tops. Hold, and go round.', 'いちごの上にクリームのフリル。押して、ぐるっと');
+  if (cat) s.say('Blueberry cream now. A frill over the berries. Hold, and go round.', 'ブルーベリークリームで、フリル。押して、ぐるっと');
+  else s.say('First a frill of cream over the strawberry tops. Hold, and go round.', 'いちごの上にクリームのフリル。押して、ぐるっと');
+  if (cat) await tween(0.6, (e) => bagFill(s, L.bag, 0.4 + e * 0.1), ease.inOut);
   let h = s.hint('hold to pipe round', '押してぐるっと絞る', () => c.holder.localToWorld(new V3(0.045, 0.055, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let pend = false, ci = 0, ct = 0;
@@ -405,7 +582,7 @@ export async function phaseTartDecorate(s) {
       const o = collarOp(Math.min(ci, COLLAR_N - 1));
       bag.position.lerp(c.vol.mesh.localToWorld(new V3(o.c[0], o.c[1] + 0.016, o.c[2])), 1 - Math.exp(-dt * 8));
       if (on) ct += dt;
-      if (on && !pend && ct > 0.22 && ci < COLLAR_N) { ct = 0; pend = true; bagFill(s, [253, 250, 243], 0.4 * (1 - ci / COLLAR_N)); c.vol.ops([collarOp(ci++)]).then(() => { pend = false; }); }
+      if (on && !pend && ct > 0.22 && ci < COLLAR_N) { ct = 0; pend = true; bagFill(s, L.bag, 0.4 * (1 - ci / COLLAR_N)); c.vol.ops([collarOp(ci++, L)]).then(() => { pend = false; }); }
       if (ci >= COLLAR_N && !pend) { off(); res(); }
     });
   });
@@ -419,16 +596,17 @@ export async function phaseTartDecorate(s) {
       const on = s.input.down;
       loop.set(on ? 0.35 : 0, 0.05);
       bag.position.lerp(c.holder.localToWorld(new V3(0, HEAD.c[1] + HEAD.r[1] * kk + 0.014, 0.002)), 1 - Math.exp(-dt * 10));
-      if (on && !pend) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, [253, 250, 243], 0.4 * (1 - kk)); c.vol.ops([headOp(kk)]).then(() => { pend = false; }); }
+      if (on && !pend) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, L.bag, 0.4 * (1 - kk)); c.vol.ops([headOp(kk, L)]).then(() => { pend = false; }); }
       if (kk >= 1 && !pend) { off(); res(); }
     });
   });
   loop.stop(0.2); h.remove();
-  bagFill(s, [253, 250, 243], 0);
+  bagFill(s, L.bag, 0);
   bagHome(s);
   c.vol.ops([...creaseOps(), ...creaseOps()]);
   // rough it up with the spatula: the photo's bear is all soft knife peaks
-  s.say('Now rough it up with the spatula. Short strokes, all over. Bears are fluffy.', 'へらでざっくり。くまはふわふわ');
+  if (cat) s.say('Now rough it up with the spatula. Short strokes. Cats are fluffy too.', 'へらでざっくり。ねこもふわふわ');
+  else s.say('Now rough it up with the spatula. Short strokes, all over. Bears are fluffy.', 'へらでざっくり。くまはふわふわ');
   const sp = k.p.Spatula, spHome = sp ? { pos: sp.position.clone(), quat: sp.quaternion.clone() } : null;
   h = s.hint('drag over the cream', 'クリームをなでる', () => c.holder.localToWorld(new V3(0.045, 0.085, 0)), { offset: [20, -20] });
   const gd = s.ov.gesture('back-forth', { anchor: () => c.holder.localToWorld(new V3(0, 0.075, 0.025)), size: 50 });
@@ -453,19 +631,28 @@ export async function phaseTartDecorate(s) {
   });
   gd.remove(); h.remove();
   if (sp && spHome) arc(sp, spHome, { dur: 0.8, height: 0.1, squash: 0 }).then(() => k.scene.attach(sp));
+  if (cat) {
+    // the jam folded through shows as purple flecks once the surface is broken up
+    await c.vol.ops(speckOps(c, mulberry(5)));
+    s.say('See the blueberry bits? That is the jam showing through.', 'ジャムのつぶつぶが見えるね');
+    await wait(1.2);
+  }
   // ears
-  s.say('Two round ears.', 'まるい耳をふたつ');
-  for (const [x, y] of EARS) {
+  if (cat) s.say('Two pointy ears.', 'とがった耳をふたつ');
+  else s.say('Two round ears.', 'まるい耳をふたつ');
+  for (const [x, y] of cat ? CAT_EARS : EARS) {
     const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
     const hh = s.hint('ear', '耳', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
     await s.click(c.holder, 'ear', '耳', { lift: 0 });
     hh.remove();
-    await c.vol.ops(earOps(fp));
+    await c.vol.ops(cat ? catEarOps(fp, L) : earOps(fp));
     s.audio.play('squeeze', { vol: 0.2, rate: 1.8 });
   }
   // face: chocolate pearls, blush
-  s.say('Chocolate eyes, a nose, and pink cheeks.', 'チョコの目と鼻、ピンクのほっぺ');
-  for (const [part, pts] of [['eyes', FACE.eyes], ['nose', FACE.nose]]) for (const [x, y, r] of pts) {
+  const F = cat ? CAT_FACE : FACE;
+  if (cat) s.say('Little chocolate eyes and a nose.', 'チョコの目と鼻');
+  else s.say('Chocolate eyes, a nose, and pink cheeks.', 'チョコの目と鼻、ピンクのほっぺ');
+  for (const [part, pts] of [['eyes', F.eyes], ['nose', F.nose]]) for (const [x, y, r] of pts) {
     const fp = frontPoint(c, THALF + x, y);
     if (!fp) continue;
     const hh = s.hint(part === 'nose' ? 'nose' : 'eye', part === 'nose' ? '鼻' : '目', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 10 });
@@ -474,6 +661,7 @@ export async function phaseTartDecorate(s) {
     pearl(c, fp.p, fp.n, r, part === 'nose');
     s.audio.play('chocolate_snap', { vol: 0.15, rate: 1.8 });
   }
+  if (cat) { await catGlasses(s, c, true); return; }
   for (const [x, y] of FACE.blush) {
     const fp = frontPoint(c, THALF + x, y);
     if (!fp) continue;
@@ -504,6 +692,29 @@ function earOps(fp) {
   ];
 }
 
+/** the cat's glasses: click each eye and a ring of purple icing pipes itself round it; then the bridge and arms */
+async function catGlasses(s, c, animate) {
+  const eyes = CAT_FACE.eyes.map(([x, y]) => frontPoint(c, THALF + x, y)).filter(Boolean);
+  if (eyes.length < 2) return;
+  const [ringL, ringR, bridge, armL, armR] = glassesCurves(c, eyes);
+  if (!animate) { for (const [cv, cl] of [[ringL, true], [ringR, true], [bridge, false], [armL, false], [armR, false]]) pipeTube(c, cv, cl); return; }
+  s.say('And glasses. Purple icing, round each eye.', 'むらさきのクリームで、めがね');
+  const bag = s.k.p.PipingBag;
+  for (const [i, cv] of [[0, ringL], [1, ringR]]) {
+    const at = () => c.vol.mesh.localToWorld(eyes[i].p.clone());
+    const hh = s.hint('pipe round the eye', '目のまわりに絞る', at, { circle: 16 });
+    await s.click(c.holder, 'glasses', 'めがね', { lift: 0 });
+    hh.remove();
+    if (bag) bag.position.copy(at()).add(new V3(0, 0.02, 0.012));
+    await pipeGrow(s, pipeTube(c, cv, true), 0.9);
+  }
+  await pipeGrow(s, pipeTube(c, bridge, false), 0.35);
+  await Promise.all([pipeGrow(s, pipeTube(c, armL, false), 0.35), pipeGrow(null, pipeTube(c, armR, false), 0.35)]);
+  if (bag) bagHome(s);
+  s.game.engine.focus(1.2, 0.5, 0);
+  s.say('Very clever looking.', 'かしこそう');
+}
+
 async function topBerry(s, c, animate) {
   const at = new V3(THALF + 0.001, HEAD.c[1] + HEAD.r[1] - 0.003, THALF + 0.001);
   const b = berry(s, c, at, new V3(0.08, 1, 0.05), 0.5);
@@ -517,6 +728,26 @@ async function topBerry(s, c, animate) {
     c.vol.mesh.attach(b);
     s.audio.play('squeeze', { vol: 0.2, rate: 1.7 });
   }
+}
+
+/** the palette knife, all over the head and the frill: short strokes in every direction, gentler on the face */
+function roughOps(seed) {
+  const ops = [], rnd = mulberry(seed);
+  for (let i = 0; i < 70; i++) {
+    const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.45, rr = Math.sqrt(Math.max(0, 1 - yN * yN));
+    const n = new V3(Math.cos(a) * rr, yN, Math.sin(a) * rr);
+    const q = new V3(...HEAD.c).add(new V3(n.x * HEAD.r[0], n.y * HEAD.r[1], n.z * HEAD.r[2]));
+    const t0 = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(n).normalize();
+    const face = n.z > 0.6 && Math.abs(n.y) < 0.45 && Math.abs(n.x) < 0.6;
+    ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0004 : 0.0009));
+  }
+  for (let i = 0; i < 48; i++) {
+    const th = rnd() * Math.PI * 2, rr = 0.019 + rnd() * 0.007;
+    const n = new V3(Math.cos(th) * 0.8, 0.6, Math.sin(th) * 0.8).normalize();
+    const q = new V3(THALF + Math.cos(th) * rr, 0.0545 + rnd() * 0.0055, THALF + Math.sin(th) * rr);
+    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.8, Math.cos(th)), rnd() * 100, 0.0012));
+  }
+  return ops;
 }
 
 // ------------------------------------------------------------------ dev: build the state for a later phase
@@ -544,6 +775,7 @@ export async function skipTart(s, ph, order) {
   await unmold(s, false);
   await c.vol.ops([moundOp(1), { op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
   if (idx <= at('berries')) return;
+  if (c.kind === 'cat') return skipCat(s, c, idx, at);
   const bowl = k.p.FreshStrawberries;
   const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
   for (let i = 0; i < SKIRT_N; i++) {
@@ -554,23 +786,7 @@ export async function skipTart(s, ph, order) {
   }
   if (idx <= at('decorate')) return;
   await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i)), headOp(1), ...creaseOps(), ...creaseOps()]);
-  // the palette knife, all over the head and the frill: short strokes in every direction, gentler on the face
-  const ops = [], rnd = mulberry(77);
-  for (let i = 0; i < 70; i++) {
-    const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.45, rr = Math.sqrt(Math.max(0, 1 - yN * yN));
-    const n = new V3(Math.cos(a) * rr, yN, Math.sin(a) * rr);
-    const q = new V3(...HEAD.c).add(new V3(n.x * HEAD.r[0], n.y * HEAD.r[1], n.z * HEAD.r[2]));
-    const t0 = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(n).normalize();
-    const face = n.z > 0.6 && Math.abs(n.y) < 0.45 && Math.abs(n.x) < 0.6;
-    ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0004 : 0.0009));
-  }
-  for (let i = 0; i < 48; i++) {
-    const th = rnd() * Math.PI * 2, rr = 0.019 + rnd() * 0.007;
-    const n = new V3(Math.cos(th) * 0.8, 0.6, Math.sin(th) * 0.8).normalize();
-    const q = new V3(THALF + Math.cos(th) * rr, 0.0545 + rnd() * 0.0055, THALF + Math.sin(th) * rr);
-    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.8, Math.cos(th)), rnd() * 100, 0.0012));
-  }
-  await c.vol.ops(ops);
+  await c.vol.ops(roughOps(77));
   for (const [x, y] of EARS) {
     const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
     await c.vol.ops(earOps(fp));
@@ -585,4 +801,29 @@ export async function skipTart(s, ph, order) {
   }
   await topBerry(s, c, false);
   if (src[SKIRT_N]) src[SKIRT_N].visible = false;
+}
+
+/** dev skip for the cat: blueberries, blueberry cream, pointed ears, specks, eyes, glasses */
+async function skipCat(s, c, idx, at) {
+  const bowl = s.k.p.FreshBlueberries, L = LOOK.cat;
+  const src = bowl ? Object.values(bowl.parts).filter((o) => /Blueberries_B\d/.test(o.name)) : [];
+  bbSlots().forEach((sl, i) => {
+    const r = mulberry(100 + i), j = () => (r() - 0.5) * 0.0018;
+    blueberry(s, c, sl.at.clone().add(new V3(j(), j(), j())), sl.n, 0.98 + r() * 0.14);
+    const t = src[src.length - 1 - i];
+    if (t) t.visible = false;
+  });
+  if (idx <= at('decorate')) return;
+  await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i, L)), headOp(1, L), ...creaseOps(), ...creaseOps()]);
+  await c.vol.ops(roughOps(78));
+  await c.vol.ops(speckOps(c, mulberry(5)));
+  for (const [x, y] of CAT_EARS) {
+    const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
+    await c.vol.ops(catEarOps(fp, L));
+  }
+  for (const [part, pts] of [['eyes', CAT_FACE.eyes], ['nose', CAT_FACE.nose]]) for (const [x, y, r] of pts) {
+    const fp = frontPoint(c, THALF + x, y);
+    if (fp) pearl(c, fp.p, fp.n, r, part === 'nose');
+  }
+  await catGlasses(s, c, false);
 }
