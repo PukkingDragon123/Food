@@ -53,9 +53,10 @@ export class Kitchen {
     // utensils wait on the counter behind the table
     place('Whisk', B(2.02, 2.80, 0.85), 80);
     place('Spatula', B(1.88, 2.78, 0.85), 84);
-    place('RollingPin', B(1.62, 2.78, 0.85), 2);
-    place('Skewer', B(1.80, 2.70, 0.85), 10);
-    place('CutterBear', B(1.5, 2.72, 0.85), 0);
+    // tools wait on the counter's wooden board (x 1.16..1.56, top at 0.89), clear of the stove
+    place('RollingPin', B(1.36, 2.755, 0.89), 2);
+    place('Skewer', B(1.42, 3.10, 0.89), 10);
+    place('CutterBear', B(1.25, 3.03, 0.89), 0);
     place('PlateRinka', B(2.62, 0.25, 0.876), 0);
     if (this.kit.src.GlassPlate) place('GlassPlate', B(2.99, 0.21, 0.876), 0);
     if (this.kit.src.Kohaku) place('Kohaku', B(2.8, 0.33, 0.876), 0);
@@ -109,7 +110,7 @@ export class Kitchen {
     }
     // strawberry bear tart: the tin on the counter, a bowl of strawberries on the fridge's top shelf
     if (this.kit.src.TartTin) {
-      place('TartTin', B(1.70, 2.80, 0.85), 0);
+      place('TartTin', B(1.42, 2.93, 0.89), 0);
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
       pin(this.kit.make('RecipeCard'), 'tart', B(2.62, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
     }

@@ -846,7 +846,6 @@ export async function skipBoard(s, ph) {
     s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
   }
   if (idx <= order.indexOf('roll')) return;
-  if (s.recipe === 'tart') { const { skipTart } = await import('./tart.js'); return skipTart(s, ph, order); }
   // rolled: real passes, alternating axes
   const passes = [];
   for (let pass = 0, py = 0.024; pass < 14 && py > sheetT(s); pass++) {
@@ -857,6 +856,7 @@ export async function skipBoard(s, ph) {
   }
   await v.ops(passes, { nomesh: true });
   await v.remesh();
+  if (s.recipe === 'tart') { const { skipTart } = await import('./tart.js'); return skipTart(s, ph, order); }
   if (idx <= order.indexOf('cut')) return;
   if (s.recipe === 'hedgehog') return skipHedgehogBoard(s, ph, order, idx, v);
   s.state.have.add('ChocoChips'); s.state.have.add('Strawberry');

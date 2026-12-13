@@ -60,8 +60,13 @@ export function arc(obj, to, { dur = 0.7, height = 0.12, spin = 0, squash = 0.07
 
 /** Critically damped spring for smooth follow (value, velocity, target). */
 export function spring(state, target, dt, freq = 9, damp = 1) {
+  // sub-stepped: a stiff spring integrated in one step blows up when the frame rate drops (a 17 fps frame sent
+  // hovered props flying out of the kitchen); 240 Hz steps keep it stable and feel the same on any machine
   const w = 2 * Math.PI * freq, k = w * w, c = 2 * damp * w;
-  const a = (target - state.x) * k - state.v * c;
-  state.v += a * dt; state.x += state.v * dt;
+  const n = Math.min(32, Math.max(1, Math.ceil(dt * 240))), h = dt / n;
+  for (let i = 0; i < n; i++) {
+    state.v += ((target - state.x) * k - state.v * c) * h;
+    state.x += state.v * h;
+  }
   return state.x;
 }

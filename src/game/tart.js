@@ -83,12 +83,14 @@ const tinSpot = (s) => boardFrame(s).center.clone().add(new V3(0.2, 0, 0.02)).se
 export async function phaseTartLine(s) {
   const k = s.k, tin = k.p.TartTin, pin = k.p.RollingPin, v = s.sheet;
   const { center, top: boardY } = boardFrame(s);
-  await s.view(k.frame(center.clone().add(new V3(0.1, 0, 0)), { back: 0.42, up: 0.4, fov: 40 }), { duration: 1.2 });
-  s.say('The tin. Over here, next to the pastry.', 'タルト型をこっちへ');
+  // the tin waits on the counter: look over at it, then bring it to the board
+  const boardView = k.frame(center.clone().add(new V3(0.1, 0, 0)), { back: 0.42, up: 0.4, fov: 40 });
+  await s.view(k.frame(tin.getWorldPosition(new V3()), { back: 0.5, up: 0.32, fov: 38 }), { duration: 1.2 });
+  s.say('The tin. On the counter. Bring it over to the pastry.', 'カウンターのタルト型を、生地のとなりへ');
   let h = s.hint('tart tin', 'タルト型', () => tin.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 34 });
   await s.click(tin, 'tart tin', 'タルト型');
   h.remove();
-  await arc(tin, { pos: tinSpot(s), quat: yaw(0) }, { dur: 1.0, height: 0.14, squash: 0.03 });
+  await Promise.all([arc(tin, { pos: tinSpot(s), quat: yaw(0) }, { dur: 1.2, height: 0.16, squash: 0.03 }), s.view(boardView, { duration: 1.3 })]);
   k.scene.attach(tin);
   s.audio.play('tray', { vol: 0.25, rate: 1.7 });
   // lift the sheet on the pin: a disc of it comes away and drapes over the tin
@@ -212,16 +214,16 @@ export function tartFinish(s, amount) {
 }
 
 // ------------------------------------------------------------------ 2. cream dome
-/** butter, eggs and cream go back to the counter so the tart has the front of the table to itself */
-const COUNTER = { Butter: [2.27, 2.84, -12], Eggs: [1.95, 2.88, 4], CreamJug: [2.25, 3.0, 160] };
+/** butter, eggs and cream move over to the left end of the table so the tart has its corner to itself */
+const ASIDE = { Butter: [1.13, 1.04, -12], Eggs: [1.16, 1.22, 4], CreamJug: [1.27, 1.32, 160] };
 async function tartToFront(s, animate = true) {
   const k = s.k, tin = k.p.TartTin;
   const spot = B(1.6, 1.47, TABLE_Y);
   const moves = [];
-  for (const [name, [x, y, deg]] of Object.entries(COUNTER)) {
+  for (const [name, [x, y, deg]] of Object.entries(ASIDE)) {
     const o = k.p[name];
     if (!o || o.position.distanceTo(spot) > 0.3) continue;
-    const goal = { pos: B(x, y, 0.85), quat: yaw(deg) };
+    const goal = { pos: B(x, y, TABLE_Y), quat: yaw(deg) };
     k.scene.attach(o);
     if (animate) moves.push(arc(o, goal, { dur: 0.9, height: 0.15, squash: 0.03 }));
     else { o.position.copy(goal.pos); o.quaternion.copy(goal.quat); }
