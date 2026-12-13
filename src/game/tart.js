@@ -325,6 +325,8 @@ export async function phaseTartBerries(s) {
 const FACE = { eyes: [[-0.0059, 0.0753, 0.00125], [0.0059, 0.0753, 0.00125]], nose: [[0, 0.0711, 0.0011]], blush: [[-0.0106, 0.0689], [0.0106, 0.0689]] };
 const EARS = [[-0.017, 0.0907], [0.017, 0.0907]];
 /** one pass of the palette knife at q (volume-local) on a surface with normal n, moving along tan */
+/** ease the crease where the head sits down into the frill, all the way round */
+const creaseOps = () => Array.from({ length: 10 }, (_, i) => { const th = (i / 10) * Math.PI * 2; return { op: 'smooth', c: [THALF + Math.cos(th) * 0.021, 0.0545, THALF + 0.002 + Math.sin(th) * 0.021], r: 0.011, s: 0.6 }; });
 const knife = (q, n, tan, seed, amp = 0.0012) => ({ op: 'spatula', c: q.toArray(), r: 0.0066, n: n.toArray(), dir: tan.toArray(), amp, seed });
 
 export async function phaseTartDecorate(s) {
@@ -365,6 +367,7 @@ export async function phaseTartDecorate(s) {
   loop.stop(0.2); h.remove();
   bagFill(s, [253, 250, 243], 0);
   bagHome(s);
+  c.vol.ops([...creaseOps(), ...creaseOps()]);
   // rough it up with the spatula: the photo's bear is all soft knife peaks
   s.say('Now rough it up with the spatula. Short strokes, all over. Bears are fluffy.', 'へらでざっくり。くまはふわふわ');
   const sp = k.p.Spatula, spHome = sp ? { pos: sp.position.clone(), quat: sp.quaternion.clone() } : null;
@@ -489,7 +492,7 @@ export async function skipTart(s, ph, order) {
     if (src[i]) src[i].visible = false;
   }
   if (idx <= at('decorate')) return;
-  await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i)), headOp(1)]);
+  await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i)), headOp(1), ...creaseOps(), ...creaseOps()]);
   // the palette knife, all over the head and the frill: short strokes in every direction, gentler on the face
   const ops = [], rnd = mulberry(77);
   for (let i = 0; i < 70; i++) {

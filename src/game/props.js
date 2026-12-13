@@ -164,7 +164,9 @@ export class PropKit {
     const berry = (m) => {
       const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.22, vertexColors: true });
       n.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSbY;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSbY = position.y;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSbY;').replace('#include <map_fragment>', `
           #ifdef USE_MAP
           vec3 ct = texture2D(map, vMapUv).rgb;
           float rr = max(ct.r, 1e-3);
@@ -174,10 +176,13 @@ export class PropKit {
           col = mix(col, vec3(0.5, 0.32, 0.07) * (0.55 + 0.6 * ct.g), seed);
           col = mix(col, vec3(0.52, 0.09, 0.07), leaf);
           // vertex colour = the hulled shoulder where the calyx was (build_tart.py): plain ripe red there
-          diffuseColor.rgb = mix(col, vec3(0.34, 0.012, 0.02) * (0.7 + 0.5 * ct.r), vColor.r);
+          // the berry stands on its hull cut (local y = 0, 3.6 cm tall): the lower third is where the calyx lay
+          float shz = max(vColor.r, 1.0 - smoothstep(0.009, 0.015, vSbY));
+          vec3 ripe = vec3(0.34, 0.012, 0.02) * (0.7 + 0.5 * ct.r);
+          diffuseColor.rgb = mix(col, mix(ripe, vec3(0.5, 0.32, 0.07) * 0.8, seed * 0.3), shz);
           #endif`).replace('#include <color_fragment>', '');
       };
-      n.customProgramCacheKey = () => 'strawberry-v5';
+      n.customProgramCacheKey = () => 'strawberry-v6';
       return n;
     };
     g.scene.traverse((o) => {

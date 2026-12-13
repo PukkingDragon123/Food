@@ -237,12 +237,12 @@ for poly in me.polygons:
         u, v = uvl[li].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
         k = (y * W + x) * 4; r, g = px[k], px[k + 1]
         vi = me.loops[li].vertex_index
-        leafy = g > r * 0.85 or (r < 0.5 and g > r * 0.6)      # green, olive, khaki, dead brown; not seeds or flesh
+        leafy = g > r * 0.85 or (r < 0.7 and g > r * 0.55)     # green, olive, khaki, dead brown; seeds are brighter
         lp[vi] += 1.0 if leafy else 0.0; ln[vi] += 1
 zt = max(v.co.z for v in me.vertices)
 mask = []
 for i, vt in enumerate(me.vertices):
-    near = 1.0 - min(1.0, max(0.0, (vt.co.z - cut_z) / (zt - cut_z) - 0.5) / 0.15)
+    near = 1.0 - min(1.0, max(0.0, (vt.co.z - cut_z) / (zt - cut_z) - 0.55) / 0.15)
     mask.append((lp[i] / ln[i] if ln[i] else 0.0) * near)
 adj = [[] for _ in me.vertices]
 for e in me.edges: a_, b_ = e.vertices; adj[a_].append(b_); adj[b_].append(a_)
@@ -252,7 +252,7 @@ ca = me.color_attributes.new('Shoulder', 'BYTE_COLOR', 'POINT')
 for i, m in enumerate(mask): ca.data[i].color = (m, m, m, 1.0)
 me.color_attributes.active_color = ca
 print('STRAWBERRY shoulder verts masked', sum(1 for m in mask if m > 0.5), 'of', len(mask))
-flesh = mat('StrawberryFlesh', color=(0.93, 0.55, 0.5), rough=0.45, sheen=0.2)
+flesh = mat('StrawberryFlesh', color=(0.6, 0.12, 0.1), rough=0.4, sheen=0.2)     # the cut: wet red flesh
 if len(src.data.materials) < 2: src.data.materials.append(flesh)
 mn, mx = bounds(src)
 S = 0.036 / (mx.z - mn.z)                             # a big 3.6 cm berry after hulling, the kind tarts get
