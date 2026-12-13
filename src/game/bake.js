@@ -3,6 +3,7 @@ import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { puffRise, puffFinish } from './puff.js';
+import { tartFinish } from './tart.js';
 
 /** Browning for a bake of `min` minutes at 170°C: 12 is golden, 8 pale, 16 dark. */
 export const bakeAmount = (min) => Math.min(1.7, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
@@ -47,8 +48,9 @@ function ovenBits(apt) {
 export async function phaseBake(s) {
   const apt = s.game.apartment, k = s.k, tray = k.p.Tray, N = apt.nodes;
   const bits = ovenBits(apt);
-  const puff = s.recipe === 'puff';
+  const puff = s.recipe === 'puff', tart = s.recipe === 'tart';
   if (puff) s.say('Toaster oven, one-ninety. And do NOT open the door.', 'トースターで190度。扉はあけないで');
+  else if (tart) s.say('One-eighty. Golden all over, no pale corners.', '180度。すみまできつね色に');
   else s.say('Into the toaster oven. One-seventy.', 'トースターへ。170度');
   await s.station('oven', { duration: 1.7 });
   // door
@@ -74,7 +76,7 @@ export async function phaseBake(s) {
   await s.station('ovenClose', { duration: 1.0 });
   // temperature: she sets it, the dial clicks round
   const temp = N.Oven_DialTemp, timer = N.Oven_DialTime;
-  const tTarget = -(((puff ? 190 : 170) - 80) / (250 - 80)) * (Math.PI * 1.5);
+  const tTarget = -(((puff ? 190 : tart ? 180 : 170) - 80) / (250 - 80)) * (Math.PI * 1.5);
   await tween(0.7, (e) => { temp.rotation.z = tTarget * e; }, ease.out);
   for (let i = 0; i < 4; i++) s.audio.play('knob', { vol: 0.25, rate: 1.2, delay: i * 0.1 });
   // timer: wind it by dragging around the knob; one minute per tick, 15 at most
@@ -107,7 +109,7 @@ export async function phaseBake(s) {
       onUp: () => {
         a0 = null;
         const m = Math.round(ang / PER);
-        if (m >= (puff ? 18 : 4)) { off(); res(m); }
+        if (m >= (puff ? 18 : tart ? 8 : 4)) { off(); res(m); }
         else if (m > 0) s.say(puff ? 'Longer. Choux needs time to set, or it collapses.' : 'Longer. Cookies are not toast.', puff ? 'もっと長く。しぼんじゃう' : 'もっと長く。トーストじゃないんだから');
       },
     });
@@ -135,7 +137,8 @@ export async function phaseBake(s) {
     if (puff && !risePend && rises < 4 && t > 0.12 + rises * 0.13) { risePend = true; puffRise(s, rises++).then(() => { risePend = false; }); }
     s.almonds?.setToast(Math.min(1, b / 1.1));
     if (puff && !spread && t > 0.8 && rises >= 4 && !risePend) { spread = true; puffFinish(s, amt); }
-    if (!puff && !spread && t > 0.5) {
+    if (tart && !spread && t > 0.5) { spread = true; tartFinish(s, amt); }
+    if (!puff && !tart && !spread && t > 0.5) {
       spread = true;
       const sp = (s.recipe === 'hedgehog' ? 0.03 : 0.05) * Math.min(1, minutes / 10);
       for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 }]).then(() => s.almonds?.follow(c, sp, 0.06));

@@ -158,18 +158,24 @@ export class PropKit {
   async _loadTart(aniso) {
     const g = await loadGLTF('/assets/models/tart.glb').catch(() => null);
     if (!g) return;
-    // the scan was shot in flat bright light: its texels run orange-pink. Ripe red, the pale shoulders kept.
+    // the scan was shot in flat bright light: its reds are near full scale, which tone mapping washes to pink. Take the
+    // scan's shading only and lay a ripe red under it; seeds stay gold; the leaf texels fused onto the hulled shoulder
+    // turn to the paler red of the flesh just under a hull.
     const berry = (m) => {
-      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.34, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 0.75, 0.7) });
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.22 });
       n.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
           #ifdef USE_MAP
-          vec4 ct = texture2D(map, vMapUv);
-          vec3 red = ct.rgb * vec3(0.8, 0.3, 1.3);
-          diffuseColor.rgb = mix(red, ct.rgb * vec3(0.95, 0.9, 0.85), smoothstep(0.42, 0.75, ct.g));
+          vec3 ct = texture2D(map, vMapUv).rgb;
+          float rr = max(ct.r, 1e-3);
+          float leaf = smoothstep(1.0, 1.3, ct.g / rr);
+          float seed = smoothstep(0.08, 0.22, ct.g - ct.b) * smoothstep(0.22, 0.45, ct.g / rr) * (1.0 - leaf);
+          vec3 col = vec3(0.30, 0.009, 0.017) * (0.45 + 0.9 * ct.r);
+          col = mix(col, vec3(0.5, 0.32, 0.07) * (0.55 + 0.6 * ct.g), seed);
+          diffuseColor.rgb = mix(col, vec3(0.52, 0.09, 0.07), leaf);
           #endif`);
       };
-      n.customProgramCacheKey = () => 'strawberry-v1';
+      n.customProgramCacheKey = () => 'strawberry-v2';
       return n;
     };
     g.scene.traverse((o) => {

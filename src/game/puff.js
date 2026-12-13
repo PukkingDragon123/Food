@@ -1271,3 +1271,5 @@ export async function skipPuff(s, ph) {
   if (idx <= order.indexOf('decorate')) return;
   await autoPuffFace(s);
 }
+
+export { bagHome, bagFill, bagOver, pearl, lookFor, CREAM };

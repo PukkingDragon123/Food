@@ -102,7 +102,14 @@ export const RECIPE_PUFF = {
     ['しぼって、クッキー生地をのせる', 'pipe; top with craquelin'], ['190度でふくらむまで焼く', 'bake until puffed'],
     ['横に切って、生クリームをホイップ', 'slice; whip the cream'], ['クリームであざらし、さくらんぼ', 'a cream seal, a cherry on top']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF };
+export const RECIPE_TART = {
+  title: 'いちごのくまタルト', en: 'strawberry bear tart', foot: 'へらでちょんちょん、ふわふわに',
+  items: [['薄力粉', 'cake flour', '120g'], ['バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['生クリーム', 'fresh cream', '200ml'], ['いちご', 'strawberries', '8こ']],
+  steps: [['バターと砂糖、たまご、粉でタルト生地', 'butter, sugar, egg, flour: sweet pastry'], ['うすくのばして型にしきこむ', 'roll thin, line the tin'],
+    ['底に穴をあけ、180度で焼く', 'dock the base, bake at 180'], ['クリームをこんもり絞る', 'pipe a dome of cream'],
+    ['いちごをぐるりと', 'strawberries all round'], ['クリームのくま、いちごの帽子', 'a cream bear, a strawberry hat']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();

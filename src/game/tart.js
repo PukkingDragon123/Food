@@ -1,0 +1,522 @@
+import * as THREE from 'three';
+import { DoughVolume } from '../food/dough.js';
+import { boardFrame, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
+import { tween, wait, arc, ease } from './motion.js';
+import { yaw, TABLE_Y } from './kitchen.js';
+import { bagHome, bagFill, bagOver, pearl, lookFor, CREAM } from './puff.js';
+import { B } from '../core/assets.js';
+
+/**
+ * Strawberry bear tart (the middle one in the photo): sweet pastry lined into a fluted tin, blind baked, a dome of
+ * whipped cream with hulled strawberries standing round it like a skirt, and a rough spatula-textured cream bear
+ * on top with round pink ears, chocolate-pearl eyes, a blush and one more strawberry on its head.
+ *
+ * The tart is one DoughVolume: pastry, then cream piped into it. The strawberries and pearls are real meshes
+ * parented to it, so they plate, photograph and get eaten with it.
+ */
+const V3 = THREE.Vector3;
+const TH = 0.00075, TN = [120, 118, 120], THALF = ((TN[0] - 1) * TH) / 2;
+// the tin as built in tools/blender/build_tart.py; the pastry sits a metal's thickness above its origin
+const TIN = { rb: 0.0305, rt: 0.0362, H: 0.0201, base: 0.00042, nf: 22, af: 0.0015 };
+const T = 0.0032;                                   // pastry thickness
+const PASTRY = [238, 216, 172];
+const PINK = [238, 150, 150, 230];
+const shellOp = (o = {}) => ({ op: 'tartShell', c: [THALF, 0, THALF], rb: TIN.rb, rt: TIN.rt, H: TIN.H, T, nf: TIN.nf, af: TIN.af, color: PASTRY, seed: 5, ...o });
+const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15 });
+// the cream dome inside the shell, and the bear's head on it
+const MOUND = { c: [THALF, 0.012, THALF], r: [0.026, 0.036, 0.026] };
+const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
+const HEAD = { c: [THALF, 0.062, THALF + 0.002], r: [0.0225, 0.0195, 0.0215] };
+const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, k: 0.004, seed: 13 });
+// a frill of cream laid over the strawberries' shoulders, all the way round under the head
+const COLLAR_N = 12;
+function collarOp(i) {
+  const th = (i / COLLAR_N) * Math.PI * 2 + 0.1, j = Math.sin(i * 12.9898) * 0.5;
+  const rr = 0.0195 + j * 0.0016, y = 0.0425 + Math.sin(i * 4.1) * 0.0012;
+  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0098 + j * 0.001, 0.0072, 0.0098 - j * 0.001], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, k: 0.003, seed: 31 + i };
+}
+const ray = new THREE.Raycaster();
+const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+function newTart(s, tin) {
+  const holder = new THREE.Group();
+  tin.add(holder);
+  holder.position.set(0, TIN.base, 0);
+  const v = new DoughVolume(TN, TH);
+  v.group.position.set(-THALF, 0, -THALF);
+  holder.add(v.group);
+  const c = { vol: v, holder, shape: 'strawberry bear tart', face: new V3(0, 0, 1), decor: [], berries: [] };
+  s.state.cookies = [c];
+  return c;
+}
+
+/** a hulled strawberry seated on the cream: its cut face on the surface, tip along dir */
+function berry(s, c, at, dir, scale = 1) {
+  const b = s.k.kit.make('FreshStrawberry');
+  b.userData.prop = 'FreshStrawberry';
+  b.scale.setScalar(scale);
+  b.position.copy(at);
+  b.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir.clone().normalize()).multiply(yaw(Math.random() * 360));   // spun on its own axis
+  c.vol.mesh.add(b);
+  c.decor.push(b); c.berries.push(b);
+  return b;
+}
+/** where a skirt strawberry goes for an angle round the dome: its cut shoulder high against the cream, leaning on the
+ *  dome, the tip out past the rim (the photo's berries stand on the rim and flare out like a skirt) */
+const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0193, 0.0414, THALF + Math.sin(th) * 0.0193), dir: new V3(Math.cos(th) * 0.74, -0.67, Math.sin(th) * 0.74) });
+
+/** a point on the head, seen from the front at (x, y) volume-local, with its normal */
+function frontPoint(c, x, y) {
+  const m = c.vol.mesh; m.updateWorldMatrix(true, false);
+  const o = m.localToWorld(new V3(x, y, THALF + 0.08)), d = m.localToWorld(new V3(x, y, THALF - 1)).sub(o).normalize();
+  ray.set(o, d);
+  const h = ray.intersectObject(m, false)[0];
+  return h ? { p: m.worldToLocal(h.point.clone()), n: h.face.normal.clone().normalize() } : null;
+}
+
+/** where the tin waits on the table beside the board */
+const tinSpot = (s) => boardFrame(s).center.clone().add(new V3(0.2, 0, 0.02)).setY(TABLE_Y);
+
+// ------------------------------------------------------------------ 1. line the tin
+export async function phaseTartLine(s) {
+  const k = s.k, tin = k.p.TartTin, pin = k.p.RollingPin, v = s.sheet;
+  const { center, top: boardY } = boardFrame(s);
+  await s.view(k.frame(center.clone().add(new V3(0.1, 0, 0)), { back: 0.42, up: 0.4, fov: 40 }), { duration: 1.2 });
+  s.say('The tin. Over here, next to the pastry.', 'タルト型をこっちへ');
+  let h = s.hint('tart tin', 'タルト型', () => tin.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 34 });
+  await s.click(tin, 'tart tin', 'タルト型');
+  h.remove();
+  await arc(tin, { pos: tinSpot(s), quat: yaw(0) }, { dur: 1.0, height: 0.14, squash: 0.03 });
+  k.scene.attach(tin);
+  s.audio.play('tray', { vol: 0.25, rate: 1.7 });
+  // lift the sheet on the pin: a disc of it comes away and drapes over the tin
+  s.say('Roll it round the pin and lay it over. Do not stretch it.', '麺棒に巻いて、型にかぶせて。のばさないで');
+  h = s.hint('click the pastry', '生地をクリック', () => s.sheetPivot.position.clone().add(new V3(0.0, 0.04, 0.0)), { offset: [20, -30] });
+  const hit = await new Promise((res) => {
+    const off = s.input.on((t) => { if (t !== 'up') return; const r = rayHit(s, [v.mesh]); if (r) { off(); res(r); } });
+  });
+  h.remove();
+  const L = toLocal(v, hit.point);
+  const pinHome = { pos: pin.position.clone(), quat: pin.quaternion.clone() };
+  await arc(pin, { pos: hit.point.clone().setY(boardY + 0.02), quat: yaw(90) }, { dur: 0.7, height: 0.08, squash: 0 });
+  s.audio.play('cloth', { vol: 0.3, rate: 0.8 });
+  const c = newTart(s, tin);
+  await Promise.all([
+    v.ops([{ op: 'carve', a: [L.x, -0.02, L.z], b: [L.x, 0.04, L.z], r: 0.047, k: 0.002 }]),
+    c.vol.create([shellOp({ drape: true, flap: 0.007 })]),
+  ]);
+  sucree(c.vol, true);
+  c.holder.visible = false;
+  await arc(pin, { pos: tin.position.clone().add(new V3(0, 0.05, 0)), quat: yaw(90) }, { dur: 0.8, height: 0.06, squash: 0 });
+  c.holder.visible = true;
+  squash(c.holder, 0.1, 0.4);
+  s.audio.play('knead', { vol: 0.3, rate: 1.4 });
+  arc(pin, pinHome, { dur: 0.9, height: 0.1, squash: 0 }).then(() => k.scene.attach(pin));
+  // press it into the flutes: round the rim, the pastry settles in where the finger goes
+  const T0 = tin.getWorldPosition(new V3());
+  await s.view(k.frame(T0.clone().add(new V3(0, 0.015, 0)), { back: 0.2, up: 0.2, fov: 36 }), { duration: 1.0 });
+  s.say('Now press it into the corners. All the way round. Gently.', 'ふちに沿って、すみまで押しこむ。そっと');
+  const g = s.ov.gesture('circle', { anchor: () => T0.clone().add(new V3(0, 0.02, 0)), size: 70 });
+  h = s.hint('drag round the rim', 'ふちをなぞる', () => T0.clone().add(new V3(0.05, 0.03, 0)), { offset: [20, -20] });
+  const bins = new Float32Array(32);
+  const rimY = T0.y + TIN.base + TIN.H;
+  let last = null, pend = false;
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
+  await new Promise((res) => {
+    const off = s.game.engine.add(() => {
+      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY, 0)) : null;
+      if (!p) { last = null; loop.set(0, 0.1); return; }
+      const lp = tin.worldToLocal(p.clone());
+      if (Math.hypot(lp.x, lp.z) > 0.075) { last = null; return; }
+      const a = Math.atan2(lp.z, lp.x);            // the worker's angle round the tin
+      loop.set(0.25, 0.05);
+      if (last !== null && !pend) {
+        let da = Math.atan2(Math.sin(a - last), Math.cos(a - last));
+        if (Math.abs(da) > 0.02) {
+          da = Math.max(-0.5, Math.min(0.5, da));
+          pend = true;
+          c.vol.ops([shellOp({ flap: 0.007, a0: last, a1: last + da, t: 0.55, soft: 0.3 })]).then(() => { pend = false; });
+          for (let b = 0; b < 32; b++) {
+            const ba = (b / 32) * Math.PI * 2 - Math.PI;
+            const dd = Math.atan2(Math.sin(ba - (last + da / 2)), Math.cos(ba - (last + da / 2)));
+            if (Math.abs(dd) < Math.abs(da) / 2 + 0.12) bins[b] = Math.min(2, bins[b] + 1);
+          }
+          last = a;
+          if (bins.every((x) => x >= 1.5)) { off(); res(); }
+        }
+      } else if (last === null) last = a;
+    });
+  });
+  loop.stop(0.2);
+  g.remove(); h.remove();
+  await c.vol.ops([shellOp({ flap: 0.007 })]);            // whatever the finger missed settles too
+  s.say('Good. Now the pin across the top: it trims itself.', 'いいね。麺棒を上でころがすと、ふちが切れる');
+  // trim: roll the pin over the rim
+  await arc(pin, { pos: T0.clone().add(new V3(-0.07, TIN.H + 0.008, 0)), quat: yaw(0) }, { dur: 0.8, height: 0.08, squash: 0 });
+  const gd = s.ov.gesture('back-forth', { anchor: () => T0.clone().add(new V3(0, 0.03, 0)), size: 60 });
+  h = s.hint('drag the pin across', '麺棒をころがす', () => T0.clone().add(new V3(0, 0.05, 0)), { offset: [20, -30] });
+  let reach = -0.07;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY + 0.008, 0)) : null;
+      if (p) reach = Math.max(reach, Math.min(0.075, tin.worldToLocal(p.clone()).x));
+      const want = T0.clone().add(new V3(reach, TIN.base + TIN.H + 0.017, 0));
+      pin.position.lerp(want, 1 - Math.exp(-dt * 14));
+      pin.rotation.x += dt * (p ? 6 : 0);
+      if (reach >= 0.07) { off(); res(); }
+    });
+  });
+  gd.remove(); h.remove();
+  s.audio.play('butter_knife', { vol: 0.5, rate: 1.2 });
+  await c.vol.ops([shellOp({})]);
+  // scraps fall off the rim: a few crumbs
+  for (let i = 0; i < 14; i++) s.bowl._spawnDust?.(T0.clone().add(new V3(Math.cos(i) * 0.04, TIN.H, Math.sin(i) * 0.04)), 1, 0.02);
+  s.audio.play('crumbs', { vol: 0.35 });
+  arc(pin, pinHome, { dur: 0.9, height: 0.12, squash: 0 }).then(() => k.scene.attach(pin));
+  // dock the base so it does not balloon
+  s.say('Holes in the bottom with the skewer, or it puffs up like a pillow.', '底に竹串で穴を。でないと、ふくらむ');
+  const sk = k.p.Skewer;
+  const skHome = sk ? { pos: sk.position.clone(), quat: sk.quaternion.clone() } : null;
+  h = s.hint('click the base, a few times', '底を何回かクリック', () => T0.clone().add(new V3(0.0, 0.02, 0)), { offset: [30, -30] });
+  let holes = 0;
+  await new Promise((res) => {
+    const off = s.input.on(async (t) => {
+      if (t !== 'up') return;
+      const r = rayHit(s, [c.vol.mesh]);
+      if (!r) return;
+      const q = c.vol.mesh.worldToLocal(r.point.clone());
+      if (Math.hypot(q.x - THALF, q.z - THALF) > 0.026 || q.y > T + 0.002) return;
+      holes++;
+      if (sk) { sk.position.copy(r.point).add(new V3(0, 0.06, 0)); sk.quaternion.setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2 * 0); k.scene.attach(sk); tween(0.18, (e) => { sk.position.y = r.point.y + 0.06 - e * 0.012; }, ease.out); }
+      s.audio.play('knead', { vol: 0.15, rate: 2.2 });
+      c.vol.ops([{ op: 'carve', a: [q.x, 0.0003, q.z], b: [q.x, T + 0.001, q.z], r: 0.00055, k: 0.0002 }]);
+      if (holes >= 7) { off(); res(); }
+    });
+  });
+  h.remove();
+  if (sk && skHome) arc(sk, skHome, { dur: 0.7, height: 0.08, squash: 0 }).then(() => k.scene.attach(sk));
+  s.say('Into the oven it goes. Tray.', '天板にのせて、オーブンへ');
+  await trayToTable(s);
+  await arc(tin, { pos: k.p.Tray.localToWorld(traySlots(s)[4].local.clone()), quat: yaw(0) }, { dur: 1.0, height: 0.12, squash: 0.02 });
+  k.p.Tray.attach(tin);
+  s.audio.play('tray', { vol: 0.3, rate: 1.5 });
+  s.game.profile.stat('tart_lined');
+}
+
+/** the oven's end for a blind-baked shell: no spread, a little shrink from the rim */
+export function tartFinish(s, amount) {
+  const c = s.state.cookies[0];
+  return c.vol.ops([{ op: 'finishBake', amount, spread: 0, sink: 0.015 }]).then(() => sucree(c.vol, false));
+}
+
+// ------------------------------------------------------------------ 2. cream dome
+/** butter, eggs and cream go back to the counter so the tart has the front of the table to itself */
+const COUNTER = { Butter: [2.27, 2.84, -12], Eggs: [1.95, 2.88, 4], CreamJug: [2.25, 3.0, 160] };
+async function tartToFront(s, animate = true) {
+  const k = s.k, tin = k.p.TartTin;
+  const spot = B(1.6, 1.47, TABLE_Y);
+  const moves = [];
+  for (const [name, [x, y, deg]] of Object.entries(COUNTER)) {
+    const o = k.p[name];
+    if (!o || o.position.distanceTo(spot) > 0.3) continue;
+    const goal = { pos: B(x, y, 0.85), quat: yaw(deg) };
+    k.scene.attach(o);
+    if (animate) moves.push(arc(o, goal, { dur: 0.9, height: 0.15, squash: 0.03 }));
+    else { o.position.copy(goal.pos); o.quaternion.copy(goal.quat); }
+  }
+  await Promise.all(moves);
+  if (tin.getWorldPosition(new V3()).distanceTo(spot) > 0.01) {
+    await arc(tin, { pos: spot, quat: yaw(0) }, { dur: 1.0, height: 0.12, squash: 0.02 });
+    k.scene.attach(tin);
+  }
+  return spot;
+}
+
+export async function phaseTartFill(s) {
+  const k = s.k, bag = k.p.PipingBag, c = s.state.cookies[0];
+  s.say('Cream into the bag. Then a dome in the tart, high in the middle.', 'クリームを袋に。タルトにこんもり');
+  let h = s.hint('piping bag', '絞り袋', () => bag.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 40 });
+  await s.click(bag, 'piping bag', '絞り袋');
+  h.remove();
+  await bagOver(s, s.bowl.center(), { height: 0.09 });
+  await tween(1.0, (e) => bagFill(s, [253, 250, 243], e), ease.inOut);
+  await s.bowl.vol.ops([{ op: 'clear' }]);
+  const spot = await tartToFront(s);
+  await s.view(k.frame(spot.clone().add(new V3(0, 0.03, 0)), { back: 0.22, up: 0.17, fov: 36 }), { duration: 1.2 });
+  await arc(bag, { pos: c.holder.localToWorld(new V3(0, 0.06, 0)), quat: bag.quaternion.clone() }, { dur: 0.7, height: 0.05, squash: 0 });
+  h = s.hint('hold to pipe', '押して絞る', () => c.holder.localToWorld(new V3(0.045, 0.04, 0)), { offset: [20, -20] });
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
+  let kk = 0.3, pend = false, held = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const on = s.input.down;
+      loop.set(on ? 0.35 : 0, 0.05);
+      const top = MOUND.c[1] + MOUND.r[1] * kk;
+      bag.position.lerp(c.holder.localToWorld(new V3(Math.sin(held * 5) * 0.01 * (1 - kk), top + 0.016, Math.cos(held * 5) * 0.01 * (1 - kk))), 1 - Math.exp(-dt * 10));
+      if (on) {
+        held += dt;
+        bagFill(s, [253, 250, 243], 1 - Math.min(1, held / 4) * 0.6);
+        if (!pend) { kk = Math.min(1, kk + dt * 0.5); pend = true; c.vol.ops([moundOp(kk)]).then(() => { pend = false; }); }
+      }
+      if (kk >= 1 && !pend) { off(); res(); }
+    });
+  });
+  loop.stop(0.2);
+  h.remove();
+  await c.vol.ops([{ op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
+  s.audio.play('squeeze', { vol: 0.3, rate: 1.3 });
+  bag.position.add(new V3(0, 0.03, 0));
+  s.say('Keep the bag. There is a bear coming.', '袋はそのまま。このあと、くまをつくる');
+}
+
+// ------------------------------------------------------------------ 3. strawberries round it
+export async function phaseTartBerries(s) {
+  const k = s.k, c = s.state.cookies[0], bowl = k.p.FreshStrawberries;
+  const P = c.holder.getWorldPosition(new V3());
+  await s.view(k.frame(P.clone().add(new V3(0, 0.03, 0)), { back: 0.24, up: 0.2, fov: 36 }), { duration: 1.0 });
+  s.say('Strawberries round the cream. Points out, like a skirt.', 'クリームのまわりにいちご。先を外に、スカートみたいに');
+  const left = () => Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name) && o.visible);
+  // faint pencil marks where they look good
+  const guides = new THREE.Group();
+  const gm = new THREE.MeshBasicMaterial({ color: 0x4a3a2e, transparent: true, opacity: 0.4, depthWrite: false });
+  for (let i = 0; i < 7; i++) {
+    const th = (i / 7) * Math.PI * 2 + 0.25, sk = skirt(th);
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.0052, 0.0057, 24), gm);
+    m.position.copy(sk.at).addScaledVector(sk.dir, 0.006); m.lookAt(m.position.clone().add(new V3(Math.cos(th), 0.6, Math.sin(th))));
+    guides.add(m);
+  }
+  c.vol.mesh.add(guides);
+  const h = s.hint('click round the cream', 'クリームのまわりをクリック', () => P.clone().add(new V3(0.05, 0.05, 0)), { offset: [20, -20] });
+  let placed = 0, done = false;
+  const doneOff = k.clickable(k.p.TartTin.body || k.p.TartTin, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 5) done = true; } });
+  const offIn = s.input.on(async (t) => {
+    if (t !== 'up' || done) return;
+    const r = rayHit(s, [c.vol.mesh]);
+    if (!r) return;
+    const q = c.vol.mesh.worldToLocal(r.point.clone());
+    const th = Math.atan2(q.z - THALF, q.x - THALF);
+    if (c.berries.some((b) => { const a = Math.atan2(b.position.z - THALF, b.position.x - THALF); return Math.abs(Math.atan2(Math.sin(a - th), Math.cos(a - th))) < 0.55; })) {
+      s.say('Squashed. Give them room.', 'つぶれちゃう。間をあけて'); return;
+    }
+    const src = left().pop();
+    const sk = skirt(th + (Math.random() - 0.5) * 0.06);
+    const b = berry(s, c, sk.at, sk.dir, 1.0 + Math.random() * 0.07);
+    const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
+    k.scene.attach(b);
+    if (src) { src.getWorldPosition(b.position); src.visible = false; } else bowl.getWorldPosition(b.position);
+    arc(b, goal, { dur: 0.6, height: 0.08, squash: 0.05 }).then(() => {
+      c.vol.mesh.attach(b);
+      s.audio.play('squeeze', { vol: 0.22, rate: 1.6 + Math.random() * 0.3 });
+      c.vol.ops([{ op: 'press', c: [sk.at.x, sk.at.y, sk.at.z], r: 0.006, amt: 0.08, floor: 0 }]);
+    });
+    placed++;
+    if (placed === 3) s.say('Lovely. Keep going round.', 'いいね。ぐるっと');
+    if (placed >= 8) done = true;
+  });
+  await new Promise((res) => { const poll = s.game.engine.add(() => { if (done) { poll(); res(); } }); });
+  await wait(0.7);
+  offIn(); doneOff(); h.remove(); guides.removeFromParent();
+  s.game.profile.stat('strawberries', placed);
+}
+
+// ------------------------------------------------------------------ 4. the bear
+const FACE = { eyes: [[-0.0049, 0.0642, 0.00105], [0.0049, 0.0642, 0.00105]], nose: [[0, 0.0607, 0.00092]], blush: [[-0.0088, 0.0588], [0.0088, 0.0588]] };
+const EARS = [[-0.0142, 0.0772], [0.0142, 0.0772]];
+/** one pass of the palette knife at q (volume-local) on a surface with normal n, moving along tan */
+const knife = (q, n, tan, seed, amp = 0.0011) => ({ op: 'spatula', c: q.toArray(), r: 0.0058, n: n.toArray(), dir: tan.toArray(), amp, seed });
+
+export async function phaseTartDecorate(s) {
+  const k = s.k, c = s.state.cookies[0], bag = k.p.PipingBag;
+  const P = c.holder.getWorldPosition(new V3());
+  await s.view(k.frame(P.clone().add(new V3(0, 0.055, 0)), { back: 0.24, up: 0.09, fov: 34 }), { duration: 1.2 });
+  s.game.engine.focus(0.24, 0.08, 1.2);
+  // a frill of cream over the strawberries' shoulders, round and round
+  s.say('First a frill of cream over the strawberry tops. Hold, and go round.', 'いちごの上にクリームのフリル。押して、ぐるっと');
+  let h = s.hint('hold to pipe round', '押してぐるっと絞る', () => c.holder.localToWorld(new V3(0.04, 0.05, 0)), { offset: [20, -20] });
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
+  let pend = false, ci = 0, ct = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const on = s.input.down;
+      loop.set(on ? 0.35 : 0, 0.05);
+      const o = collarOp(Math.min(ci, COLLAR_N - 1));
+      bag.position.lerp(c.vol.mesh.localToWorld(new V3(o.c[0], o.c[1] + 0.016, o.c[2])), 1 - Math.exp(-dt * 8));
+      if (on) ct += dt;
+      if (on && !pend && ct > 0.22 && ci < COLLAR_N) { ct = 0; pend = true; bagFill(s, [253, 250, 243], 0.4 * (1 - ci / COLLAR_N)); c.vol.ops([collarOp(ci++)]).then(() => { pend = false; }); }
+      if (ci >= COLLAR_N && !pend) { off(); res(); }
+    });
+  });
+  h.remove();
+  // the head: a big round of cream on the dome
+  s.say('A head. Big and round, on top.', 'てっぺんに、大きくまるい頭');
+  h = s.hint('hold to pipe the head', '押して頭を絞る', () => c.holder.localToWorld(new V3(0.04, 0.075, 0)), { offset: [20, -20] });
+  let kk = 0.3;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const on = s.input.down;
+      loop.set(on ? 0.35 : 0, 0.05);
+      bag.position.lerp(c.holder.localToWorld(new V3(0, HEAD.c[1] + HEAD.r[1] * kk + 0.014, 0.002)), 1 - Math.exp(-dt * 10));
+      if (on && !pend) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, [253, 250, 243], 0.4 * (1 - kk)); c.vol.ops([headOp(kk)]).then(() => { pend = false; }); }
+      if (kk >= 1 && !pend) { off(); res(); }
+    });
+  });
+  loop.stop(0.2); h.remove();
+  bagFill(s, [253, 250, 243], 0);
+  bagHome(s);
+  // rough it up with the spatula: the photo's bear is all soft knife peaks
+  s.say('Now rough it up with the spatula. Short strokes, all over. Bears are fluffy.', 'へらでざっくり。くまはふわふわ');
+  const sp = k.p.Spatula, spHome = sp ? { pos: sp.position.clone(), quat: sp.quaternion.clone() } : null;
+  h = s.hint('drag over the cream', 'クリームをなでる', () => c.holder.localToWorld(new V3(0.04, 0.075, 0)), { offset: [20, -20] });
+  const gd = s.ov.gesture('back-forth', { anchor: () => c.holder.localToWorld(new V3(0, 0.065, 0.02)), size: 50 });
+  let dabs = 0, lastP = null;
+  await new Promise((res) => {
+    const off = s.game.engine.add(() => {
+      if (!s.input.down) { lastP = null; return; }
+      const r = rayHit(s, [c.vol.mesh]);
+      if (!r || pend) return;
+      const q = c.vol.mesh.worldToLocal(r.point.clone());
+      if (q.y < 0.036) return;
+      if (sp) { sp.position.copy(r.point).add(new V3(0, 0.012, 0.01)); sp.quaternion.setFromEuler(new THREE.Euler(-0.9, 0, 0.3)); }
+      if (lastP && lastP.distanceTo(q) < 0.0025) return;
+      const tan = lastP ? q.clone().sub(lastP).normalize() : new V3(1, 0, 0);
+      lastP = q.clone();
+      pend = true;
+      dabs++;
+      c.vol.ops([knife(q, r.face.normal.clone(), tan, Math.random() * 100)]).then(() => { pend = false; });
+      if (dabs % 4 === 0) s.audio.play('squeeze', { vol: 0.08, rate: 2 + Math.random() * 0.4 });
+      if (dabs >= 46) { off(); res(); }
+    });
+  });
+  gd.remove(); h.remove();
+  if (sp && spHome) arc(sp, spHome, { dur: 0.8, height: 0.1, squash: 0 }).then(() => k.scene.attach(sp));
+  // ears
+  s.say('Two round ears.', 'まるい耳をふたつ');
+  for (const [x, y] of EARS) {
+    const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
+    const hh = s.hint('ear', '耳', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
+    await s.click(c.holder, 'ear', '耳', { lift: 0 });
+    hh.remove();
+    await c.vol.ops(earOps(fp));
+    s.audio.play('squeeze', { vol: 0.2, rate: 1.8 });
+  }
+  // face: chocolate pearls, blush
+  s.say('Chocolate eyes, a nose, and pink cheeks.', 'チョコの目と鼻、ピンクのほっぺ');
+  for (const [part, pts] of [['eyes', FACE.eyes], ['nose', FACE.nose]]) for (const [x, y, r] of pts) {
+    const fp = frontPoint(c, THALF + x, y);
+    if (!fp) continue;
+    const hh = s.hint(part === 'nose' ? 'nose' : 'eye', part === 'nose' ? '鼻' : '目', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 10 });
+    await s.click(c.holder, part, part === 'nose' ? '鼻' : '目', { lift: 0 });
+    hh.remove();
+    pearl(c, fp.p, fp.n, r, part === 'nose');
+    s.audio.play('chocolate_snap', { vol: 0.15, rate: 1.8 });
+  }
+  for (const [x, y] of FACE.blush) {
+    const fp = frontPoint(c, THALF + x, y);
+    if (!fp) continue;
+    const hh = s.hint('cheek', 'ほっぺ', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
+    await s.click(c.holder, 'cheek', 'ほっぺ', { lift: 0 });
+    hh.remove();
+    await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.0042, paint: PINK, strength: 0.7, mat: 3 }]);
+    s.audio.play('cloth', { vol: 0.1, rate: 1.9 });
+  }
+  // one more strawberry, on its head
+  s.say('And a strawberry hat.', 'いちごの帽子');
+  const bowl = k.p.FreshStrawberries;
+  h = s.hint('strawberries', 'いちご', () => bowl.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { circle: 34 });
+  await s.click(bowl, 'strawberries', 'いちご');
+  h.remove();
+  await topBerry(s, c, true);
+  s.game.engine.focus(1.2, 0.5, 0);
+  s.say('Look at that face.', 'この顔、見て');
+}
+
+function earOps(fp) {
+  const n = fp.n.clone().setZ(Math.max(fp.n.z, 0.1)).normalize();
+  const cc = fp.p.clone().addScaledVector(n, 0.002);
+  const front = cc.clone().add(new V3(0, 0, 0.0034)).addScaledVector(n, 0.0008);
+  return [
+    { op: 'ball', c: cc.toArray(), r: [0.0058, 0.006, 0.0042], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0016, seed: 21 },
+    { op: 'paintBrush', c: front.toArray(), r: 0.0034, paint: PINK, strength: 0.85, mat: 3 },
+  ];
+}
+
+async function topBerry(s, c, animate) {
+  const at = new V3(THALF + 0.001, HEAD.c[1] + HEAD.r[1] - 0.003, THALF + 0.001);
+  const b = berry(s, c, at, new V3(0.08, 1, 0.05), 0.62);
+  if (animate) {
+    const bowl = s.k.p.FreshStrawberries;
+    const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
+    const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name) && o.visible).pop();
+    s.k.scene.attach(b);
+    if (src) { src.getWorldPosition(b.position); src.visible = false; }
+    await arc(b, goal, { dur: 0.7, height: 0.1, squash: 0.05 });
+    c.vol.mesh.attach(b);
+    s.audio.play('squeeze', { vol: 0.2, rate: 1.7 });
+  }
+}
+
+// ------------------------------------------------------------------ dev: build the state for a later phase
+export async function skipTart(s, ph, order) {
+  const idx = order.indexOf(ph), at = (p) => order.indexOf(p);
+  const k = s.k, tin = k.p.TartTin, tray = k.p.Tray;
+  if (idx <= at('line')) return;
+  s.sheet && (s.sheet.group.visible = false);
+  tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
+  tin.position.copy(tray.localToWorld(traySlots(s)[4].local.clone())); tin.quaternion.copy(yaw(0)); tray.attach(tin);
+  const c = newTart(s, tin);
+  await c.vol.create([shellOp({})]);
+  sucree(c.vol, true);
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3, r = 0.008 + (i % 3) * 0.006; await c.vol.ops([{ op: 'carve', a: [THALF + Math.cos(a) * r, 0.0003, THALF + Math.sin(a) * r], b: [THALF + Math.cos(a) * r, T + 0.001, THALF + Math.sin(a) * r], r: 0.00055, k: 0.0002 }]); }
+  if (idx <= at('bake')) return;
+  const { bakeAmount } = await import('./bake.js');
+  const amt = bakeAmount(12);
+  await c.vol.ops([{ op: 'prepBake' }], { nomesh: true });
+  await tartFinish(s, amt);
+  const u = c.vol.material.userData.uniforms; u.uBake.value = amt; u.uDone.value = 1;
+  s.state.bake = { minutes: 15, amount: amt };
+  if (idx <= at('whip')) return;
+  s.bowl.vol.group.visible = false;
+  await tartToFront(s, false);
+  await c.vol.ops([moundOp(1), { op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
+  if (idx <= at('berries')) return;
+  const bowl = k.p.FreshStrawberries;
+  const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
+  for (let i = 0; i < 7; i++) {
+    const sk = skirt((i / 7) * Math.PI * 2 + 0.25);
+    berry(s, c, sk.at, sk.dir, 1.0 + (i % 3) * 0.035);
+    if (src[i]) src[i].visible = false;
+  }
+  if (idx <= at('decorate')) return;
+  await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i)), headOp(1)]);
+  // the palette knife, all over the head and the frill: short strokes in every direction, gentler on the face
+  const ops = [], rnd = mulberry(77);
+  for (let i = 0; i < 70; i++) {
+    const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.45, rr = Math.sqrt(Math.max(0, 1 - yN * yN));
+    const n = new V3(Math.cos(a) * rr, yN, Math.sin(a) * rr);
+    const q = new V3(...HEAD.c).add(new V3(n.x * HEAD.r[0], n.y * HEAD.r[1], n.z * HEAD.r[2]));
+    const t0 = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(n).normalize();
+    const face = n.z > 0.6 && Math.abs(n.y) < 0.45 && Math.abs(n.x) < 0.6;
+    ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0005 : 0.0011));
+  }
+  for (let i = 0; i < 26; i++) {
+    const th = rnd() * Math.PI * 2, rr = 0.022 + rnd() * 0.006;
+    const n = new V3(Math.cos(th) * 0.8, 0.6, Math.sin(th) * 0.8).normalize();
+    const q = new V3(THALF + Math.cos(th) * rr, 0.0415 + rnd() * 0.004, THALF + Math.sin(th) * rr);
+    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.6, Math.cos(th)), rnd() * 100, 0.0012));
+  }
+  await c.vol.ops(ops);
+  for (const [x, y] of EARS) {
+    const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
+    await c.vol.ops(earOps(fp));
+  }
+  for (const [part, pts] of [['eyes', FACE.eyes], ['nose', FACE.nose]]) for (const [x, y, r] of pts) {
+    const fp = frontPoint(c, THALF + x, y);
+    if (fp) pearl(c, fp.p, fp.n, r, part === 'nose');
+  }
+  for (const [x, y] of FACE.blush) {
+    const fp = frontPoint(c, THALF + x, y);
+    if (fp) await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.0042, paint: PINK, strength: 0.7, mat: 3 }]);
+  }
+  await topBerry(s, c, false);
+  if (src[7]) src[7].visible = false;
+}

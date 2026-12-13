@@ -23,7 +23,7 @@ bpy.context.object.data.materials.append(gm)
 l = bpy.data.lights.new('Key', 'AREA'); l.size = 1.2; l.energy = 260; l.color = (1, 0.93, 0.84)
 o = bpy.data.objects.new('Key', l); o.location = (0.4, -1.4, 1.6); o.rotation_euler = (math.radians(50), 0, math.radians(-15)); sc.collection.objects.link(o)
 cam_d = bpy.data.cameras.new('Cam'); cam = bpy.data.objects.new('Cam', cam_d); sc.collection.objects.link(cam); sc.camera = cam
-cam_d.dof.use_dof = False
+cam_d.dof.use_dof = False; cam_d.clip_start = 0.002
 OUT = os.environ.get('OUTDIR', '/tmp')
 for s in shots:
     n, p, t, lens = s.split(':')

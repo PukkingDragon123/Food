@@ -2,9 +2,9 @@
 
   Prop_TartTin      modelled here: a pressed tinplate tart tin, 22 rounded flutes, rolled rim; the pastry is pressed
                     into it. Origin at the centre of the base, the wall rising along +z (three.js +y).
-  Prop_Strawberry   Sketchfab "Single Strawberry" (Andrei_Alexandrescu, CC BY), hulled: the calyx is cut off and the
+  Prop_FreshStrawberry Sketchfab "Single Strawberry" (Andrei_Alexandrescu, CC BY), hulled: the calyx is cut off and the
                     cut capped with pale flesh. Origin at the cut, the tip along +z.
-  Prop_Strawberries six more in Poly Haven's wooden_bowl_01, waiting on the counter.
+  Prop_FreshStrawberries six more in Poly Haven's wooden_bowl_01, waiting on the counter.
   Prop_Blueberry    Sketchfab "Gourmet Blueberry" (inciprocal.com, CC BY), scaled to a real 13 mm berry.
 
 run: blender -b --factory-startup --python tools/blender/build_tart.py
@@ -172,21 +172,10 @@ print('STRAWBERRY green loops', gn, 'of', nl, 'green mean z', round(gz / max(gn,
 if gn and gz / gn > allz / nl:
     src.data.transform(Matrix.Rotation(math.pi, 4, 'X'))
 mn, mx = bounds(src)
-# the calyx leaves lie back over the shoulders: take every green face, then the cut below takes the stem end
-greenf = set()
-for poly in src.data.polygons:
-    gcount = 0
-    for li in poly.loop_indices:
-        u, v = uv[li].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
-        k = (y * W + x) * 4
-        if px[k + 1] > px[k] * 1.05: gcount += 1
-    if gcount * 2 >= len(poly.loop_indices): greenf.add(poly.index)
-bm = bmesh.new(); bm.from_mesh(src.data); bm.faces.ensure_lookup_table()
-bmesh.ops.delete(bm, geom=[bm.faces[i] for i in greenf], context='FACES')
-bm.to_mesh(src.data); bm.free()
-print('STRAWBERRY leaf faces removed', len(greenf))
-# hull: cut the calyx off at 14% of the length from the shoulder end and cap the cut
-cut_z = mn.z + (mx.z - mn.z) * 0.14
+# hull: the scan is one closed skin with the calyx fused onto the shoulders, so the leaves cannot be peeled off as
+# faces (that leaves holes). Slice the stem end off flat at 15%, cap it, and iron the leaf relief out of the shoulder;
+# the leaves' green texels are recoloured in the shader (props.js) and the shoulder sits in cream anyway.
+cut_z = mn.z + (mx.z - mn.z) * 0.15
 bm = bmesh.new(); bm.from_mesh(src.data)
 geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
 res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, cut_z), plane_no=(0, 0, 1), clear_inner=True)
@@ -212,6 +201,28 @@ fill_mat_index = 1
 for f in cap['faces']:
     f.material_index = fill_mat_index
 bmesh.ops.triangulate(bm, faces=cap['faces'])
+z_top = max(v.co.z for v in bm.verts)
+band = cut_z + (z_top - cut_z) * 0.32
+for it in range(10):
+    vs = [v for v in bm.verts if v.co.z < band and not v.is_boundary]
+    bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=False)
+# leaf tips the smoothing could not flatten stick out of the shoulder: pull any vertex standing proud of its
+# neighbourhood (same height band and bearing) back to that neighbourhood's median radius
+from statistics import median
+bins = {}
+for v in bm.verts:
+    if v.co.z >= band * 1.15 or v.is_boundary: continue
+    key = (int((v.co.z - cut_z) / ((z_top - cut_z) / 40)), int((math.atan2(v.co.y, v.co.x) + math.pi) / math.tau * 16) % 16)
+    bins.setdefault(key, []).append(v)
+pulled = 0
+for vs in bins.values():
+    if len(vs) < 4: continue
+    med = median(math.hypot(v.co.x, v.co.y) for v in vs)
+    for v in vs:
+        rr = math.hypot(v.co.x, v.co.y)
+        if rr > med * 1.05:
+            v.co.x *= med / rr; v.co.y *= med / rr; pulled += 1
+print('STRAWBERRY leaf spikes pulled', pulled)
 bm.to_mesh(src.data); bm.free()
 flesh = mat('StrawberryFlesh', color=(0.93, 0.55, 0.5), rough=0.45, sheen=0.2)
 if len(src.data.materials) < 2: src.data.materials.append(flesh)
@@ -220,7 +231,7 @@ S = 0.031 / (mx.z - mn.z)                             # a good 3 cm berry after 
 src.data.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
 src.data.transform(Matrix.Scale(S, 4))
 for p in src.data.polygons: p.use_smooth = True
-r_sb = root('Strawberry', (0.12, 0.0, 0.0), kind='garnish', fruit='strawberry')
+r_sb = root('FreshStrawberry', (0.12, 0.0, 0.0), kind='garnish', fruit='strawberry')
 src.parent = r_sb
 export += [r_sb, src]
 
@@ -231,18 +242,18 @@ bowl.data.transform(Matrix.Scale(0.13 / (mx.x - mn.x), 4))
 mn, mx = bounds(bowl)
 bowl.data.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
 mn, mx = bounds(bowl)
-r_sbs = root('Strawberries', (0.3, 0.0, 0.0), kind='ingredient', ingredient='strawberries')
+r_sbs = root('FreshStrawberries', (0.3, 0.0, 0.0), kind='ingredient', ingredient='strawberries')
 bowl.parent = r_sbs
 export += [r_sbs, bowl]
 inner_floor = mx.z * 0.32
-for i in range(7):
+for i in range(9):
     o = src.copy(); o.data = src.data; o.name = 'Strawberries_S%d' % i
     sc.collection.objects.link(o)
-    a = i / 6 * math.tau + random.uniform(-0.2, 0.2)
-    rr = 0.0 if i == 6 else 0.03
-    lay = i == 6
+    lay = i >= 7
+    a = (i / 7 * math.tau if not lay else (i - 7) * math.pi + 0.6) + random.uniform(-0.15, 0.15)
+    rr = 0.033 if not lay else 0.011
     o.parent = r_sbs
-    o.location = (math.cos(a) * rr, math.sin(a) * rr, inner_floor + (0.012 if lay else 0.004))
+    o.location = (math.cos(a) * rr, math.sin(a) * rr, inner_floor + (0.02 if lay else 0.004))
     o.rotation_euler = (math.radians(random.uniform(70, 100)), 0, a + math.pi / 2 + random.uniform(-0.4, 0.4))
     export.append(o)
 

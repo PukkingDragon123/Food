@@ -107,6 +107,12 @@ export class Kitchen {
       if (pc) { pc.material = pc.material.clone(); pc.visible = false; }
       pin(this.kit.make('RecipeCard'), 'puff', B(2.74, 2.552, 0.97), 3, 'seal cream puffs', 'あざらしシュークリーム');
     }
+    // strawberry bear tart: the tin on the counter, a bowl of strawberries on the fridge's top shelf
+    if (this.kit.src.TartTin) {
+      place('TartTin', B(1.70, 2.80, 0.85), 0);
+      place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
+      pin(this.kit.make('RecipeCard'), 'tart', B(2.62, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
+    }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste
       const kg = place('KuroGoma', B(0.22, 2.14, 1.318), -20);

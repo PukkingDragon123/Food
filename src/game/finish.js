@@ -48,6 +48,9 @@ export async function phasePlate(s) {
   if (s.recipe === 'puff') {
     spots.length = 0;
     spots.push({ x: -0.036, z: 0.006, lift: 0, tilt: 0, yaw: 0 }, { x: 0.037, z: -0.008, lift: 0, tilt: 0, yaw: 0 });
+  } else if (s.recipe === 'tart') {
+    spots.length = 0;
+    spots.push({ x: 0.002, z: 0.0, lift: 0, tilt: 0, yaw: 0 });
   } else if (s.recipe === 'lemon') {
     spots.length = 0;
     spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
@@ -74,7 +77,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);
@@ -251,7 +254,10 @@ export async function phasePhoto(s) {
       const buf = {};
       for (const key of ['d', 'col', 'paint', 'mat', 'expo', 'depth0', 'flour']) buf[key] = await pack(new Uint8Array(d[key].buffer.slice(0)));
       const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.holder.matrixWorld);
-      return { shape: c.shape, container: c.container || null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray() };
+      const rel = (o) => new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(o.matrixWorld).toArray();
+      // fruit and pearls ride on the volume (a lidded puff keeps its own on the lid's entry)
+      const garnish = c.lid ? [] : (c.decor || []).filter((o) => o.visible).map((o) => ({ prop: o.userData.prop || 'Pearl', matrix: rel(o) }));
+      return { shape: c.shape, container: c.container || null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray(), garnish };
     }));
     for (const c of s.state.plated) {
       if (!c.lid) continue;
@@ -260,7 +266,7 @@ export async function phasePhoto(s) {
       for (const key of ['d', 'col', 'paint', 'mat', 'expo', 'depth0', 'flour']) buf[key] = await pack(new Uint8Array(d[key].buffer.slice(0)));
       const m = new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(c.lid.vol.mesh.matrixWorld);
       const rel = (o) => new THREE.Matrix4().copy(plate.matrixWorld).invert().multiply(o.matrixWorld).toArray();
-      const garnish = [...(c.cherry ? [{ prop: 'Cherry', matrix: rel(c.cherry) }] : []), ...(c.decor || []).filter((o) => o.visible).map((o) => ({ prop: 'Pearl', matrix: rel(o) }))];
+      const garnish = [...(c.cherry ? [{ prop: 'Cherry', matrix: rel(c.cherry) }] : []), ...(c.decor || []).filter((o) => o.visible).map((o) => ({ prop: o.userData.prop || 'Pearl', matrix: rel(o) }))];
       cookies.push({ shape: 'puff lid', container: null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray(), meshSpace: true, garnish });
     }
     const id = 'dish_' + Date.now();

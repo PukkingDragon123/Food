@@ -425,6 +425,28 @@ const OPS = {
   },
   /** Whisk / spatula stroke: drag material along the tool, blend colour and flour toward the local mean,
    * optionally aerate (creaming lifts the surface), then keep everything inside the bowl. */
+  /** A palette knife dabbed and dragged over whipped cream: long soft ridges along the stroke, the peaks between
+   *  them pulled out along the surface normal and sheared the way the knife went. {c, r, n, dir, amp, seed} */
+  spatula(v, o) {
+    const [cx, cy, cz] = o.c, r = o.r, [nx, ny, nz] = o.n, amp = o.amp ?? 0.0011, sd = o.seed ?? 0;
+    let [tx, ty, tz] = o.dir || [1, 0, 0];
+    const dn = tx * nx + ty * ny + tz * nz; tx -= nx * dn; ty -= ny * dn; tz -= nz * dn;
+    const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+    const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+    const m = r + amp * 2;
+    v.warp(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (x, y, z, s) => {
+      const dx = x - cx, dy = y - cy, dz = z - cz;
+      const t = Math.hypot(dx, dy, dz) / r;
+      if (t >= 1) return false;
+      const w = (1 - t * t) ** 2;
+      const u = dx * tx + dy * ty + dz * tz, b = dx * bx + dy * by + dz * bz, hh = dx * nx + dy * ny + dz * nz;
+      const f = 1 - Math.abs(2 * vnoise(u * 170 + sd, b * 430 - sd, hh * 300 + sd * 0.5) - 1);
+      const lift = amp * w * (f * f * f * 1.5 - 0.42 + (fbm(x * 900 + sd, y * 900, z * 900) - 0.5) * 0.5);
+      const sh = amp * 0.7 * w * (vnoise(u * 380 - sd, b * 380 + sd, hh * 380) - 0.5);
+      s[0] = x - nx * lift - tx * sh; s[1] = y - ny * lift - ty * sh; s[2] = z - nz * lift - tz * sh;
+      return true;
+    });
+  },
   smudge(v, o) { // {c, r, delta, mix, puff, flourKeep, bowl}
     const [cx, cy, cz] = o.c, r = o.r;
     if (o.delta && (o.delta[0] || o.delta[1] || o.delta[2])) OPS.grab(v, o);
@@ -751,6 +773,52 @@ const OPS = {
       d[n] = Math.max(d[n], cav);
     }
     v.baked = Math.max(v.baked, o.amount ?? v.baked);
+  },
+  /** Pastry and a fluted tart tin. drape: the rolled sheet laid over the tin, sagging into it, its edge ragged
+   *  past the rim. Otherwise: press it in, one sector at a time ([a0, a1] radians, blend t): the field eases toward
+   *  a shell a pastry's thickness inside the tin, flutes and all, the base and wall joined with a round corner.
+   *  flap > 0 keeps the untrimmed overhang lying on the rim. {c:[x,y,z] base centre, rb, rt, H, T, nf, af, flap,
+   *  a0, a1, t, soft, drape, color, seed} */
+  tartShell(v, o) {
+    const [cx, cy, cz] = o.c, rb = o.rb, rt = o.rt, H = o.H, T = o.T, nf = o.nf ?? 22, af = o.af ?? 0.0015;
+    const flap = o.flap ?? 0, sd = o.seed ?? 3, h = v.h;
+    const X = (v.nx - 1) * h, Y = (v.ny - 1) * h, Z = (v.nz - 1) * h;
+    const rIn = (u, th) => rb + (rt - rb) * u + af * (0.25 + 0.75 * Math.min(1, u * 1.6)) * (Math.pow(Math.abs(Math.sin(nf * th / 2)), 0.7) - 0.5) - 0.0002;
+    const ragged = (th) => flap * (0.7 + 0.6 * (vnoise(Math.cos(th) * 2.6 + sd, Math.sin(th) * 2.6, 0.7) * 0.5 + 0.5));
+    const target = (x, y, z) => {
+      const dx = x - cx, dz = z - cz, rho = Math.hypot(dx, dz), th = Math.atan2(dz, dx), yy = y - cy;
+      const u = clamp(yy / H, 0, 1), ri = rIn(u, th);
+      if (o.drape) {
+        // over the rim it lies flat; inside the ring it sags in a soft bowl, short of the floor
+        const rr = rIn(1, th), q = Math.min(1, rho / rr);
+        const hy = rho < rr ? H - H * 0.42 * (1 - q * q) * (1 - q * q * 0.3) : H + T * 0.5 - Math.min(0.004, (rho - rr) * 0.25);
+        return Math.max(Math.abs(yy - hy) - T * 0.5, rho - (rt + ragged(th)));
+      }
+      const dC = smax(rho - ri, -yy, 0.0018);
+      const dK = smax(rho - (ri - T), T - yy, 0.0035);
+      let d = Math.max(Math.max(dC, -dK), yy - H - 0.0004);
+      if (flap > 0) {
+        const dF = Math.max(Math.abs(yy - H - T * 0.45) - T * 0.45, Math.max(rho - (rt + ragged(th)), (ri - T) - rho));
+        d = smin(d, dF, 0.0012);
+      }
+      return d;
+    };
+    const t = o.t ?? 1, soft = o.soft ?? 0.4;
+    const a0 = o.a0 ?? -Math.PI, a1 = o.a1 ?? Math.PI, full = o.a0 == null;
+    const angD = (th) => {               // angular distance from the sector [a0, a1]
+      if (full) return 0;
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+      const m = (a0 + a1) / 2, half = Math.abs(a1 - a0) / 2;
+      return Math.max(0, Math.abs(wrap(th - m)) - half);
+    };
+    v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+      const w = o.drape ? 1 : t * (1 - clamp(angD(Math.atan2(z - cz, x - cx)) / soft, 0, 1));
+      if (w <= 0) return;
+      const before = v.d[n];
+      const nd = before + (Math.min(target(x, y, z) + vnoise(x * 600, y * 600 + sd, z * 600) * 0.00006, v.band) - before) * w;
+      if (o.color && nd < h * 1.5 && (before >= 0 || o.drape)) for (let c = 0; c < 3; c++) v.col[n * 3 + c] = o.color[c];
+      v.d[n] = Math.max(-v.band, nd);
+    });
   },
   /** Knife through the whole piece along a plane: removes everything on the far side of it. The new face keeps
    *  its depth, so it shows crumb (and any hollow) rather than crust. {c:[x,y,z], n:[x,y,z] (points at the part

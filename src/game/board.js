@@ -12,6 +12,8 @@ const CUT_SCALE = 0.8;
 const CNY_DOME = 36;                                                 // domed cookies stand 3 cm tall
 const FH = 0.0012, FN = 41, FNY = 30, FHALF = ((FN - 1) * FH) / 2;   // cocoa face dough
 const SHEET = 0.007;                                                 // rolled thickness (Japanese cut-out cookies, a little thick)
+const TART_SHEET = 0.0042;                                           // sweet pastry for a tart: thin
+const sheetT = (s) => (s.recipe === 'tart' ? TART_SHEET : SHEET);
 const HMN = 64;
 const COCOA_DOUGH = DOUGH_COLORS.cocoa;
 export const CUTTERS = [
@@ -305,7 +307,7 @@ export async function phaseKnead(s) {
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
-  await faceDough(s);
+  if (s.recipe !== 'tart') await faceDough(s);
 }
 
 // ------------------------------------------------------------------ roll
@@ -340,7 +342,7 @@ async function rollOut(s, { quick = false } = {}) {
   const h = quick ? null : s.hint('hold and roll', '押したまま転がす', () => pin.position.clone().add(new THREE.Vector3(0.14, 0.04, 0)), { offset: [10, -28] });
   const g = quick ? null : s.ov.gesture('drag-down', { anchor: () => pin.position.clone().add(new THREE.Vector3(0, 0.03, -0.06)), size: 44 });
   const loop = s.audio.loop('rolling_pin', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  const st = { tz: z0, y: pin.position.y, py: Math.max(SHEET, (v.top || 0.03) * 0.8), dir: 0, passes: 0, sinceTurn: 0, lastU: null, axis: null, top: v.top || 0.03, p90: v.top || 0.03, turning: false, travel: 0 };
+  const st = { tz: z0, y: pin.position.y, py: Math.max(sheetT(s), (v.top || 0.03) * 0.8), dir: 0, passes: 0, sinceTurn: 0, lastU: null, axis: null, top: v.top || 0.03, p90: v.top || 0.03, turning: false, travel: 0 };
   const lineMax = (z) => {
     let m = 0;
     for (let t = -0.12; t <= 0.12; t += 0.004) { const L = toLocal(v, new THREE.Vector3(center.x + t, boardY, z)); m = Math.max(m, heightAt(v, L.x, L.z)); }
@@ -381,14 +383,14 @@ async function rollOut(s, { quick = false } = {}) {
       if (holding && Math.abs(dz) > 2e-4) {
         g?.remove(); h?.remove();
         const sg = Math.sign(dz);
-        if (st.dir && sg !== st.dir) { st.passes++; st.sinceTurn++; st.py = Math.max(SHEET, Math.min(st.py, st.p90) * 0.77); }
+        if (st.dir && sg !== st.dir) { st.passes++; st.sinceTurn++; st.py = Math.max(sheetT(s), Math.min(st.py, st.p90) * 0.77); }
         st.dir = sg;
         st.travel += Math.abs(dz);
         if (!v.busy) sendPass(pin.position.z);
       }
       if (!holding && st.travel > 0.05) {
         // between passes: quarter turn keeps it round; done when even and thin
-        if (st.p90 <= SHEET + 0.0008 && st.passes >= (quick ? 1 : 3)) { off(); res(); return; }
+        if (st.p90 <= sheetT(s) + 0.0008 && st.passes >= (quick ? 1 : 3)) { off(); res(); return; }
         if (st.sinceTurn >= 1) {
           st.sinceTurn = 0; st.turning = true; st.lastU = null; st.axis = null;
           tween(0.25, (e) => { pin.position.y = st.y + e * 0.03; }, ease.out).then(() => recenter(s, true)).then(() => { st.turning = false; st.y = pin.position.y; });
@@ -406,7 +408,8 @@ async function rollOut(s, { quick = false } = {}) {
 export async function phaseRoll(s) {
   const { center } = boardFrame(s);
   await s.view(s.k.frame(center, { back: 0.3, up: 0.44, fov: 40 }), { duration: 1.2 });
-  s.say('Roll it out. Seven millimetres, nice and even.', '7ミリくらいにのばして');
+  if (s.recipe === 'tart') s.say('Roll it thin. Four millimetres, and keep it round.', '4ミリくらいに、うすく丸くのばして');
+  else s.say('Roll it out. Seven millimetres, nice and even.', '7ミリくらいにのばして');
   await rollOut(s);
   s.say('Even. I am impressed. Slightly.', 'きれい。ちょっと感心');
   s.game.profile.stat('rolled');
@@ -821,7 +824,8 @@ export async function phaseDecorate(s) {
 
 // ------------------------------------------------------------------ dev: build the board state for later phases
 export async function skipBoard(s, ph) {
-  const order = s.recipe === 'hedgehog' ? ['knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat'] : ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
+  const order = s.recipe === 'hedgehog' ? ['knead', 'roll', 'cut', 'shape', 'almonds', 'decorate', 'bake', 'plate', 'photo', 'eat']
+    : s.recipe === 'tart' ? ['knead', 'roll', 'line', 'bake', 'whip', 'fill', 'berries', 'decorate', 'plate', 'photo', 'eat'] : ['knead', 'roll', 'cut', 'decorate', 'bake', 'plate', 'photo', 'eat'];
   const idx = order.indexOf(ph);
   if (idx <= 0) return;
   const v = makeSheet(s);
@@ -832,18 +836,21 @@ export async function skipBoard(s, ph) {
   s.bowl.vol.group.visible = false; s.bowl.grams = 0;
   await v.create([{ op: 'ball', c: [SHALF, r * 0.74, SHALF], r: [r, r * 0.78, r * 0.96], color, lump: 0.0024, k: 0, flatBottom: 0.0005, seed: 7 },
     { op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.4, floor: 0 }, { op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }]);
-  // face dough
-  const { center } = boardFrame(s);
-  const fp = new THREE.Group(); fp.position.copy(center.clone().add(new THREE.Vector3(-0.132, 0, 0.082))); s.k.scene.add(fp);
-  const f = new DoughVolume([FN, FNY, FN], FH); f.group.position.set(-FHALF, 0, -FHALF); fp.add(f.group);
-  const rf = Math.cbrt(((20 / 1.15) * 1e-6 * 3) / (4 * Math.PI) / 0.8);
-  await f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: 3 }]);
-  s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
+  if (s.recipe !== 'tart') {
+    // face dough
+    const { center } = boardFrame(s);
+    const fp = new THREE.Group(); fp.position.copy(center.clone().add(new THREE.Vector3(-0.132, 0, 0.082))); s.k.scene.add(fp);
+    const f = new DoughVolume([FN, FNY, FN], FH); f.group.position.set(-FHALF, 0, -FHALF); fp.add(f.group);
+    const rf = Math.cbrt(((20 / 1.15) * 1e-6 * 3) / (4 * Math.PI) / 0.8);
+    await f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: 3 }]);
+    s.state.face = { vol: f, pivot: fp, color: s.recipe === 'hedgehog' ? color : COCOA_DOUGH };
+  }
   if (idx <= order.indexOf('roll')) return;
+  if (s.recipe === 'tart') { const { skipTart } = await import('./tart.js'); return skipTart(s, ph, order); }
   // rolled: real passes, alternating axes
   const passes = [];
-  for (let pass = 0, py = 0.024; pass < 12 && py > SHEET; pass++) {
-    py = Math.max(SHEET, py * 0.8);
+  for (let pass = 0, py = 0.024; pass < 14 && py > sheetT(s); pass++) {
+    py = Math.max(sheetT(s), py * 0.8);
     const axis = pass % 2 ? 'x' : 'z';
     for (let u = 0.01; u < 2 * SHALF - 0.01; u += 0.008) passes.push({ op: 'rollPass', axis, u0: u, u1: u + 0.008, a0: 0.002, a1: 2 * SHALF - 0.002, py, w: 0.007 });
     for (let u = 2 * SHALF - 0.01; u > 0.01; u -= 0.008) passes.push({ op: 'rollPass', axis, u0: u, u1: u - 0.008, a0: 0.002, a1: 2 * SHALF - 0.002, py, w: 0.007 });
