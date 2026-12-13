@@ -158,45 +158,36 @@ export class PropKit {
   async _loadTart(aniso) {
     const g = await loadGLTF('/assets/models/tart.glb').catch(() => null);
     if (!g) return;
-    // the scan was shot in flat bright light: its reds are near full scale, which tone mapping washes to pink. Take the
-    // scan's shading only and lay a ripe red under it; seeds stay gold; the leaf texels fused onto the hulled shoulder
-    // turn to the paler red of the flesh just under a hull.
-    const berry = (m) => {
-      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.36, clearcoat: 0.35, clearcoatRoughness: 0.18, vertexColors: true });
+    // skin: the model's own texture with its reds pulled deep (AgX lifts a bright red toward salmon); achenes, being
+    // yellow, are barely touched. Wet clear coat
+    const skin = (m) => {
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.16 });
       n.onBeforeCompile = (sh) => {
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSbY;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSbY = position.y;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSbY;').replace('#include <map_fragment>', `
-          #ifdef USE_MAP
-          vec3 ct = texture2D(map, vMapUv).rgb;
-          float rr = max(ct.r, 1e-3);
-          float leaf = smoothstep(0.8, 1.0, ct.g / rr);
-          // achenes: small, bright, yellow-green on red. A band of g/r, not anything yellowish: the scan's
-          // unripe orange patches read as broad tan smears otherwise
-          float seed = smoothstep(0.1, 0.24, ct.g - ct.b) * smoothstep(0.26, 0.4, ct.g / rr) * (1.0 - smoothstep(0.52, 0.64, ct.g / rr))
-                     * smoothstep(0.42, 0.56, ct.r) * (1.0 - leaf);
-          seed = min(seed, 0.7);
-          // deep crimson: a bright saturated red albedo goes salmon-pink once the tone mapper desaturates it
-          vec3 col = vec3(0.205, 0.006, 0.012) * (0.5 + 0.75 * ct.r);
-          col = mix(col, vec3(0.34, 0.21, 0.05) * (0.6 + 0.5 * ct.g), seed);
-          col = mix(col, vec3(0.3, 0.05, 0.04), leaf);
-          // vertex colour = the hulled shoulder where the calyx was (build_tart.py): plain ripe red there
-          // the berry stands on its hull cut (local y = 0, 3.6 cm tall): the lower third is where the calyx lay
-          float shz = max(vColor.r, 1.0 - smoothstep(0.009, 0.015, vSbY));
-          vec3 ripe = vec3(0.22, 0.007, 0.013) * (0.72 + 0.45 * ct.r);
-          diffuseColor.rgb = mix(col, ripe, shz);
-          #endif`).replace('#include <color_fragment>', '');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          float red = smoothstep(0.04, 0.22, diffuseColor.r - diffuseColor.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.3, 0.4), red);`);
       };
-      n.customProgramCacheKey = () => 'strawberry-v7';
+      n.customProgramCacheKey = () => 'strawberry-skin-v1';
       return n;
     };
+    // the hull cut: vertex colour = radial fraction (0 heart .. 1 rim) from build_tart.py; near-white heart, pale pink
+    // flesh, a thin red band under the skin. Wet, so a little clear coat too
+    const flesh = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.3, vertexColors: true });
+    flesh.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+        float t = vColor.r;
+        vec3 heart = vec3(0.92, 0.72, 0.64), pink = vec3(0.72, 0.16, 0.15), rim = vec3(0.3, 0.012, 0.02);
+        diffuseColor.rgb = t < 0.55 ? mix(heart, pink, smoothstep(0.15, 0.55, t)) : mix(pink, rim, smoothstep(0.7, 0.96, t));`);
+    };
+    flesh.customProgramCacheKey = () => 'strawberry-flesh-v1';
     g.scene.traverse((o) => {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
       const fix = (m) => {
         if (m.map) m.map.anisotropy = Math.min(8, aniso);
-        if (m.name === 'material_1' && /Strawberr/.test(o.name)) return berry(m);
+        if (m.name === 'StrawberrySkin') return skin(m);
+        if (m.name === 'StrawberryFlesh') return flesh;
         if (m.name === 'Tinplate') m.envMapIntensity = 1.4;
         return m;
       };

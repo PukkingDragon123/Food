@@ -115,13 +115,14 @@ class Vol {
 
 // ---------------------------------------------------------------- operations
 const OPS = {
-  ball(v, o) { // {c:[x,y,z], r:[rx,ry,rz], color:[r,g,b], lump, k, seed, flatBottom}
+  ball(v, o) { // {c:[x,y,z], r:[rx,ry,rz], color:[r,g,b], lump, k, seed, flatBottom, grit, ruffle}
     const [cx, cy, cz] = o.c, [rx, ry, rz] = o.r, k = o.k ?? 0.004, lump = o.lump ?? 0.002, sd = o.seed ?? 1;
-    const m = Math.max(rx, ry, rz) + k + lump * 2;
+    const m = Math.max(rx, ry, rz) + k + lump * 2 + (o.ruffle ?? 0);
     const fb = o.flatBottom ?? null;
     v.each(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (n, x, y, z) => {
       let d = sdEllipsoid(x - cx, y - cy, z - cz, rx, ry, rz) + fbm(x * 90 + sd, y * 90, z * 90) * lump + vnoise(x * 400, y * 400 + sd, z * 400) * lump * 0.18;
       if (o.grit) d += (fbm(x * 420 + sd, y * 420, z * 420 - sd) + Math.max(0, vnoise(x * 760 - sd, y * 760, z * 760)) * 0.8) * o.grit;   // crumbly clumps
+      if (o.ruffle) d += (Math.abs(vnoise(x * 260 + sd, y * 260 - sd, z * 260)) * 1.6 - 0.6) * o.ruffle;   // whipped cream: ridged curls bulge, creases sink
       if (fb !== null) d = smax(d, fb - y, 0.006);
       const before = v.d[n];
       const nd = smin(before, d, k);

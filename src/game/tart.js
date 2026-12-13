@@ -28,14 +28,14 @@ const MOUND = { c: [THALF, 0.013, THALF], r: [0.0265, 0.046, 0.0265] };
 const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
 // proportions from the photo (a berry is ~3.6 cm): a head about 4 cm across on a frill not much wider
 const HEAD = { c: [THALF, 0.0748, THALF + 0.0015], r: [0.0199, 0.0176, 0.019] };
-const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, k: 0.009, seed: 13 });
+const headOp = (k) => ({ op: 'ball', c: HEAD.c, r: HEAD.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0006, ruffle: 0.00035, k: 0.009, seed: 13 });
 // a frill of cream laid over the strawberries' shoulders, all the way round under the head
 const COLLAR_N = 14;
 function collarOp(i) {
   // every other dollop sits lower and further out, drooping over a berry: the scalloped edge in the photo
   const th = (i / COLLAR_N) * Math.PI * 2 + 0.1, j = Math.sin(i * 12.9898) * 0.5, droop = i % 2;
   const rr = 0.0168 + droop * 0.0026 + j * 0.001, y = 0.0572 - droop * 0.0028 + Math.sin(i * 4.1) * 0.0008;
-  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0079 + j * 0.0008, 0.0062, 0.0079 - j * 0.0008], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, k: 0.003, seed: 31 + i };
+  return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: [0.0079 + j * 0.0008, 0.0062, 0.0079 - j * 0.0008], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, ruffle: 0.0006, k: 0.003, seed: 31 + i };
 }
 const ray = new THREE.Raycaster();
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -45,6 +45,8 @@ function newTart(s, tin) {
   tin.add(holder);
   holder.position.set(0, TIN.base, 0);
   const v = new DoughVolume(TN, TH);
+  // whipped cream carries light through itself: its shadows stay bright, never the grey of a solid
+  lookFor(v, { uSubK: 4 });
   v.group.position.set(-THALF, 0, -THALF);
   holder.add(v.group);
   const c = { vol: v, holder, shape: 'strawberry bear tart', face: new V3(0, 0, 1), decor: [], berries: [] };
@@ -65,7 +67,7 @@ function berry(s, c, at, dir, scale = 1) {
 }
 /** where a skirt strawberry goes for an angle round the dome: its cut shoulder high against the cream, leaning on the
  *  dome, the tip out past the rim (the photo's berries stand on the rim and flare out like a skirt) */
-const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0185, 0.0505, THALF + Math.sin(th) * 0.0185), dir: new V3(Math.cos(th) * 0.56, -0.83, Math.sin(th) * 0.56) });
+const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0188, 0.0505, THALF + Math.sin(th) * 0.0188), dir: new V3(Math.cos(th) * 0.4, -0.917, Math.sin(th) * 0.4) });
 const SKIRT_N = 7;
 
 /** a point on the head, seen from the front at (x, y) volume-local, with its normal */
@@ -353,7 +355,7 @@ export async function phaseTartBerries(s) {
     }
     const src = left().pop();
     const sk = skirt(th + (Math.random() - 0.5) * 0.06);
-    const b = berry(s, c, sk.at, sk.dir, 0.97 + Math.random() * 0.06);
+    const b = berry(s, c, sk.at, sk.dir, 0.88 + Math.random() * 0.06);
     const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
     k.scene.attach(b);
     if (src) { src.getWorldPosition(b.position); src.visible = false; } else bowl.getWorldPosition(b.position);
@@ -546,8 +548,9 @@ export async function skipTart(s, ph, order) {
   const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
   for (let i = 0; i < SKIRT_N; i++) {
     const sk = skirt((i / SKIRT_N) * Math.PI * 2 + 0.25);
-    berry(s, c, sk.at, sk.dir, 0.97 + (i % 3) * 0.03);
-    if (src[i]) src[i].visible = false;
+    berry(s, c, sk.at, sk.dir, 0.88 + (i % 3) * 0.03);
+    const t = src[src.length - 1 - i];      // the top layer goes first, as a hand would take them
+    if (t) t.visible = false;
   }
   if (idx <= at('decorate')) return;
   await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i)), headOp(1), ...creaseOps(), ...creaseOps()]);

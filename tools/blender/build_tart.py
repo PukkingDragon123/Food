@@ -141,124 +141,102 @@ tin.parent = r_tin
 export += [r_tin, tin]
 
 # ------------------------------------------------------------------ strawberry, hulled
-src = join(imported(os.path.join(ROOT, 'assets_src/sketchfab/strawberry/strawberry.glb')), 'Strawberry_Mesh')
-mn, mx = bounds(src)
-ax = max(range(3), key=lambda i: mx[i] - mn[i])
-length = mx[ax] - mn[ax]
-# glTF splits vertices at UV seams: weld them so the berry is one piece
-bm = bmesh.new(); bm.from_mesh(src.data)
-bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=length * 0.0005)
-bm.to_mesh(src.data); bm.free()
-# turn it so the long axis is z
-rot = Matrix.Identity(4)
-if ax == 0: rot = Matrix.Rotation(-math.pi / 2, 4, 'Y')
-elif ax == 1: rot = Matrix.Rotation(math.pi / 2, 4, 'X')
-src.data.transform(Matrix.Translation(-(mn + mx) / 2))
-src.data.transform(rot)
-# the calyx is where the texture is green: put that end down (it is cut off; the tip points up)
+# rodrigogelmi's berry (CC BY): a glossy conical skin, achenes as their own little islands, the calyx a separate
+# set of leaf islands. Drop the green leaves, slice the shoulder off flat as a hull cut, cap it with flesh.
+src = join(imported(os.path.join(ROOT, 'assets_src/sketchfab/strawberry2/strawberry.glb')), 'Strawberry_Mesh')
 tex = next((n.image for m in src.data.materials if m and m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image), None)
 px = list(tex.pixels); W, Hh = tex.size
-uv = src.data.uv_layers.active.data
-gz, gn, allz = 0.0, 0, 0.0
-for poly in src.data.polygons:
-    for li in poly.loop_indices:
-        u, v = uv[li].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
-        k = (y * W + x) * 4; r, g = px[k], px[k + 1]
-        z = src.data.vertices[src.data.loops[li].vertex_index].co.z
-        allz += z
-        if g > r * 1.1: gz += z; gn += 1
-nl = len(src.data.loops)
-print('STRAWBERRY green loops', gn, 'of', nl, 'green mean z', round(gz / max(gn, 1), 4), 'all', round(allz / nl, 4))
-if gn and gz / gn > allz / nl:
-    src.data.transform(Matrix.Rotation(math.pi, 4, 'X'))
-mn, mx = bounds(src)
-# hull: the scan is one closed skin with the calyx fused onto the shoulders, so the leaves cannot be peeled off as
-# faces (that leaves holes). Slice the stem end off flat at 15%, cap it, and iron the leaf relief out of the shoulder;
-# the leaves' green texels are recoloured in the shader (props.js) and the shoulder sits in cream anyway.
-cut_z = mn.z + (mx.z - mn.z) * 0.15
-bm = bmesh.new(); bm.from_mesh(src.data)
-geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, cut_z), plane_no=(0, 0, 1), clear_inner=True)
-# leaves and stem pieces floating below the cut plane are gone; loose islands above it are leaf tips: drop small ones
-bm.verts.ensure_lookup_table()
-islands, seen = [], set()
-for v in bm.verts:
-    if v.index in seen: continue
-    stack, isl = [v], []
-    seen.add(v.index)
-    while stack:
-        a = stack.pop(); isl.append(a)
-        for e in a.link_edges:
-            b = e.other_vert(a)
-            if b.index not in seen: seen.add(b.index); stack.append(b)
-    islands.append(isl)
-islands.sort(key=len, reverse=True)
-for isl in islands[1:]:
-    bmesh.ops.delete(bm, geom=isl, context='VERTS')
-cut_edges = [e for e in bm.edges if e.is_valid and e.is_boundary]
-cap = bmesh.ops.holes_fill(bm, edges=cut_edges, sides=0)
-fill_mat_index = 1
-for f in cap['faces']:
-    f.material_index = fill_mat_index
-bmesh.ops.triangulate(bm, faces=cap['faces'])
-z_top = max(v.co.z for v in bm.verts)
-band = cut_z + (z_top - cut_z) * 0.32
-for it in range(10):
-    vs = [v for v in bm.verts if v.co.z < band and not v.is_boundary]
-    bmesh.ops.smooth_vert(bm, verts=vs, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=False)
-# leaf tips the smoothing could not flatten stick out of the shoulder: pull any vertex standing proud of its
-# neighbourhood (same height band and bearing) back to that neighbourhood's median radius
-from statistics import median
-bins = {}
-for v in bm.verts:
-    if v.co.z >= band * 1.15 or v.is_boundary: continue
-    key = (int((v.co.z - cut_z) / ((z_top - cut_z) / 40)), int((math.atan2(v.co.y, v.co.x) + math.pi) / math.tau * 16) % 16)
-    bins.setdefault(key, []).append(v)
-pulled = 0
-for rnd in range(2):
-    for vs in bins.values():
-        if len(vs) < 4: continue
-        med = median(math.hypot(v.co.x, v.co.y) for v in vs)
-        for v in vs:
-            rr = math.hypot(v.co.x, v.co.y)
-            if rr > med * 1.02:
-                v.co.x *= med / rr; v.co.y *= med / rr; pulled += 1
-    bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.co.z < band * 1.15 and not v.is_boundary], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=False)
-print('STRAWBERRY leaf spikes pulled', pulled)
+for m in src.data.materials:
+    if m: m.name = 'StrawberrySkin'
+bm = bmesh.new(); bm.from_mesh(src.data); bm.faces.ensure_lookup_table()
+uvl = bm.loops.layers.uv.active
+def islands(faces):
+    seen, out = set(), []
+    for f in faces:
+        if f.index in seen: continue
+        st, cur = [f], []; seen.add(f.index)
+        while st:
+            a = st.pop(); cur.append(a)
+            for e in a.edges:
+                for o in e.link_faces:
+                    if o.index not in seen: seen.add(o.index); st.append(o)
+        out.append(cur)
+    return out
+def hull_cap(ob, plane_z):
+    """Cap the hull cut with a fan from its centre. The vertex colour carries the radial fraction (0 heart, 1 rim) so
+    the flesh shader (props.js) can ramp near-white heart -> pale pink -> red rim, the way a cut berry looks."""
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
+    on = lambda v: abs(v.co.z - plane_z) < 2e-3
+    ring = [e for e in bm.edges if e.is_boundary and on(e.verts[0]) and on(e.verts[1])]
+    for v in {v for e in ring for v in e.verts}: v.co.z = plane_z
+    cap = bmesh.ops.holes_fill(bm, edges=ring, sides=0)
+    cf = [f for f in cap['faces'] if f.is_valid]
+    for f in cf: f.material_index = 1
+    # the ring can pinch at a vertex and fill as a big face plus a sliver: only the big face gets a pale heart
+    big = max(cf, key=lambda f: f.calc_area())
+    c_big = big.calc_center_median().copy()
+    centres = bmesh.ops.poke(bm, faces=cf)['verts']
+    bm.verts.index_update()
+    hearts = {min(centres, key=lambda v: (v.co - c_big).length).index}
+    fl = bm.verts.layers.color.new('Flesh')        # (adding a layer invalidates BMesh references held above)
+    for v in bm.verts:
+        v[fl] = (0.0, 0.0, 0.0, 1.0) if v.index in hearts else (1.0, 1.0, 1.0, 1.0)
+    print('STRAWBERRY cap faces', sum(1 for f in bm.faces if f.material_index == 1), 'ring', len(ring), 'hearts', len(hearts))
+    bm.to_mesh(ob.data); bm.free()
+    ob.data.color_attributes.active_color = ob.data.color_attributes['Flesh']
+
+
+def mean_rgb(fs):
+    r = g = n = 0
+    for f in fs[::max(1, len(fs) // 200)]:
+        for l in f.loops:
+            u, v = l[uvl].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
+            k = (y * W + x) * 4; r += px[k]; g += px[k + 1]; n += 1
+    return r / n, g / n
+leaf = [f for isl in islands(bm.faces) for f in (isl if (lambda c: c[1] > c[0])(mean_rgb(isl)) else [])]
+print('STRAWBERRY leaf faces dropped', len(leaf))
+bmesh.ops.delete(bm, geom=leaf, context='FACES')
+# glTF splits the skin at UV seams: weld so the cut ring is one loop
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
+mn = Vector([min(v.co[i] for v in bm.verts) for i in range(3)]); mx = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
+# the calyx sat on +z: hull 11% of the length off that end
+cut_z = mx.z - (mx.z - mn.z) * 0.11
+bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, cut_z), plane_no=(0, 0, 1), clear_outer=True)
+bm.faces.ensure_lookup_table()
+isl = sorted(islands(bm.faces), key=len, reverse=True)
+# achenes cut through by the plane leave open shells hanging at the rim: drop those islands
+for fs in isl[1:]:
+    if any(abs(v.co.z - cut_z) < 1e-4 for f in fs for v in f.verts):
+        bmesh.ops.delete(bm, geom=fs, context='FACES')
+# the scan's thousands of 4-face specks on the skin add nothing at 3.6 cm: drop them
+bm.faces.ensure_lookup_table()
+specks = [f for fs in islands(bm.faces) if len(fs) <= 12 for f in fs]
+bmesh.ops.delete(bm, geom=specks, context='FACES')
 bm.to_mesh(src.data); bm.free()
-# the shoulder still carries the calyx's khaki and green texels: mark them in a vertex colour so the shader paints
-# that skin ripe red (seeds there go too: the shoulder sits in cream)
-me = src.data
-uvl = me.uv_layers.active.data
-lp = [0.0] * len(me.vertices); ln = [0] * len(me.vertices)
-for poly in me.polygons:
-    if poly.material_index != 0: continue
-    for li in poly.loop_indices:
-        u, v = uvl[li].uv; x = min(W - 1, max(0, int(u % 1 * W))); y = min(Hh - 1, max(0, int(v % 1 * Hh)))
-        k = (y * W + x) * 4; r, g = px[k], px[k + 1]
-        vi = me.loops[li].vertex_index
-        leafy = g > r * 0.85 or (r < 0.7 and g > r * 0.55)     # green, olive, khaki, dead brown; seeds are brighter
-        lp[vi] += 1.0 if leafy else 0.0; ln[vi] += 1
-zt = max(v.co.z for v in me.vertices)
-mask = []
-for i, vt in enumerate(me.vertices):
-    near = 1.0 - min(1.0, max(0.0, (vt.co.z - cut_z) / (zt - cut_z) - 0.55) / 0.15)
-    mask.append((lp[i] / ln[i] if ln[i] else 0.0) * near)
-adj = [[] for _ in me.vertices]
-for e in me.edges: a_, b_ = e.vertices; adj[a_].append(b_); adj[b_].append(a_)
-for it in range(2):
-    mask = [max(m, sum(mask[j] for j in adj[i]) / max(1, len(adj[i]))) for i, m in enumerate(mask)]
-ca = me.color_attributes.new('Shoulder', 'BYTE_COLOR', 'POINT')
-for i, m in enumerate(mask): ca.data[i].color = (m, m, m, 1.0)
-me.color_attributes.active_color = ca
-print('STRAWBERRY shoulder verts masked', sum(1 for m in mask if m > 0.5), 'of', len(mask))
-flesh = mat('StrawberryFlesh', color=(0.6, 0.12, 0.1), rough=0.4, sheen=0.2)     # the cut: wet red flesh
+flesh = mat('StrawberryFlesh', color=(0.62, 0.1, 0.09), rough=0.38, sheen=0.2)     # the cut: wet red flesh
 if len(src.data.materials) < 2: src.data.materials.append(flesh)
+# hull down, tip up; 3.6 cm tall: a big tart berry. ~160k faces is far too many to repeat two dozen times
+src.data.transform(Matrix.Rotation(math.pi, 4, 'X'))
+# skin and achenes decimate differently: the skin keeps its smooth cone, each achene needs only a few faces.
+seeds = src.copy(); seeds.data = src.data.copy(); sc.collection.objects.link(seeds)
+for ob, keep_body in ((src, True), (seeds, False)):
+    bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
+    isl = sorted(islands(bm.faces), key=len, reverse=True)
+    bmesh.ops.delete(bm, geom=[f for fs in (isl[1:] if keep_body else isl[:1]) for f in fs], context='FACES')
+    bm.to_mesh(ob.data); bm.free()
+for ob, ratio in ((src, 0.22), (seeds, 0.05)):
+    bpy.context.view_layer.objects.active = ob
+    dec = ob.modifiers.new('dec', 'DECIMATE'); dec.ratio = ratio; dec.use_collapse_triangulate = True
+    bpy.ops.object.modifier_apply(modifier='dec')
+    print('STRAWBERRY part faces', len(ob.data.polygons))
+src = join([src, seeds], 'Strawberry_Mesh')
+hull_cap(src, -cut_z)
+print('STRAWBERRY faces', len(src.data.polygons))
 mn, mx = bounds(src)
-S = 0.036 / (mx.z - mn.z)                             # a big 3.6 cm berry after hulling, the kind tarts get
+S = 0.036 / (mx.z - mn.z)
 src.data.transform(Matrix.Translation(-Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))))
 src.data.transform(Matrix.Scale(S, 4))
-for p in src.data.polygons: p.use_smooth = True
+for p in src.data.polygons: p.use_smooth = p.material_index != 1     # the cut is flat; a hard edge at its rim
 r_sb = root('FreshStrawberry', (0.12, 0.0, 0.0), kind='garnish', fruit='strawberry')
 src.parent = r_sb
 export += [r_sb, src]
