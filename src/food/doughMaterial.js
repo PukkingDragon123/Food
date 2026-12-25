@@ -45,6 +45,7 @@ vec3 bumpN(vec3 pos, vec3 n, float hgt) {
 
 export function createDoughMaterial(opts = {}) {
   const m = new THREE.MeshPhysicalMaterial({
+    shadowSide: THREE.DoubleSide,             // shadow starts at the crust, so food sits on the plate instead of hovering
     color: 0xffffff, roughness: 0.6, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(1, 0.92, 0.8),
     clearcoat: 1, clearcoatRoughness: 0.18, specularIntensity: 0.5,
   });
@@ -190,7 +191,7 @@ export function createDoughMaterial(opts = {}) {
           float isCaramel = smoothstep(3.45, 3.62, matId) * (1. - isCraq);
           // interpolated alpha thresholded like an SDF font: crisp sub-vertex edges for chocolate/icing,
           // powder (blush, cocoa dust) keeps its soft airbrushed falloff
-          float pa = mix(smoothstep(0.32, 0.62, vPaint.a + (n2 - 0.5) * 0.06), vPaint.a, isPowder);
+          float pa = mix(smoothstep(0.44, 0.58, vPaint.a + (n2 - 0.5) * 0.05), vPaint.a, isPowder);
           alb = mix(alb, pc, pa);
           rough = mix(rough, 0.30 + n2 * 0.08, isChoc * pa);   // tempered chocolate: satin, one soft window highlight
           rough = mix(rough, 0.62 + (sm.h - .5) * 0.12, isIcing * pa);

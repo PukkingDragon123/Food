@@ -26,7 +26,7 @@ const T = 0.0032;                                   // pastry thickness
 const PASTRY = [238, 216, 172];
 const PINK = [238, 150, 150, 230];
 const shellOp = (o = {}) => ({ op: 'tartShell', c: [THALF, 0, THALF], rb: TIN.rb, rt: TIN.rt, H: TIN.H, T, nf: TIN.nf, af: TIN.af, color: PASTRY, seed: 5, ...o });
-const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15 });
+const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15, skin: 'biscuit', inner: 'cookie', uSkinK: 0.5 });
 // the cream dome inside the shell, and the bear's head on it
 const MOUND = { c: [THALF, 0.013, THALF], r: [0.0265, 0.046, 0.0265] };
 const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
@@ -226,7 +226,7 @@ export async function phaseTartLine(s) {
 /** the oven's end for a blind-baked shell: no spread, a little shrink from the rim */
 export function tartFinish(s, amount) {
   const c = s.state.cookies[0];
-  return c.vol.ops([{ op: 'finishBake', amount, spread: 0, sink: 0.015 }]).then(() => sucree(c.vol, false));
+  return c.vol.ops([{ op: 'finishBake', amount, spread: 0, sink: 0.015, round: 0.0011, wobble: 0.00012 }]).then(() => sucree(c.vol, false));
 }
 
 // ------------------------------------------------------------------ 2. cream dome

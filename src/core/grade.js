@@ -21,7 +21,7 @@ export class FilmCurve extends Effect {
         float sat = (mx - mn) / max(mx, 1e-4);
         c = max(mix(vec3(l), c, 1.0 + uVibrance * (1.0 - sat)), 0.0);
         outputColor = vec4(c, inputColor.a);
-      }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uExposure', new Uniform(1)], ['uVibrance', new Uniform(0.3)]]) });
+      }`, { blendFunction: BlendFunction.NORMAL, uniforms: new Map([['uExposure', new Uniform(1)], ['uVibrance', new Uniform(0.1)]]) });
   }
 }
 

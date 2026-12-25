@@ -11,6 +11,9 @@ let done = false;
 export function installPaintedLight() {
   if (done) return; done = true;
   const swap = (k, a, b) => { if (!(a instanceof RegExp ? a.test(C[k]) : C[k].includes(a))) throw new Error('shading: chunk changed: ' + k); C[k] = C[k].replace(a, b); };
+  // three takes 5 taps with per-pixel noise: on small food the penumbra shows as a dither grid. 14 taps, less turn.
+  const five = /shadow = \(\s*(texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \) \)\s*\+?\s*){5}\) \* 0\.2;/;
+  swap('shadowmap_pars_fragment', five, 'shadow = 0.0; for ( int i = 0; i < 14; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 14, phi * 0.35 ) * radius, shadowCoord.z ) ); shadow /= 14.0;');
   C.lights_pars_begin = /* glsl */`
 vec3 paintShadow( const in float s ) { return vec3( pow( s, 0.66 ), pow( s, 0.98 ), pow( s, 1.22 ) ); }
 vec3 paintDiffuse( const in float x ) {

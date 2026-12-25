@@ -8,7 +8,7 @@ export async function runLab(game) {
   const stage = game.params.get('stage') || 'baked';
   const table = B(1.6, 1.25, 0.72);
   const sheet = new DoughVolume([110, 26, 110], 0.0016);
-  sheet.group.position.set(table.x - 0.0875, table.y + 0.001, table.z - 0.0875);
+  sheet.group.position.set(table.x - 0.0875, table.y + 0.0002, table.z - 0.0875);
   apt.scene.add(sheet.group);
   const c = [0.0872, 0, 0.0872];
   await sheet.create([{ op: 'ball', c: [c[0], 0.03, c[2]], r: [0.042, 0.032, 0.04], color: DOUGH_COLORS.butter, lump: 0.0025, k: 0, flatBottom: 0.0008 }]);

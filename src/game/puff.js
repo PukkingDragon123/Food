@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DoughVolume } from '../food/dough.js';
+import { LAYER } from '../food/foodTextures.js';
 import { rayHit, squash, TRAY_HOME, traySlots, boardFrame } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
@@ -266,7 +267,10 @@ function pantVolume(s, sim) {
 
 const lookFor = (v, o) => {
   const u = v.material.userData.uniforms;
-  for (const [key, val] of Object.entries(o)) if (u[key]) u[key].value = val;
+  for (const [key, val] of Object.entries(o)) {
+    if (key === 'skin') u.uSkin.value = LAYER[val]; else if (key === 'inner') u.uInner.value = LAYER[val];   // which scan it bakes into / shows when cut
+    else if (u[key]) u[key].value = val;
+  }
 };
 
 /** A piping bag that follows the pointer over a surface, nozzle down. */
@@ -307,7 +311,7 @@ function newPuff(s, at, parent) {
   return { vol: v, holder, shape: 'seal puff', face: new V3(0, 0, 1), mound: { rx: 0, ry: 0 } };
 }
 
-const choux = (v, raw = true) => lookFor(v, { uWet: raw ? 0.9 : 0.15, uGloss: raw ? 0.35 : 0.0, uGrain: raw ? 0.05 : 0.6, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.2, uCrack: 0.5 });
+const choux = (v, raw = true) => lookFor(v, { uWet: raw ? 0.9 : 0.15, uGloss: raw ? 0.35 : 0.0, uGrain: raw ? 0.05 : 0.6, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.2, uCrack: 0.5, skin: 'crust', inner: 'crumb', uSkinK: 0.85 });
 
 const moundOp = (rx, ry, sd = 3) => ({ op: 'ball', c: centre(ry * MC), r: [rx, ry, rx], color: CHOUX, lump: 0.00035, k: 0.002, seed: sd, flatBottom: 0.0004 });
 // the craquelin sheet drapes the whole mound down to the paper, the way it slumps over a piped choux in the oven

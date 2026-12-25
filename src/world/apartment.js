@@ -55,7 +55,7 @@ export class Apartment {
 
   async load() {
     RectAreaLightUniformsLib.init();
-    const [g, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr'), loadSurfaces(this.engine.renderer)]);
+    const [g, dr, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadGLTF('/assets/models/dressing.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr'), loadSurfaces(this.engine.renderer)]);
     this.root.add(g.scene);
     this.scene.background = bg;
     this.scene.backgroundIntensity = 2.1;            // a bright summer garden: overexposed the way an interior drawing leaves it
@@ -107,11 +107,13 @@ export class Apartment {
         this.curtains.push(o);
       }
     });
+    g.scene.add(dr.scene);                    // the lived-in layer: scans and artist models placed by build_dressing.py
     // the flat's palette: painted sage joinery, warm earth-plaster walls, butter enamel, handmade cream tile
     const PALETTE = { CabinetCream: 0x8fa58c, CabinetCreamShadow: 0x5d6f5e, TileGlaze: 0xe9e6d6, FridgeChampagne: 0xe8d9b8, Wall: 0xe6d8bd, SkirtingWhite: 0x9a7650 };
     const tinted = new Set();
     g.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (PALETTE[m.name] && !tinted.has(m)) { tinted.add(m); m.color.set(PALETTE[m.name]); } });
     finishAll(g.scene);
+    this._canopy([g.scene, dr.scene]);
     this.baked = new URLSearchParams(location.search).has('lm') ? await this._lightmaps(g.scene) : false;
     this._lights();
     if (this.baked) {
@@ -189,42 +191,71 @@ export class Apartment {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
 
+  /** A tree outside the balcony, seen only as its shadow: leaves flicker across the sun patches on wall and floor. */
+  _canopy(src) {
+    const find = (re) => { let m = null; src.forEach((r) => r.traverse((o) => { if (o.isMesh && re.test(o.name)) m = o; })); return m; };
+    // [x, y, z] the spot each bough shades (wall, pantry, fridge, cabinet, floor), how far out it hangs, size, lean, turn
+    const sets = [[find(/^fern_02_b/), [[0, 2.72, 1.95, 7.0, 1.25, 1.9, 0.4], [1.30, 3.2, 2.22, 6.8, 1.3, 2.5, 3.1], [2.62, 2.6, 1.38, 6.2, 1.05, 1.2, 4.4], [4.6, 1.5, 0, 6.0, 1.6, 2.4, 5.9], [1.1, 1.2, 0.72, 7.4, 1.3, 1.1, 3.9]]],
+      [find(/^potted_plant_02_leaves/), [[0.2, 1.75, 2.1, 6.6, 1.5, 2.8, 1.9], [1.95, 2.58, 0.72, 6.6, 1.25, 2.2, 5.2], [0.5, 2.7, 0.72, 7.2, 1.1, 1.6, 0.9], [2.80, 3.2, 2.12, 6.4, 1.2, 2.9, 2.2], [5.6, 2.2, 0, 6.4, 1.6, 2.4, 1.2]]]].filter(([m]) => m);
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), m = new THREE.Matrix4(), off = new THREE.Vector3(), sc = new THREE.Vector3();
+    const ims = sets.map(([leaf, boughs]) => {
+      const im = new THREE.InstancedMesh(leaf.geometry, new THREE.MeshBasicMaterial({ map: leaf.material.map, alphaTest: 0.5, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), boughs.length);
+      leaf.geometry.computeBoundingBox();
+      Object.assign(im, { castShadow: true, receiveShadow: false, frustumCulled: false, renderOrder: -5 });
+      this.scene.add(im);
+      return { im, boughs, c: leaf.geometry.boundingBox.getCenter(new THREE.Vector3()) };
+    });
+    this.canopy = { t: 0, step: (dt) => {
+      const t = (this.canopy.t += dt);
+      for (const { im, boughs, c } of ims) {
+        boughs.forEach(([x, y, z, d, k, lean, turn], i) => {
+          const w = 0.035 * (0.5 + 0.5 * Math.sin(t * 0.23 + i));                       // gusts come and go
+          e.set(lean + Math.sin(t * 0.9 + i * 1.7) * w, turn + Math.sin(t * 0.6 + i * 2.3) * w, Math.sin(t * 1.3 + i) * w * 1.4); q.setFromEuler(e);
+          off.copy(c).multiplyScalar(-k).applyQuaternion(q);
+          im.setMatrixAt(i, m.compose(B(x, y, z).addScaledVector(SUN_DIR, d).add(off), q, sc.setScalar(k)));
+        });
+        im.instanceMatrix.needsUpdate = true;
+      }
+    } };
+    this.canopy.step(0);
+  }
+
   _lights() {
     const s = this.scene;
     // the key: low golden sun through the balcony door, long patches over floor, table and back wall. Direction
     // matches the panorama's sun.
-    const sun = this.sun = new THREE.DirectionalLight(0xffcb8c, 4.2);
+    const sun = this.sun = new THREE.DirectionalLight(0xffd4a0, 4.6);
     const tgt = B(3.6, 1.6, 0.8);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 12); sun.target.position.copy(tgt);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 3.4, bottom: -3.4, near: 4, far: 22 });
-    sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.012; sun.shadow.radius = 1.8;
+    sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.00008; sun.shadow.normalBias = 0.0045; sun.shadow.radius = 1.8;
     s.add(sun, sun.target);
     // the kitchen window behind the table: this is the light food is photographed in, low, warm and from behind, so
     // crumb, cream and steam glow at their edges
-    const key = this.windowKey = new THREE.SpotLight(0xffe0b4, 17, 0, 0.36, 0.75, 2);
+    const key = this.windowKey = new THREE.SpotLight(0xffecd2, 46, 0, 0.36, 0.75, 2);
     key.position.copy(B(0.78, 3.55, 2.02)); key.target.position.copy(B(1.58, 1.32, 0.76)); key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.004; key.shadow.radius = 3.2;
+    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.00012; key.shadow.normalBias = 0.002; key.shadow.radius = 2.6;   // a cookie is 9 mm tall: more bias than this and its shadow is gone
     Object.assign(key.shadow.camera, { near: 0.6, far: 4 });
     s.add(key, key.target);
     // sky through both openings, clearly blue: this is what colours the shade
-    const bal = this.balconyLight = new THREE.RectAreaLight(0xa3c0ff, 3.5, 2.3, 1.95);
+    const bal = this.balconyLight = new THREE.RectAreaLight(0xa3c0ff, 2.3, 2.3, 1.95);
     bal.position.copy(B(6.98, 1.6, 1.03)); bal.lookAt(B(3, 1.6, 0.9)); s.add(bal);
-    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xb8d0ff, 7, 0.68, 0.62);
-    kw.position.copy(B(0.7, 3.17, 1.57)); kw.lookAt(B(0.7, 1.5, 1.2)); s.add(kw);
+    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xb8d0ff, 4, 0.68, 0.62);
+    kw.position.copy(B(0.7, 3.10, 1.57)); kw.lookAt(B(0.7, 1.5, 1.2)); s.add(kw);
     // the pendant: by day a paper lantern with a warm heart, a soft pool on the table (the evening light is lampOn(true, true))
-    this.pendantBase = 1.5;
+    this.pendantBase = 0.5;
     const pend = this.pendant = new THREE.SpotLight(0xffb871, this.pendantBase, 0, 1.25, 1, 2);
     pend.position.copy(B(1.6, 1.3, 1.33)); pend.target.position.copy(B(1.6, 1.3, 0.72));
     s.add(pend, pend.target);
-    const pendFill = this.pendantFill = new THREE.PointLight(0xffc48a, 0.5, 4, 2);
+    const pendFill = this.pendantFill = new THREE.PointLight(0xffc48a, 0.12, 4, 2);
     pendFill.position.copy(B(1.6, 1.3, 1.45)); s.add(pendFill);
     // one appliance light, moved to whichever interior glows (fridge opened, oven baking)
     const app = this.applianceLight = new THREE.PointLight(0xeaf4ff, 0, 1.2, 2);
     s.add(app);
     this.ovenHeat = 0;
     // air: violet-blue from above, honey bounced off the sunlit floor
-    const hemi = this.hemi = new THREE.HemisphereLight(0x9cb0f2, 0xd79a62, 0.45); s.add(hemi);
+    const hemi = this.hemi = new THREE.HemisphereLight(0x9cb0f2, 0xd79a62, 0.36); s.add(hemi);
     this.lampOn(true);
     // visible sunbeams through the two openings, and dust turning in them
     const kdir = key.position.clone().sub(key.target.position).normalize();
@@ -238,9 +269,9 @@ export class Apartment {
 
   lampOn(on, evening = false) {
     this.lamp = on;
-    this.pendantBase = evening ? 6.4 : 1.5;
+    this.pendantBase = evening ? 6.4 : 0.5;
     this.pendant.intensity = on ? this.pendantBase : 0;
-    this.pendantFill.intensity = on ? (evening ? 0.85 : 0.5) : 0;
+    this.pendantFill.intensity = on ? (evening ? 0.85 : 0.12) : 0;
     if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
     if (this.washi) this.washi.emissiveIntensity = on ? 0.9 : 0;
   }
@@ -293,7 +324,7 @@ export class Apartment {
     const pm = new THREE.PMREMGenerator(r);
     const env = pm.fromCubemap(rt.texture).texture;
     this.scene.environment = env;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.5;
     this.scene.backgroundIntensity = bgI;
     rt.dispose(); pm.dispose(); this.scene.remove(cc);
   }
@@ -332,6 +363,7 @@ export class Apartment {
     this.time += dt;
     if (this.clockHands) this._clockUpdate();
     this.rainMaps?.update(dt, this.rain);
+    this.canopy?.step(dt);
     this.curtainUniforms.uTime.value = this.time;
     this.motes?.update(dt, this.engine);
     for (const h of Object.values(this.hinges)) h.update(dt);

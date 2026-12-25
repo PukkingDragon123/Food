@@ -18,8 +18,9 @@ export class Engine {
     const qp = new URLSearchParams(location.search);
     this.lite = qp.has('lite');     // ?lite: functional tests on a software rasteriser (no AO/brush/AA, lazy shadows)
     // resolution scale: starts at the screen's density (capped) and adapts to the GPU at runtime
-    this.maxQuality = this.lite ? 0.3 : qp.has('fast') ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.maxQuality = qp.has('q') ? +qp.get('q') : this.lite ? 0.3 : qp.has('fast') ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5);
     this.quality = this.maxQuality;
+    this.maxDt = +qp.get('dt') || 1 / 20;    // ?dt=0.4: let tests on a slow renderer skip through animations
     this.adaptive = !this.lite && !qp.has('fast') && !qp.has('fixed');
     this._ft = { sum: 0, n: 0, best: 1, cool: 2, ceil: this.maxQuality };
     r.setPixelRatio(this.quality);
@@ -99,11 +100,11 @@ export class Engine {
   _loop() {
     this.timer.update();
     const raw = this.timer.getDelta();
-    const dt = Math.min(raw, 1 / 20);
+    const dt = Math.min(raw, this.maxDt);
     this.time += dt;
     for (const fn of this.updaters) fn(dt, this.time);
     if (this.camera.aspect !== this.width / this.height) { this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix(); }
-    if (isAwake() || this._frame % 24 === 0) this.renderer.shadowMap.needsUpdate = true;
+    if (isAwake() || this._frame % (this.adaptive ? 3 : 24) === 0) this.renderer.shadowMap.needsUpdate = true;
     this._frame++;
     this.composer.render(dt);
     if (this.adaptive) this._adapt(this.timer.getDelta() || 0, raw);
@@ -146,7 +147,7 @@ export class Engine {
   /** Scale ambient occlusion to the framing: room-scale AO on close-ups smothers small food. */
   aoScale(dist) {
     const r = Math.min(0.22, Math.max(0.012, dist * 0.16));
-    Object.assign(this.ao.configuration, { aoRadius: r, distanceFalloff: r * 1.6, intensity: dist < 0.5 ? 1.6 : 2.2 });
+    Object.assign(this.ao.configuration, { aoRadius: r, distanceFalloff: r * 1.6, intensity: dist < 0.5 ? 2.6 : 2.2 });
   }
 
   snapshot(type = 'image/jpeg', q = 0.92) { return this.renderer.domElement.toDataURL(type, q); }

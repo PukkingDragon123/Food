@@ -746,6 +746,27 @@ const OPS = {
       v.expo[n] = clamp((0.42 + edge * 0.9 + bottom * 0.75) * surf * nse * 140, 0, 255);
     }
   },
+  /** Butter melts before the crumb sets: arrises tighter than `round` relax into a soft shoulder, and the body
+   *  settles a little uneven (`wobble`, metres). Iced or chocolate details keep their edge. */
+  slump(v, { round = 0.0026, wobble = 0.00032 } = {}) {
+    const { nx, ny, nz, h, d } = v, sx = 1, sy = nx, sz = nx * ny;
+    if (wobble > 0) for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const n = v.idx(i, j, k); if (Math.abs(d[n]) > h * 4) continue;
+      const x = i * h, y = j * h, z = k * h;
+      d[n] += wobble * (vnoise(x * 85 + 7, y * 60, z * 85) + 0.5 * vnoise(x * 230, y * 190 + 3, z * 230 + 9)) * Math.min(1, y / 0.002);
+    }
+    if (!(round > 0)) return;
+    const k0 = 1 / round, dt = h * h * 0.15, pa = v.paint, band = [], add = new Float32Array(d.length);
+    for (let k = 2; k < nz - 2; k++) for (let j = 2; j < ny - 2; j++) for (let i = 2; i < nx - 2; i++) { const n = v.idx(i, j, k); if (Math.abs(d[n]) < h * 3.5) band.push(n); }
+    for (let it = 0; it < 16; it++) {
+      for (const n of band) {
+        const kap = (d[n + sx] + d[n - sx] + d[n + sy] + d[n - sy] + d[n + sz] + d[n - sz] - 6 * d[n]) / (h * h);
+        const keep = pa ? 1 - (pa[n * 4 + 3] / 255) : 1;
+        add[n] = Math.min(Math.max(0, kap - k0) * dt, h * 0.25) * keep;
+      }
+      for (const n of band) d[n] += add[n];
+    }
+  },
   /** Finalize bake: apply spread warp, store crust depth, keep bake amount. */
   finishBake(v, o) {
     const s = o.spread ?? 0.06, sink = o.sink ?? 0.1;
@@ -756,6 +777,7 @@ const OPS = {
     // smooth once to soften the raw edge into a baked rounded rim
     OPS.smooth(v, { c: [cx, 0.01, cz], r: 0.2, s: 0.35 });
     const h = v.h, { nx, ny, nz } = v, d = v.d;
+    OPS.slump(v, { round: o.round, wobble: o.wobble });
     for (let n = 0; n < d.length; n++) v.depth0[n] = clamp(Math.round(-d[n] / h), -126, 127);
     // sculpting (grabs, pinches, smoothing) leaves the field squeezed or stretched, so its raw value is not a
     // distance: divide by the gradient, or a pulled nose reads as 'deep inside' and shows crumb on the crust
@@ -1086,7 +1108,7 @@ self.onmessage = (ev) => {
       if (m.init) for (const op of m.init) OPS[op.op](v, op, [], {});
     } else if (m.type === 'ops') {
       const v = vols.get(m.id);
-      if (!v) return;
+      if (!v) throw new Error(`volume ${m.id} was never created (ops: ${m.ops.map((o) => o.op)})`);
       const created = [];
       const results = [];
       for (const op of m.ops) { const res = {}; const r = OPS[op.op](v, op, created, res); results.push(r || res); }

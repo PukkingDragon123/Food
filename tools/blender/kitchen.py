@@ -65,20 +65,36 @@ def rbox(name, w, d, h, at, r=0.004, mat_=None, bevel=0.0, segs=3, radii=None):
 
 
 # =================================================================== system kitchen
+def panel_front(name, xa, xb, za, zb, yf, mat_, t=0.019, rail=0.05, boards=True):
+    """Painted joinery front: moulded stiles and rails around a tongue-and-groove (or plain recessed) panel."""
+    w, h = xb - xa, zb - za
+    cx, cz = (xa + xb) / 2, (za + zb) / 2
+    hw, hh = w / 2 - rail / 2, h / 2 - rail / 2
+    fr = sweep(name + '_Frame', [(cx - hw, yf, cz - hh), (cx + hw, yf, cz - hh), (cx + hw, yf, cz + hh), (cx - hw, yf, cz + hh)],
+               frame_profile(rail / 2, t), mat_, closed=True, up=(0, 1, 0), uv=0.5)
+    pw, ph = w - 2 * rail + 0.012, h - 2 * rail + 0.012
+    n = max(1, round(pw / 0.062)) if boards else 1
+    parts = [fr]
+    for i in range(n):
+        bw = pw / n
+        parts.append(slab(f'{name}_Bd{i}', rrect(bw - (0.0006 if n > 1 else 0), ph, 0.001, 1), 0.0095, at=(cx - pw / 2 + bw * (i + 0.5), yf + 0.0078 + R.uniform(-1, 1) * 0.0003, cz),
+                          plane='XZ', mat_=mat_, bevel=0.0046 if n > 1 else 0.002, segs=3, uv=0.5))
+    return parts
+
+
 def cab_door(name, xa, xb, za, zb, yf, hinge, pull='top', t=0.019, mat_=None):
     g = 0.0016
     w, h = xb - xa - 2 * g, zb - za - 2 * g
     cx, cz = (xa + xb) / 2, (za + zb) / 2
     piv = (xa + g if hinge == 'L' else xb - g, yf + t, cz) if hinge in 'LR' else (cx, yf + t, cz)
     root = empty(name, piv)
-    p = slab(name + '_Slab', rrect(w, h, 0.0025, 3), t, at=(cx, yf, cz), plane='XZ', mat_=mat_ or M['cream'], bevel=0.0024, segs=3, uv=0.6)
-    parts = [p]
+    parts = panel_front(name, xa + g, xb - g, za + g, zb - g, yf, mat_ or M['cream'], t)
     if pull == 'top':
         zz = zb - g - 0.032
-        parts.append(bar_pull(name + '_Pull', (xa + 0.06, yf, zz), (xb - 0.06, yf, zz), 0.026, 0.0052, M['chrome']))
+        parts.append(bar_pull(name + '_Pull', (xa + 0.06, yf, zz), (xb - 0.06, yf, zz), 0.026, 0.0052, M['brass']))
     elif pull == 'side':
         xx = (xb - 0.04) if hinge == 'L' else (xa + 0.04)
-        parts.append(bar_pull(name + '_Pull', (xx, yf, zb - 0.06), (xx, yf, zb - 0.2), 0.026, 0.0052, M['chrome']))
+        parts.append(bar_pull(name + '_Pull', (xx, yf, zb - 0.06), (xx, yf, zb - 0.2), 0.026, 0.0052, M['brass']))
     d = join(parts, name + '_Mesh')
     link_parent(d, root)
     tag(root, hinge=hinge, interact='cabinet')
@@ -100,14 +116,14 @@ def counter():
     cab_door('Cab_SinkR', 0.7, 1.2, 0.115, 0.795, y0, 'R')
     for i, (za, zb) in enumerate([(0.605, 0.795), (0.36, 0.6), (0.115, 0.355)]):
         dr = empty(f'Drawer_Mid{i}', (1.35, y0, (za + zb) / 2))
-        f = slab(f'Drawer_Mid{i}_Front', rrect(0.2968, zb - za - 0.0032, 0.0025, 3), 0.019, at=(1.35, y0, (za + zb) / 2), plane='XZ', mat_=M['cream'], bevel=0.0024)
-        pl = bar_pull(f'Drawer_Mid{i}_Pull', (1.29, y0, zb - 0.034), (1.41, y0, zb - 0.034), 0.024, 0.005, M['chrome'])
-        link_parent(join([f, pl], f'Drawer_Mid{i}_Mesh'), dr)
+        f = panel_front(f'Drawer_Mid{i}_Front', 1.2016, 1.4984, za + 0.0016, zb - 0.0016, y0, M['cream'], rail=0.036, boards=False)
+        pl = bar_pull(f'Drawer_Mid{i}_Pull', (1.29, y0 + 0.007, (za + zb) / 2), (1.41, y0 + 0.007, (za + zb) / 2), 0.026, 0.005, M['brass'])
+        link_parent(join(f + [pl], f'Drawer_Mid{i}_Mesh'), dr)
         tag(dr, interact='drawer')
     dr = empty('Drawer_Stove', (1.9, y0, 0.70))
-    f = slab('Drawer_Stove_Front', rrect(0.7968, 0.1868, 0.0025, 3), 0.019, at=(1.9, y0, 0.7005), plane='XZ', mat_=M['cream'], bevel=0.0024)
-    pl = bar_pull('Drawer_Stove_Pull', (1.62, y0, 0.765), (2.18, y0, 0.765), 0.026, 0.0052, M['chrome'])
-    link_parent(join([f, pl], 'Drawer_Stove_Mesh'), dr)
+    f = panel_front('Drawer_Stove_Front', 1.5016, 2.2984, 0.6071, 0.7939, y0, M['cream'], rail=0.036, boards=False)
+    pl = [bar_pull(f'Drawer_Stove_Pull{k}', (xx - 0.07, y0 + 0.007, 0.7005), (xx + 0.07, y0 + 0.007, 0.7005), 0.026, 0.0052, M['brass']) for k, xx in enumerate((1.71, 2.09))]
+    link_parent(join(f + pl, 'Drawer_Stove_Mesh'), dr)
     tag(dr, interact='drawer')
     cab_door('Cab_Stove', 1.5, 2.3, 0.115, 0.605, y0, 'R')
 

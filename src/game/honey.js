@@ -39,8 +39,9 @@ function newCakes(s) {
   holder.position.set(0, M.floor, 0);
   const v = new DoughVolume(DIMS, H);
   // a sponge: fine pores where it is cut, a soft sheen on the crust, never wet once baked
-  lookFor(v, { uWet: 0.55, uGloss: 0.25, uGrain: 0.35, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.4, uCrack: 0 });
+  lookFor(v, { uWet: 0.55, uGloss: 0.25, uGrain: 0.35, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.4, uCrack: 0, skin: 'cake', inner: 'sponge', uSkinK: 0.5 });
   v.group.position.set(-HX, 0, -HX);
+  v.create();                              // the worker answers in order, so the first pour can follow at once
   holder.add(v.group);
   const c = { vol: v, holder, kind: 'honey', shape: 'honeycomb bee cakes', face: null, decor: [], bees: [], level: new Array(M.cells.length).fill(0) };
   s.state.cookies = [c];
@@ -296,7 +297,7 @@ export async function honeyFinish(s, amount) {
   c.amount = amount;
   lookFor(c.vol, { uWet: 0, uGloss: 0.05 });
   await c.vol.ops([{ op: 'prepBake' }], { nomesh: true });
-  await c.vol.ops([{ op: 'finishBake', amount, spread: 0, sink: 0 }]);
+  await c.vol.ops([{ op: 'finishBake', amount, spread: 0, sink: 0, round: 0.0008, wobble: 0 }]);
 }
 
 // ------------------------------------------------------------------ 4. level the crowns, turn them out
@@ -457,9 +458,9 @@ export async function phaseBees(s) {
         if (!last || p.distanceTo(last) > 0.0025) {
           pend = true;
           const a = last && p.distanceTo(last) < 0.015 ? last : p;
-          const ops = [{ op: 'add', a: [a.x, a.y + 0.0003, a.z], b: [p.x, p.y + 0.0003, p.z], r: 0.0011, k: 0.0012, paint: HONEY, mat: 5 }];
+          const ops = [{ op: 'add', a: [a.x, a.y + 0.0003, a.z], b: [p.x, p.y + 0.0003, p.z], r: 0.0011, k: 0.0012, paint: HONEY, mat: 6 }];
           // over an edge: a drip runs down the side and gathers at the foot
-          if (p.y < topY - 0.003 || Math.random() < 0.12) ops.push({ op: 'add', a: [p.x, p.y, p.z], b: [p.x, Math.max(0.0012, p.y - 0.012 - Math.random() * 0.014), p.z], r: 0.0009 + Math.random() * 0.0004, k: 0.001, paint: HONEY, mat: 5 });
+          if (p.y < topY - 0.003 || Math.random() < 0.12) ops.push({ op: 'add', a: [p.x, p.y, p.z], b: [p.x, Math.max(0.0012, p.y - 0.012 - Math.random() * 0.014), p.z], r: 0.0009 + Math.random() * 0.0004, k: 0.001, paint: HONEY, mat: 6 });
           c.vol.ops(ops).then(() => { pend = false; });
           drizzled += last ? p.distanceTo(last) : 0.003;
           last = p;
@@ -549,7 +550,7 @@ export async function skipHoney(s, ph, order) {
     for (let j = 0; j < 3; j++) {
       const a = rnd() * 6.28, r = rnd() * 0.012;
       const p = [cx + Math.cos(a) * r, M.depth + 0.0002, cz + Math.sin(a) * r], q = [p[0] + (rnd() - 0.5) * 0.02, p[1], p[2] + (rnd() - 0.5) * 0.02];
-      ops.push({ op: 'add', a: p, b: q, r: 0.0011, k: 0.0012, paint: HONEY, mat: 5 });
+      ops.push({ op: 'add', a: p, b: q, r: 0.0011, k: 0.0012, paint: HONEY, mat: 6 });
     }
   }
   await c.vol.ops(ops);

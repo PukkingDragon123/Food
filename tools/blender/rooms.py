@@ -53,7 +53,9 @@ def wall_plate(name, at, facing, kind):
             for sx, hgt in ((-0.0063, 0.0072), (0.0063, 0.0091)):
                 parts.append(slab(f'{name}_Slot{zz:.2f}{sx}', rrect(0.0018, hgt, 0.0007, 1), 0.0008, at=(sx, -0.0098, zz + 0.002), plane='XZ', mat_=M['blackmatte']))
             parts.append(slab(f'{name}_Gnd{zz:.2f}', circle2(0.0022, 10), 0.0008, at=(0, -0.0098, zz - 0.0095), plane='XZ', mat_=M['blackmatte']))
-    elif kind == 'intercom':
+    if kind in ('intercom', 'breaker'):
+        bpy.data.objects.remove(parts.pop())
+    if kind == 'intercom':
         parts = [slab(name + '_Body', rrect(0.16, 0.12, 0.012, 4), 0.026, at=(0, -0.026, 0), plane='XZ', mat_=M['plastic_w'], bevel=0.005)]
         parts.append(slab(name + '_Screen', rrect(0.07, 0.052, 0.004, 3), 0.001, at=(-0.03, -0.0268, 0.012), plane='XZ', mat_=mat('LCD', (0.05, 0.06, 0.05), 0.2)))
         for k, s in enumerate(('通話', '解錠')):

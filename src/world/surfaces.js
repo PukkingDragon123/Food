@@ -35,9 +35,9 @@ const F = {
   enamel:  { layer: 'wash', s: 1.5, k: 0.4, bump: 0.12, rough: [0.44, 0.26], wash: 0.7, edge: [0.55, 0.6], chip: [0.55, 0.50, 0.45] },
   plastic: { layer: 'smudge', s: 3.2, k: 0.5, bump: 0.16, rough: [0.58, 0.24], wash: 0.5, edge: [0.35, 0.55] },
   dark:    { layer: 'paint', s: 3, k: 0.75, bump: 0.3, rough: [0.6, 0.3], wash: 0.7, edge: [1.0, 0.3], chip: [0.36, 0.33, 0.31] },
-  metal:   { layer: 'metal', s: 3.4, k: 0.8, bump: 0.28, rough: [0.38, 0.3], wash: 0.35, edge: [0.5, 0.6] },
-  chrome:  { layer: 'smudge', s: 6, k: 0.4, bump: 0.06, rough: [0.2, 0.22], wash: 0.15, edge: [0.15, 0.5] },
-  brass:   { layer: 'smudge', s: 5, k: 1, bump: 0.2, rough: [0.42, 0.3], wash: 0.9, edge: [0.7, 0.8] },
+  metal:   { layer: 'metal', s: 3.4, k: 0.8, bump: 0.28, rough: [0.38, 0.3], wash: 0.35, edge: [0, 0.6] },
+  chrome:  { layer: 'smudge', s: 6, k: 0.4, bump: 0.06, rough: [0.2, 0.22], wash: 0.15, edge: [0, 0.4] },
+  brass:   { layer: 'smudge', s: 5, k: 1, bump: 0.2, rough: [0.42, 0.3], wash: 0.9, edge: [0, 0.8] },
   cloth:   { layer: 'cloth', s: 5.5, k: 0.85, bump: 0.7, rough: [0.94, 0.05], wash: 0.6, edge: [0.4, 0.4] },
   glaze:   { layer: 'wash', s: 5, k: 0.35, bump: 0.16, rough: [0.27, 0.22], wash: 1.0, edge: [0.35, 0.8], chip: [0.74, 0.60, 0.46] },
   wood:    { layer: 'grain', s: 2.2, k: 0.34, bump: 0.4, rough: null, wash: 0.8, edge: [0.55, 0.65], uv: 1.9, chip: [0.86, 0.68, 0.46], floor: 0.56 },
@@ -55,9 +55,9 @@ const RULES = [
   [/Stainless|SinkSatin|Aluminium|StandSteel|BurnerAlloy|AeratorMesh|OvenCavity|KamaMetal|UchibutaMetal|metal/i, 'metal'],
   [/WireBlack|BlackMatte|Enamel(Black|Graphite)|OvenDoorBlack|OvenKnob|Plinth|DrainDark|BodyPlastic|PrintHood|PrintStove(?!GlassTop)/, 'dark'],
   [/Plastic|ACWhite|Acrylic|Rubber|PipeTape|GasHose|PilotLamp|OvenPointer|LCD/, 'plastic'],
-  [/BookCloth|Canvas|Fabric|Cord|Mat$|MatPink|HHomeBed|Pillow|Cushion|Curtain|Duvet|Towel|Linen|Zabuton/, 'cloth'],
+  [/BookCloth|Canvas|Fabric|Cord$|Mat$|MatPink|HHomeBed|Pillow|Cushion|Curtain|Duvet|Towel|Linen|Zabuton/, 'cloth'],
   [/^Oak|Wood|wooden|Umbrella_?Handle|^Tray|Veneer|table/i, 'wood'], [/Bamboo/, 'bamboo'],
-  [/Concrete|Paver|GenkanTile|Grout/, 'stone'], [/Cork|Sponge|Cardboard|^Paper$|DoorMat/, 'rough'],
+  [/Concrete|Paver|GenkanTile|Grout/, 'stone'], [/Cork|Sponge|Cardboard|^Paper$|DoorMat|Soil/, 'rough'],
 ];
 const SKIP = /Glass|Washi|Bulb|OvenElement|OvenLamp|Quartz|LED|Led|Lens|RainGlass|Crisper|Pocket|ScreenMesh|Tatami$/;
 
@@ -79,7 +79,7 @@ function inject(sh, f, uv) {
     .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
       {
         vec3 n = normalize(vSfN + vec3(1e-5)), w = pow(abs(n), vec3(6.)); w /= w.x + w.y + w.z; vec4 a = vec4(0.), m = vec4(0.);
-        ${uv ? `vec2 q = ${uv} * uSf.y, gx = dFdx(q), gy = dFdy(q); sfTap(q, gx, gy, 1., uSf.x, a, m); vec2 t = m.rg * 2. - 1.; sfDn = w.x * vec3(0., t.x, t.y) + w.y * vec3(t.x, 0., t.y) + w.z * vec3(t.x, t.y, 0.);`
+        ${uv ? `vec2 q = ${uv} * uSf.y, gx = dFdx(q), gy = dFdy(q); sfTap(q, gx, gy, .62, uSf.x, a, m); sfTap(q * 5.7 + .37, gx * 5.7, gy * 5.7, .38, uSf.x, a, m); vec2 t = m.rg * 2. - 1.; sfDn = w.x * vec3(0., t.x, t.y) + w.y * vec3(t.x, 0., t.y) + w.z * vec3(t.x, t.y, 0.);`
     : `vec3 q = vSfP * uSf.y, gx = dFdx(q), gy = dFdy(q); vec4 ax = vec4(0.), mx = vec4(0.), ay = ax, my = ax, az = ax, mz = ax;
         if (w.x > .02) sfTap(q.zy, gx.zy, gy.zy, 1., uSf.x, ax, mx); if (w.y > .02) sfTap(q.xz, gx.xz, gy.xz, 1., uSf.x, ay, my); if (w.z > .02) sfTap(q.xy, gx.xy, gy.xy, 1., uSf.x, az, mz);
         a = ax * w.x + ay * w.y + az * w.z; m = mx * w.x + my * w.y + mz * w.z;

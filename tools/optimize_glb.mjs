@@ -4,7 +4,7 @@
 // redundant triangles. Nodes, names, extras and materials are untouched. Run after every Blender build.
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { weldPrimitive, simplifyPrimitive } from '@gltf-transform/functions';
+import { dedup, prune, weldPrimitive, simplifyPrimitive } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 
 const BUDGET = 7000;          // triangles a primitive may keep untouched
@@ -17,6 +17,7 @@ const tris = (p) => (p.getIndices() ? p.getIndices().getCount() : p.getAttribute
 
 for (const file of process.argv.slice(2)) {
   const doc = await io.read(file);
+  if (file.includes('dressing')) await doc.transform(dedup(), prune({ keepExtras: true, keepLeaves: true }));   // the same scan placed several times shares one mesh and one set of maps
   let before = 0, after = 0;
   const seen = new Set();
   for (const mesh of doc.getRoot().listMeshes()) {

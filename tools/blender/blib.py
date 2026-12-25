@@ -208,6 +208,7 @@ def box(name, size, at, mat_=None, pivot=None, bevel=0.004, segs=3, parent=None,
 
 
 def link_parent(o, parent):
+    bpy.context.view_layer.update()            # a parent made a moment ago still reports the origin
     mw = o.matrix_world.copy()
     o.parent = parent
     o.matrix_world = mw

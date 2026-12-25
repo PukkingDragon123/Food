@@ -644,7 +644,7 @@ def props():
     import_ph('pot_enamel_01', (2.06, 2.94, 1.035), 0.6)
     import_ph('wooden_cutting_board', (1.36, 2.92, 0.851), 1.2)
     import_ph('potted_plant_04', (3.14, 2.98, 1.618), 0.3)
-    import_ph('potted_plant_02', (6.7, 0.35, 0.0), 0.0)
+    import_ph('potted_plant_02', (5.62, 2.86, 0.0), 0.0, 0.9)
     import_ph('alarm_clock_01', (3.16, 0.26, 0.875), -0.5)
     import_ph('wicker_basket_02', (2.64, 2.9, 1.452), 0.2, 0.9)
     import_ph('tea_set_01', (5.15, 1.62, 0.337), 0.4)
