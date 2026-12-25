@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const KIND = {
   flour: { lit: [1.02, 0.97, 0.88], shade: [0.62, 0.56, 0.60], a: 0.5, size: [0.010, 0.026], life: [1.1, 2.8], grow: 2.4, up: -0.012, drag: 3.2, kick: 0.09, wisp: 0.25 },
   cocoa: { lit: [0.44, 0.25, 0.15], shade: [0.22, 0.12, 0.10], a: 0.5, size: [0.010, 0.022], life: [1.0, 2.4], grow: 2.2, up: -0.014, drag: 3.4, kick: 0.08, wisp: 0.25 },
-  steam: { lit: [1.0, 0.97, 0.92], shade: [0.72, 0.70, 0.78], a: 0.26, size: [0.012, 0.026], life: [1.5, 3.0], grow: 3.6, up: 0.075, drag: 0.9, kick: 0.02, wisp: 1 },
+  steam: { lit: [1.0, 0.97, 0.92], shade: [0.72, 0.70, 0.78], a: 0.36, size: [0.012, 0.026], life: [1.5, 3.0], grow: 3.6, up: 0.075, drag: 0.9, kick: 0.02, wisp: 1 },
   smoke: { lit: [0.46, 0.42, 0.42], shade: [0.16, 0.14, 0.18], a: 0.55, size: [0.028, 0.06], life: [1.8, 3.6], grow: 3.4, up: 0.13, drag: 0.8, kick: 0.05, wisp: 0.7 },
 };
 const N = 260;

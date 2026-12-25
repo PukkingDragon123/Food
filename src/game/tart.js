@@ -560,7 +560,7 @@ const EARS = [[-0.0128, 0.0893], [0.0128, 0.0893]];
 /** one pass of the palette knife at q (volume-local) on a surface with normal n, moving along tan */
 /** ease the crease where the head sits down into the frill, all the way round */
 const creaseOps = () => Array.from({ length: 10 }, (_, i) => { const th = (i / 10) * Math.PI * 2; return { op: 'smooth', c: [THALF + Math.cos(th) * 0.0165, 0.0585, THALF + 0.0015 + Math.sin(th) * 0.0165], r: 0.0075, s: 0.55 }; });
-const knife = (q, n, tan, seed, amp = 0.001) => ({ op: 'spatula', c: q.toArray(), r: 0.0054, n: n.toArray(), dir: tan.toArray(), amp, seed });
+const knife = (q, n, tan, seed, amp = 0.0016) => ({ op: 'spatula', c: q.toArray(), r: 0.0054, n: n.toArray(), dir: tan.toArray(), amp, seed });
 
 export async function phaseTartDecorate(s) {
   const k = s.k, c = s.state.cookies[0], bag = k.p.PipingBag;
@@ -733,19 +733,19 @@ async function topBerry(s, c, animate) {
 /** the palette knife, all over the head and the frill: short strokes in every direction, gentler on the face */
 function roughOps(seed) {
   const ops = [], rnd = mulberry(seed);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 120; i++) {
     const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.45, rr = Math.sqrt(Math.max(0, 1 - yN * yN));
     const n = new V3(Math.cos(a) * rr, yN, Math.sin(a) * rr);
     const q = new V3(...HEAD.c).add(new V3(n.x * HEAD.r[0], n.y * HEAD.r[1], n.z * HEAD.r[2]));
     const t0 = new V3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(n).normalize();
     const face = n.z > 0.6 && Math.abs(n.y) < 0.45 && Math.abs(n.x) < 0.6;
-    ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0004 : 0.0009));
+    ops.push(knife(q, n, t0, rnd() * 100, face ? 0.0007 : 0.0017));
   }
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 70; i++) {
     const th = rnd() * Math.PI * 2, rr = 0.019 + rnd() * 0.007;
     const n = new V3(Math.cos(th) * 0.8, 0.6, Math.sin(th) * 0.8).normalize();
     const q = new V3(THALF + Math.cos(th) * rr, 0.0545 + rnd() * 0.0055, THALF + Math.sin(th) * rr);
-    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.8, Math.cos(th)), rnd() * 100, 0.0012));
+    ops.push(knife(q, n, new V3(-Math.sin(th), (rnd() - 0.5) * 0.8, Math.cos(th)), rnd() * 100, 0.0019));
   }
   return ops;
 }
@@ -780,7 +780,7 @@ export async function skipTart(s, ph, order) {
   const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
   for (let i = 0; i < SKIRT_N; i++) {
     const sk = skirt((i / SKIRT_N) * Math.PI * 2 + 0.25);
-    berry(s, c, sk.at, sk.dir, 0.88 + (i % 3) * 0.03);
+    berry(s, c, sk.at, sk.dir, 0.98 + (i % 3) * 0.03);
     const t = src[src.length - 1 - i];      // the top layer goes first, as a hand would take them
     if (t) t.visible = false;
   }

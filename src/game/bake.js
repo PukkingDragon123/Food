@@ -5,7 +5,7 @@ import { tween, wait, arc, ease } from './motion.js';
 import { puffRise, puffFinish } from './puff.js';
 import { tartFinish } from './tart.js';
 import { honeyRise, honeyFinish } from './honey.js';
-import { fault, mood } from './fails.js';
+import { fault, mood, verdict } from './fails.js';
 
 /** Browning for a bake of `min` minutes at 170°C: 12 is golden, 8 pale, 16 dark. */
 export const bakeAmount = (min) => Math.min(2.1, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
@@ -187,6 +187,7 @@ export async function phaseBake(s) {
   if (!early) s.audio.play('oven_ding', { vol: 0.7 });
   s.state.bake = { minutes: Math.round(minutes * at), amount: got };
   await wait(early ? 0.1 : 0.8);
+  s.station('oven', { duration: 1.1 });          // step back before the hot tray comes out
   apt.hinges.Oven_Door.toggle(true);
   s.game.puffs.spawn(got > 1.45 ? 'smoke' : 'steam', vent(), got > 1.45 ? 26 : 9, 0.2, { scale: 2.2, vel: new THREE.Vector3(0, 0.05, 0.16) });
   await wait(0.6);
@@ -194,6 +195,7 @@ export async function phaseBake(s) {
   await tween(0.55, (e) => tray.position.lerpVectors(slot, front, e), ease.inOut);
   s.audio.play('tray', { vol: 0.45 });
   const rest = B(1.98, 1.49, TABLE_Y);
+  s.view(k.frame(rest.clone().add(new THREE.Vector3(0, 0.02, 0)), { back: 0.34, up: 0.34, fov: 36 }), { duration: 1.5 });
   await arc(tray, { pos: rest, quat: yaw(1) }, { dur: 1.2, height: 0.16, squash: 0.02 });
   k.scene.attach(tray);
   apt.hinges.Oven_Door.toggle(false);
@@ -206,5 +208,9 @@ export async function phaseBake(s) {
       if (c) s.game.puffs.spawn(got > 1.45 ? 'smoke' : 'steam', c.holder.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.012, 0)), 1, 0.03, { a: got > 1.45 ? 0.5 : 1 });
     }
   });
+  const bad = verdict(s);
+  await wait(0.7);
+  if (bad && ['burnt', 'raw', 'collapsed', 'dry', 'greasy'].includes(bad.key)) s.say(...bad.line);
+  await wait(bad ? 1.9 : 0.6);
   s.game.profile.stat('baked');
 }

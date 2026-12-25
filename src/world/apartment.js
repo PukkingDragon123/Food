@@ -300,7 +300,7 @@ export class Apartment {
     S('prep', B(1.6, 0.36, 1.26), B(1.6, 1.2, 0.71), 40);
     S('prepClose', B(1.6, 0.66, 1.06), B(1.6, 1.2, 0.72), 36);
     S('oven', B(3.02, 2.05, 1.12), B(3.12, 2.95, 0.97), 38);
-    S('ovenClose', B(3.08, 2.42, 1.02), B(3.12, 2.95, 0.98), 34);
+    S('ovenClose', B(3.08, 2.40, 1.13), B(3.12, 2.95, 0.955), 34);       // from a little above: you look down into the tray, not at its lip
     S('plates', B(2.8, 1.02, 1.42), B(2.8, 0.15, 1.0), 44);   // the plates waiting on the cupboard, the display above
     S('table', B(1.6, 0.5, 1.12), B(1.6, 1.25, 0.74), 34);
     S('gallery', B(4.55, 1.85, 1.35), B(4.55, 3.2, 1.38), 46);
