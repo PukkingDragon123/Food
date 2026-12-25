@@ -48,7 +48,10 @@ function ovenBits(apt) {
 }
 
 /** Cookies set in whatever shape their dough deserves: greasy ones run, dry ones tear. */
+/** butter cookies stay pale gold on top with a browned edge */
+const goldOf = (s) => { if (s.recipe === 'bear') for (const c of s.state.cookies) c.vol.material.userData.uniforms.uToast.value = 0.7; };
 function finishCookie(s, c, amt, eq) {
+  goldOf(s);
   const m = mood(s), sp = ((s.recipe === 'hedgehog' ? 0.03 : 0.05) + Math.max(0, -m) * 0.2) * Math.min(1, eq / 10), crack = Math.max(Math.max(0, m), Math.max(0, amt - 1.45) * 0.8);
   const ops = [{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 + Math.max(0, -m) * 0.5 }];
   if (crack > 0.08) ops.push({ op: 'crackle', amt: Math.min(1, 0.35 + crack * 0.65), seed: (Math.random() * 90) | 0 });
@@ -133,6 +136,7 @@ export async function phaseBake(s) {
   // bake: elements glow, the timer winds back down, the cookies brown and spread (choux: rise, then go hollow)
   const amt = bakeAmount(eqMin);
   await Promise.all(s.state.cookies.map((c) => c.vol.ops([{ op: 'prepBake' }], { nomesh: true })));
+  goldOf(s);
   const hum = s.audio.loop('oven_hum', { vol: 0.35, bus: 'sfx' });
   const tick = s.audio.loop('timer_tick', { vol: 0.22, bus: 'sfx' });
   if (bits.lamp) bits.lamp.emissiveIntensity = 2.5;
@@ -177,7 +181,7 @@ export async function phaseBake(s) {
   if (!puff && !tart && !honey && !spread) await Promise.all(s.state.cookies.map((c) => finishCookie(s, c, got, eqMin * at)));
   if (puff && at < 0.86) {     // steam holds choux up until the walls have set
     fault(s, 'collapsed');
-    await Promise.all(s.state.cookies.map((c, i) => c.vol.ops([{ op: 'collapse', amt: 0.3 + (0.86 - at) * 0.35, seed: i + 2 }])));
+    await Promise.all(s.state.cookies.map((c, i) => c.vol.ops([{ op: 'collapse', amt: Math.min(0.68, 0.5 + (0.86 - at) * 0.4), seed: i + 2 }])));
   } else if (honey && at < 0.75) { fault(s, 'collapsed'); await s.state.cookies[0].vol.ops([{ op: 'smooth', c: [0.06, 0.03, 0.06], r: 0.2, s: 0.4 }]); }
   if (got < 0.34) fault(s, 'raw'); else if (got > 1.45) fault(s, 'burnt');
   if (!puff && !tart && !honey) { const m = mood(s); if (m > 0.3) fault(s, 'dry'); if (m < -0.35) fault(s, 'greasy'); }

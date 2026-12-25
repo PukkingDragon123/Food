@@ -100,7 +100,7 @@ function bigFruit(s, c, kind, th, rnd = Math.random) {
     q.setFromUnitVectors(yUp, out.clone().multiplyScalar(-0.45).add(new V3(j() * 0.4, 1, j() * 0.4)).normalize()).multiply(yaw(rnd() * 360));
   } else {
     name = 'MangoBlock' + Math.floor(rnd() * 2.999);        // thick blocks, faces out, shoulder to shoulder, none quite straight
-    pos = C.addScaledVector(out, 0.0268 + j() * 0.001).setY(0.0186 + j() * 0.0008);
+    pos = C.addScaledVector(out, 0.0257 + j() * 0.001).setY(0.0186 + j() * 0.0008);
     q.setFromAxisAngle(new V3(out.z, 0, -out.x), 0.07 + j() * 0.08).multiply(new THREE.Quaternion().setFromAxisAngle(yUp, Math.atan2(out.x, out.z) + j() * 0.16 + (rnd() < 0.5 ? Math.PI : 0)));
   }
   const b = s.k.kit.make(name);
@@ -333,6 +333,7 @@ export async function phaseTartFill(s) {
   h = s.hint('hold to pipe', '押して絞る', () => c.holder.localToWorld(new V3(0.045, 0.04, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let kk = 0.3, pend = false, held = 0;
+  c.vol.ops([{ op: 'snap' }]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const on = s.input.down;
@@ -342,7 +343,7 @@ export async function phaseTartFill(s) {
       if (on) {
         held += dt;
         bagFill(s, [253, 250, 243], 1 - Math.min(1, held / 4) * 0.6);
-        if (!pend) { kk = Math.min(1, kk + dt * 0.5); pend = true; c.vol.ops([moundOp(kk)]).then(() => { pend = false; }); }
+        if (!pend && kk < 1) { kk = Math.min(1, kk + dt * 0.5); pend = true; c.vol.ops([{ op: 'back', end: kk >= 1 }, moundOp(kk)]).then(() => { pend = false; }); }
       }
       if (kk >= 1 && !pend) { off(); res(); }
     });
@@ -781,12 +782,13 @@ export async function phaseTartDecorate(s) {
   s.say('A head. Big and round, on top.', 'てっぺんに、大きくまるい頭');
   h = s.hint('hold to pipe the head', '押して頭を絞る', () => c.holder.localToWorld(new V3(0.045, 0.085, 0)), { offset: [20, -20] });
   let kk = 0.3;
+  c.vol.ops([{ op: 'snap' }]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const on = s.input.down;
       loop.set(on ? 0.35 : 0, 0.05);
       bag.position.lerp(c.holder.localToWorld(new V3(0, HEAD.c[1] + HEAD.r[1] * kk + 0.014, 0.002)), 1 - Math.exp(-dt * 10));
-      if (on && !pend) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, headBag, 0.4 * (1 - kk)); c.vol.ops([headOp(kk, L)]).then(() => { pend = false; }); }
+      if (on && !pend && kk < 1) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, headBag, 0.4 * (1 - kk)); c.vol.ops([{ op: 'back', end: kk >= 1 }, headOp(kk, L)]).then(() => { pend = false; }); }
       if (kk >= 1 && !pend) { off(); res(); }
     });
   });

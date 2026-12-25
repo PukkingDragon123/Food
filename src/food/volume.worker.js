@@ -149,6 +149,10 @@ const OPS = {
       v.d[n] = nd;
     });
   },
+  /** Something piped in one long squeeze is drawn again from the same start every time, bigger, so it never blends into
+   *  itself and swells: snap once, then back + the grown shape. back {end:true} lets the copy go. */
+  snap(v) { v.kept = ['d', 'col', 'paint', 'mat'].map((k) => v[k].slice()); },
+  back(v, o) { if (!v.kept) return; ['d', 'col', 'paint', 'mat'].forEach((k, i) => v[k].set(v.kept[i])); if (o.end) v.kept = null; },
   /** A colour kneaded through the whole lump: streaks first, even at the end. {color, t 0..1, seed} */
   tint(v, o) {
     const sd = o.seed ?? 1, C = o.color;
@@ -831,7 +835,10 @@ const OPS = {
   collapse(v, o) {
     const [cx, , cz] = v.centroid(), amt = o.amt ?? 0.45, sd = o.seed ?? 2, R = o.R ?? 0.022;
     v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, out) => {
-      const r2 = ((x - cx) ** 2 + (z - cz) ** 2) / (R * R), w = clamp(0.5 + 0.5 * Math.exp(-r2 * 1.7) + 0.3 * vnoise(x * 150 + sd, z * 150, y * 40), 0, 1.12), s = 1 + amt * 0.1;
+      const r2 = ((x - cx) ** 2 + (z - cz) ** 2) / (R * R), th = Math.atan2(z - cz, x - cx);
+      // the crown drops into the hollow, the shoulders stay a little; the skin, too big now, gathers in soft radial pleats
+      const pleat = Math.sin(th * 9 + sd + 1.6 * vnoise(x * 120, z * 120, sd)) * smoothstep(0.12, 0.6, r2) * 0.055;
+      const w = clamp(0.84 + 0.20 * Math.exp(-r2 * 2.6) + 0.10 * vnoise(x * 110 + sd, z * 110, y * 30) + pleat, 0, 1.14), s = 1 + amt * 0.16;
       out[0] = cx + (x - cx) / s; out[1] = y / (1 - amt * w); out[2] = cz + (z - cz) / s; return true;
     });
     OPS.prepBake(v);

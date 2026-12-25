@@ -883,11 +883,17 @@ export async function skipBoard(s, ph) {
   const tray = s.k.p.Tray;
   tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
   const slots = traySlots(s);
-  const shapes = ['bear', 'cat', 'bunny', 'seal', 'bear', 'heart', 'hedgehog', 'bear', 'cat'];
-  for (let i = 0; i < 9; i++) {
+  const shapes = ['bear', 'cat', 'bunny', 'seal', 'bear', 'heart'];
+  // cut where the dough really is: a rolled sheet is rarely centred
+  if (!v.hm) v.hm = new Float32Array(HMN * HMN);
+  heightmap(v);
+  let mw = 0, mx = 0, mz = 0; const hc = (2 * SHALF) / HMN;
+  for (let j = 0; j < HMN; j++) for (let i = 0; i < HMN; i++) { const h = v.hm[i + j * HMN]; if (h > 0.0005) { mw += h; mx += h * (i + 0.5) * hc; mz += h * (j + 0.5) * hc; } }
+  mx = mw ? mx / mw : SHALF; mz = mw ? mz / mw : SHALF;
+  for (let i = 0; i < shapes.length; i++) {
     const id = DoughVolume.reserveId();
     const ck = DoughVolume.adopt(id, [CN, CNY, CN], CH, v.wi);
-    await v.ops([{ op: 'cut', shape: shapes[i], c: [SHALF + ((i % 3) - 1) * 0.056, SHALF + (Math.floor(i / 3) - 1) * 0.056], rot: 0, scale: CUT_SCALE, newId: id, dims: [CN, CNY, CN], h: CH }]);
+    await v.ops([{ op: 'cut', shape: shapes[i], c: [mx + ((i % 3) - 1) * 0.052, mz + (Math.floor(i / 3) - 0.5) * 0.052], rot: 0, scale: CUT_SCALE, newId: id, dims: [CN, CNY, CN], h: CH }]);
     const holder = new THREE.Group();
     holder.add(ck.group); ck.group.position.set(-CHALF, 0, -CHALF);
     tray.add(holder); holder.position.copy(slots[i].local); holder.quaternion.copy(yaw((i * 5) % 9 - 4));
@@ -897,17 +903,20 @@ export async function skipBoard(s, ph) {
   if (idx <= order.indexOf('decorate')) return;
   const S = CUT_SCALE;
   for (const c of s.state.cookies) {
-    const m = CHALF, top = 0.0062;
-    const ears = c.shape === 'bear' ? [-1, 1].map((sx) => ({ op: 'ball', c: [m + sx * 0.0205 * S, top - 0.0008, m - 0.0185 * S], r: [0.0046, 0.0019, 0.0046], color: COCOA_DOUGH, k: 0.001, lump: 0.0003 })) : [];
+    const m = CHALF, rc = new THREE.Raycaster(), me = c.vol.mesh; me.updateWorldMatrix(true, false);
+    // the dough is as thick as it was rolled: find its face where each detail goes
+    const topAt = (x, z) => { const a = me.localToWorld(new THREE.Vector3(x, 0.05, z)), d = me.localToWorld(new THREE.Vector3(x, 0, z)).sub(a).normalize(); rc.set(a, d); const h = rc.intersectObject(me, false)[0]; return h ? me.worldToLocal(h.point.clone()).y : 0.0062; };
+    const top = topAt(m, m + 0.004);
+    const ears = c.shape === 'bear' ? [-1, 1].map((sx) => ({ op: 'ball', c: [m + sx * 0.0205 * S, topAt(m + sx * 0.0205 * S, m - 0.0185 * S) - 0.0008, m - 0.0185 * S], r: [0.0046, 0.0019, 0.0046], color: COCOA_DOUGH, k: 0.001, lump: 0.0003 })) : [];
     await c.vol.ops([...ears,
       { op: 'ball', c: [m, top - 0.001, m + 0.0064], r: [0.0078, 0.0028, 0.006], color: plainOf(s), k: 0.0014, lump: 0.0003 },
-      ...[-1, 1].map((sx) => ({ op: 'ball', c: [m + sx * 0.0085, top - 0.0003, m - 0.0008], r: [0.0019, 0.0013, 0.0019], color: [40, 22, 14], paint: [38, 20, 12, 255], mat: 1, k: 0.0005, lump: 0 })),
+      ...[-1, 1].map((sx) => ({ op: 'ball', c: [m + sx * 0.0085, topAt(m + sx * 0.0085, m - 0.0008) - 0.0002, m - 0.0008], r: [0.0019, 0.0013, 0.0019], color: [40, 22, 14], paint: [38, 20, 12, 255], mat: 1, k: 0.0005, lump: 0 })),
       { op: 'ball', c: [m, top + 0.001, m + 0.0044], r: [0.002, 0.0014, 0.0016], color: COCOA_DOUGH, k: 0.0006, lump: 0 },
       ...[-1, 1].map((sx) => ({ op: 'paintBrush', c: [m + sx * 0.0138, top, m + 0.005], r: 0.0046, paint: [236, 142, 136, 205], strength: 0.6, mat: 3 })),
     ]);
   }
   const { bakeCookies } = await import('./bake.js');
-  if (idx > order.indexOf('bake')) await bakeCookies(s, 12, true);
+  if (idx > order.indexOf('bake')) { s.sheetPivot.visible = false; await bakeCookies(s, 12, true); }
 }
 
 async function skipHedgehogBoard(s, ph, order, idx, v) {

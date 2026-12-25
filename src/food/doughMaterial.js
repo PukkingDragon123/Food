@@ -127,7 +127,9 @@ export function createDoughMaterial(opts = {}) {
           if (bakeMix > 0.) {
             Skin sk = skinAt(uSkin, ps, No, 19.);
             float cut = smoothstep(0.34, 0.08, sk.h);                               // the splits between the plates
-            float b = clamp(uBake * uToast * (0.35 + expo * 1.25) + ((n1 - 0.5) * 0.10 + (sk.h - 0.55) * 0.34 * uSkinK) * uBake, 0., 2.2);
+            // each dough has its own gold at the right time; past that, everything goes to charcoal alike
+            float done = uToast * min(uBake, 1.) + max(0., uBake - 1.) * (2.1 - uToast * .6);
+            float b = clamp(done * (0.35 + expo * 1.25) + ((n1 - 0.5) * 0.10 + (sk.h - 0.55) * 0.34 * uSkinK) * uBake, 0., 2.2);
             vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));
             vec3 baked = raw * mult * pow(max(sk.col, vec3(0.02)), vec3(1.12 * uSkinK));
             baked *= mix(vec3(1.), vec3(0.62, 0.47, 0.36), cut * uSkinK * min(uCrack, 1.) * smoothstep(0.15, 0.6, uBake));

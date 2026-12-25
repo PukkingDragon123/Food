@@ -814,7 +814,8 @@ async function makeLid(s, c, cutY) {
 export async function phasePuffCut(s) {
   const k = s.k, puffs = s.state.cookies, knife = k.p.Knife;
   const kh = { pos: knife.position.clone(), quat: knife.quaternion.clone() };
-  s.say('Look at them. Hollow inside, I promise. Saw the tops off.', 'ふくらんだ！ 上を横に切って');
+  if (s.state.faults?.collapsed) s.say('Flat as hats. Saw the tops off anyway. Cream forgives.', 'ぺたんこ。でも切ろう。クリームがなんとかする');
+  else s.say('Look at them. Hollow inside, I promise. Saw the tops off.', 'ふくらんだ！ 上を横に切って');
   for (const c of puffs) {
     const H = await heightOf(c);
     const cutY = H * CUT;
@@ -999,9 +1000,10 @@ export async function phasePuffFill(s) {
               pend = true;
               c.vol.ops([{ op: 'creamFill', level: lvl, paint: CREAM, color: [252, 249, 240], mat: 2 }]).then(() => { pend = false; });
             } else if (head < 1) {
+              const first = head === 0;
               head = Math.min(1, head + dt * 0.6);
               pend = true;
-              c.vol.ops([headOp(c, 0.35 + head * 0.65)]).then(() => { pend = false; });
+              c.vol.ops([{ op: first ? 'snap' : 'back', end: head >= 1 }, headOp(c, 0.35 + head * 0.65)]).then(() => { pend = false; });
             }
           }
         }
@@ -1047,7 +1049,7 @@ export async function phasePuffFill(s) {
         const pt = (t) => swirlPt(t, cut, top);
         const cur = pt(Math.min(1, sv));
         bag.position.lerp(c.lid.vol.mesh.localToWorld(new V3(cur[0], cur[1] + 0.012, cur[2])), 1 - Math.exp(-dt * 12));
-        if (on && !pend2) {
+        if (on && !pend2 && sv < 1) {
           const ns = Math.min(1, sv + dt * 0.45);
           const a = pt(sv), b = pt(ns), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
           pend2 = true;
