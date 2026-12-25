@@ -109,7 +109,7 @@ export += [r_d, dp]
 
 # ------------------------------------------------------------------ silicone honeycomb mold, seven cells
 RC = 0.021             # cavity circumradius: 36 mm across the flats, like the little honeycomb cakes in the photo
-DEPTH = 0.032
+DEPTH = 0.0235         # squat, like the photo: about two thirds as tall as wide
 WALL = 0.004           # silicone between two cavities
 OUT = 0.0026           # extra rim around the outside
 FLOOR = 0.003

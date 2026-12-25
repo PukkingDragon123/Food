@@ -69,6 +69,7 @@ export function createDoughMaterial(opts = {}) {
     ...foodTex,                 // the scanned surfaces, shared by every piece of food
     uSkin: { value: LAYER[opts.skin] ?? LAYER.cookie },       // what the oven turns the outside into
     uInner: { value: LAYER[opts.inner] ?? LAYER.sponge },     // what a bite or a cut shows
+    uToast: { value: 1 },       // how far this dough browns for the same bake: honey sponge stays gold
     uSkinK: { value: 1 },       // how strongly the scan reads (smooth-topped shortbread < rustic cookie)
     uSeed: { value: new THREE.Vector3(Math.random(), Math.random(), Math.random()) },    // no two pieces share a patch
     uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
@@ -92,7 +93,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
-        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK;
+        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast;
         uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK, uLemon, uLemonR; uniform vec4 uLemonAx;
         float gRough; float gCoat; float gSub; float gHeight; float gChoc; vec3 gDn;
         ${noiseGLSL}
@@ -123,7 +124,7 @@ export function createDoughMaterial(opts = {}) {
           if (bakeMix > 0.) {
             Skin sk = skinAt(uSkin, ps, No, 19.);
             float cut = smoothstep(0.34, 0.08, sk.h);                               // the splits between the plates
-            float b = clamp(uBake * (0.35 + expo * 1.25) + ((n1 - 0.5) * 0.10 + (sk.h - 0.55) * 0.34 * uSkinK) * uBake, 0., 2.2);
+            float b = clamp(uBake * uToast * (0.35 + expo * 1.25) + ((n1 - 0.5) * 0.10 + (sk.h - 0.55) * 0.34 * uSkinK) * uBake, 0., 2.2);
             vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));
             vec3 baked = raw * mult * pow(max(sk.col, vec3(0.02)), vec3(1.12 * uSkinK));
             baked *= mix(vec3(1.), vec3(0.62, 0.47, 0.36), cut * uSkinK * min(uCrack, 1.) * smoothstep(0.15, 0.6, uBake));
@@ -208,7 +209,7 @@ export function createDoughMaterial(opts = {}) {
           rough = mix(rough, 0.14 + n2 * 0.08, isCaramel * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00001, isCaramel * pa);
           // honey glaze: a clear amber film, the cake's own colour glowing through where it is thin, glassy wet
-          vec3 honeyC = mix(pc, alb * srgb2lin(vec3(1.0, 0.72, 0.28)) * 1.15, 0.4);
+          vec3 honeyC = mix(raw * srgb2lin(vec3(1.0, 0.90, 0.50)), pc, 0.55 + 0.25 * smoothstep(0.45, 0.85, n1)) * (0.80 + 0.35 * min(1., vExt.x + 0.4));
           alb = mix(alb, honeyC, isHoney * pa);
           rough = mix(rough, 0.05 + n2 * 0.03, isHoney * pa);
           hgt = mix(hgt, 0.0, isHoney * pa);

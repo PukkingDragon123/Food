@@ -213,7 +213,12 @@ export async function phasePhoto(s) {
   const k = s.k, eng = s.game.engine, rig = s.rig;
   const P = plateSurface(s);
   const target = P.c.clone().setY(P.y + 0.012);
-  const st = { yaw: 0.15, pitch: 0.62, dist: 0.4, fov: 34, ty: target.clone(), focus: 0.4 };
+  // open on the food, not on the table: far enough back that the pieces fill the middle of the frame
+  const bx = new THREE.Box3();
+  for (const c of s.state.plated || s.state.cookies) if (c.vol?.mesh) bx.expandByObject(c.vol.mesh);
+  const sz = bx.getSize(new THREE.Vector3()), near = bx.isEmpty() ? 0.4 : THREE.MathUtils.clamp((Math.max(sz.x * 0.75, sz.z, sz.y * 1.5) * 0.5 / Math.tan(THREE.MathUtils.degToRad(17))) * 1.42, 0.17, 0.42);
+  if (!bx.isEmpty()) { bx.getCenter(target); target.y -= sz.y * 0.12; }
+  const st = { yaw: 0.15, pitch: 0.62, dist: near, fov: 34, ty: target.clone(), focus: near };
   const place = () => {
     const pos = st.ty.clone().add(new THREE.Vector3(Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), Math.cos(st.yaw) * Math.cos(st.pitch)).multiplyScalar(st.dist));
     return pos;

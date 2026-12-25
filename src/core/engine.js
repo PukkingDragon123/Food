@@ -48,7 +48,7 @@ export class Engine {
     if (!this.lite) comp.addPass(ao);
 
     this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 1.0, focusRange: 0.6, bokehScale: 0.0, resolutionScale: 0.75 });
-    this.bloom = new BloomEffect({ intensity: 0.32, luminanceThreshold: 1.0, luminanceSmoothing: 0.5, mipmapBlur: true, radius: 0.62 });   // windows and sunlit edges breathe; nothing in shade ever blurs
+    this.bloom = new BloomEffect({ intensity: 0.24, luminanceThreshold: 1.2, luminanceSmoothing: 0.5, mipmapBlur: true, radius: 0.62 });   // windows and sunlit edges breathe; nothing in shade ever blurs
     this.shafts = new SunShafts(this.camera);
     this.tone = new FilmCurve();
     comp.addPass(this.lite ? new EffectPass(this.camera, this.tone) : new EffectPass(this.camera, this.shafts, this.dof, this.bloom, this.tone));

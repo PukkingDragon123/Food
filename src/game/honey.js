@@ -20,8 +20,8 @@ import { B } from '../core/assets.js';
 const V3 = THREE.Vector3;
 const H = 0.00075, HX = 0.0625;
 const DIMS = [Math.round((HX * 2) / H) + 1, 57, Math.round((HX * 2) / H) + 1];
-const BATTER = [240, 205, 124];          // honey, butter and egg: pale gold before the oven
-const HONEY = [214, 128, 18, 245];
+const BATTER = [248, 214, 116];          // honey, butter and egg: pale gold before the oven
+const HONEY = [236, 178, 42, 245];
 const SPLIT = { level: 0.62 };           // fill each cavity to here (of the depth): it rises the rest
 
 const mold = (s) => s.k.p.HexMold;
@@ -30,6 +30,7 @@ function moldSpec(s) {
   const cells = JSON.parse(t.cells);
   return { cells, rc: t.rc, depth: t.depth, floor: t.floor, ap: (t.rc * Math.sqrt(3)) / 2 };
 }
+const glazeOp = (M, amt, o = {}) => ({ op: 'glaze', cells: volCells(M), ap: M.ap, top: M.depth, amt, paint: HONEY, ...o });
 const volCells = (M) => M.cells.map(([x, , z]) => [x + HX, z + HX]);
 
 function newCakes(s) {
@@ -39,7 +40,7 @@ function newCakes(s) {
   holder.position.set(0, M.floor, 0);
   const v = new DoughVolume(DIMS, H);
   // a sponge: fine pores where it is cut, a soft sheen on the crust, never wet once baked
-  lookFor(v, { uWet: 0.55, uGloss: 0.25, uGrain: 0.35, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.4, uCrack: 0, skin: 'cake', inner: 'sponge', uSkinK: 0.5 });
+  lookFor(v, { uWet: 0.55, uGloss: 0.25, uGrain: 0.35, uSpecks: 0, uPores: 1, uCrumbStyle: 1, uSubK: 1.4, uCrack: 0, skin: 'sponge', inner: 'sponge', uSkinK: 0.36, uToast: 0.2 });
   v.group.position.set(-HX, 0, -HX);
   v.create();                              // the worker answers in order, so the first pour can follow at once
   holder.add(v.group);
@@ -458,7 +459,7 @@ export async function phaseBees(s) {
         if (!last || p.distanceTo(last) > 0.0025) {
           pend = true;
           const a = last && p.distanceTo(last) < 0.015 ? last : p;
-          const ops = [{ op: 'add', a: [a.x, a.y + 0.0003, a.z], b: [p.x, p.y + 0.0003, p.z], r: 0.0011, k: 0.0012, paint: HONEY, mat: 6 }];
+          const ops = [{ op: 'add', a: [a.x, a.y + 0.0003, a.z], b: [p.x, p.y + 0.0003, p.z], r: 0.0007, k: 0.0014, paint: HONEY, mat: 6 }, glazeOp(M, 0.85, { c: [p.x, p.z], r: 0.0085 + Math.random() * 0.003 })];
           // over an edge: a drip runs down the side and gathers at the foot
           if (p.y < topY - 0.003 || Math.random() < 0.12) ops.push({ op: 'add', a: [p.x, p.y, p.z], b: [p.x, Math.max(0.0012, p.y - 0.012 - Math.random() * 0.014), p.z], r: 0.0009 + Math.random() * 0.0004, k: 0.001, paint: HONEY, mat: 6 });
           c.vol.ops(ops).then(() => { pend = false; });
@@ -472,6 +473,7 @@ export async function phaseBees(s) {
   });
   h.remove();
   stream.removeFromParent();
+  for (const g of [0.55, 0.8, 1]) await c.vol.ops([glazeOp(M, g)]);       // it keeps moving after you stop: levels out, lets go over the edges
   await arc(dip, { pos: k.p.HoneyJar.getWorldPosition(new V3()).add(new V3(-0.03, 0.112, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
   // the bees: white chocolate, made while you were busy; they wait on a sheet of parchment on the board
   s.say('I made the bees. Do not ask how. Put them where they look happy.', 'はちは、わたしがつくった。聞かないで。うれしそうな場所に置いて');
@@ -544,15 +546,7 @@ export async function skipHoney(s, ph, order) {
   if (at <= idx('bees')) return;
   // honey and bees for the photo and eating skips
   const rnd = mulberry(7);
-  const ops = [];
-  for (const [x, , z] of M.cells) {
-    const cx = x + HX, cz = z + HX;
-    for (let j = 0; j < 3; j++) {
-      const a = rnd() * 6.28, r = rnd() * 0.012;
-      const p = [cx + Math.cos(a) * r, M.depth + 0.0002, cz + Math.sin(a) * r], q = [p[0] + (rnd() - 0.5) * 0.02, p[1], p[2] + (rnd() - 0.5) * 0.02];
-      ops.push({ op: 'add', a: p, b: q, r: 0.0011, k: 0.0012, paint: HONEY, mat: 6 });
-    }
-  }
+  const ops = [glazeOp(M, 1)];
   await c.vol.ops(ops);
   const spots = [[1, 0.2], [3, 2.1], [5, 4.0], [0, 1.2]];
   for (const [ci, ang] of spots) {

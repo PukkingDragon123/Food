@@ -981,6 +981,42 @@ const OPS = {
       v.baked = o.amount ?? v.baked;
     }
   },
+  /** Honey that has relaxed over the cakes: a film that levels the grooves, thins at the rounded edge and lets go
+   *  in tongues down the sides, each with a bead at its tip, some reaching the plate. Give c + r to wet only the
+   *  spot under the dipper. {cells, ap, top, amt, c:[x,z], r, paint, seed} */
+  glaze(v, o) {
+    const h = v.h, { cells, ap, top } = o, sd = o.seed ?? 11, amt = o.amt ?? 1, P = o.paint || [226, 150, 28, 245];
+    const tongues = [];
+    cells.forEach(([cx, cz], ci) => {
+      const n = 4 + ((ci * 7 + sd) % 3);
+      for (let i = 0; i < n; i++) {
+        const u = vnoise(ci * 3.7 + i * 1.9, sd, 0.5) * 0.5 + 0.5, w = vnoise(ci * 5.1, i * 2.3, sd) * 0.5 + 0.5;
+        const a = ((i + u * 0.8) / n) * Math.PI * 2, s = Math.PI / 3;     // each runs over the flat nearest its angle
+        const af = Math.round((a - s / 2) / s) * s + s / 2, t = Math.tan(a - af) * ap;
+        tongues.push([cx + Math.cos(af) * ap - Math.sin(af) * t, cz + Math.sin(af) * ap + Math.cos(af) * t, top * (0.25 + 0.75 * w * w) * amt, 0.0011 + 0.0011 * u]);
+      }
+    });
+    const R = o.r ?? 1, x0 = o.c ? o.c[0] - R : 0, x1 = o.c ? o.c[0] + R : (v.nx - 1) * h, z0 = o.c ? o.c[1] - R : 0, z1 = o.c ? o.c[1] + R : (v.nz - 1) * h;
+    v.each(x0, 0, z0, x1, top + 0.004, z1, (n, x, y, z) => {
+      const d0 = v.d[n]; if (d0 > 0.0032 || d0 < -0.0022) return;
+      const near = o.c ? smoothstep(R, R * 0.55, Math.hypot(x - o.c[0], z - o.c[1]) + vnoise(x * 420, z * 420, sd) * R * 0.22) : 1;
+      if (near <= 0) return;
+      let cov = smoothstep(top - 0.0022, top - 0.0009, y) * smoothstep(1.02 - amt * 1.25, 1.22 - amt * 1.25, vnoise(x * 210 + sd, z * 210, 3) * 0.5 + 0.5 + 0.12);
+      let film = 0.00022 * cov;
+      for (const [tx, tz, len, w] of tongues) {
+        const r = Math.hypot(x - tx, z - tz); if (r > 0.005) continue;
+        const foot = top - len, bead = Math.exp(-((y - foot - 0.0012) ** 2) / 0.0000022);
+        const wd = w * (0.72 + 0.5 * bead + 0.35 * smoothstep(top - 0.004, top, y));
+        const c = smoothstep(wd * 1.25, wd * 0.75, r) * smoothstep(foot - 0.0006, foot + 0.0006, y);
+        if (c > cov) cov = c;
+        film = Math.max(film, c * (0.00034 + 0.0007 * bead) * Math.sqrt(Math.max(0, 1 - (r / (wd * 1.25)) ** 2)));
+      }
+      cov *= near; if (cov < 0.02) return;
+      v.d[n] = d0 - film * near;
+      const a = cov * P[3];
+      if (a > v.paint[n * 4 + 3] || Math.round(v.mat[n]) !== 6) { v.paint[n * 4] = P[0]; v.paint[n * 4 + 1] = P[1]; v.paint[n * 4 + 2] = P[2]; v.paint[n * 4 + 3] = a; v.mat[n] = 6; }
+    });
+  },
   /** Bite: scalloped ellipsoid removed; returns crumb spawn points. */
   bite(v, o, post, out) { // {c, dir:[x,y,z], r}
     const [cx, cy, cz] = o.c, r = o.r;

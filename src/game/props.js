@@ -203,8 +203,16 @@ export class PropKit {
     const srgb = (r, gg, b) => new THREE.Color().setRGB(r, gg, b, THREE.SRGBColorSpace);
     // glass is drawn as a thin clear film (a transmissive jar would hide the transmissive honey inside it)
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.8, specularIntensity: 1 });
-    const honey = new THREE.MeshPhysicalMaterial({ color: srgb(1.0, 0.72, 0.2), roughness: 0.06, transmission: 0.92, thickness: 0.05, ior: 1.49,
-      attenuationColor: srgb(0.82, 0.38, 0.02), attenuationDistance: 0.018, clearcoat: 0.6, clearcoatRoughness: 0.05 });
+    // honey glows: light that enters anywhere leaves everywhere, brightest where the body is thin. Drawn as amber with
+    // its own inner light instead of screen-space transmission, which would show the violet shade behind the jar
+    const honey = new THREE.MeshPhysicalMaterial({ color: srgb(0.70, 0.40, 0.05), roughness: 0.07, ior: 1.49, specularIntensity: 1, clearcoat: 0.5, clearcoatRoughness: 0.05,
+      attenuationColor: srgb(0.82, 0.38, 0.02), attenuationDistance: 0.018 });
+    honey.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float nv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.);
+          totalEmissiveRadiance += mix(vec3(0.90, 0.50, 0.05), vec3(0.26, 0.085, 0.004), pow(nv, 0.65)) * 0.40; }`);
+    };
+    honey.customProgramCacheKey = () => 'honey-glow-v1';
     this.honeyMat = honey;
     const silicone = new THREE.MeshPhysicalMaterial({ color: srgb(0.85, 0.5, 0.2), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.6, sheenColor: srgb(1, 0.86, 0.66), specularIntensity: 0.6 });
     const porcelain = new THREE.MeshPhysicalMaterial({ color: srgb(0.95, 0.95, 0.93), roughness: 0.13, clearcoat: 0.85, clearcoatRoughness: 0.05, envMapIntensity: 1.1 });
@@ -219,9 +227,9 @@ export class PropKit {
     const almond = new THREE.MeshPhysicalMaterial({ roughness: 0.6, vertexColors: true, sheen: 0.2 });
     almond.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
-        diffuseColor.rgb = mix(vec3(0.86, 0.78, 0.6), vec3(0.42, 0.22, 0.1), smoothstep(0.2, 0.9, vColor.r));`)
+        diffuseColor.rgb = mix(vec3(0.93, 0.86, 0.70), vec3(0.50, 0.28, 0.13), smoothstep(0.2, 0.9, vColor.r));`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += diffuseColor.rgb * 0.06;`);
+        totalEmissiveRadiance += diffuseColor.rgb * 0.17;`);
     };
     almond.customProgramCacheKey = () => 'almond-slice-v1';
     const MATS = { HoneyGlass: glass, Honey: honey, Silicone: silicone, Porcelain: porcelain, BeeChocolate: whiteChoc, BeeDarkChoc: darkChoc, AlmondSlice: almond };

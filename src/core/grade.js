@@ -15,7 +15,7 @@ export class FilmCurve extends Effect {
         float pk = max(max(x.r, x.g), max(x.b, 1e-5));
         vec3 perChannel = vec3(shoulder(x.r), shoulder(x.g), shoulder(x.b));
         vec3 huePreserved = x / pk * shoulder(pk);
-        vec3 c = mix(huePreserved, perChannel, 0.45);
+        vec3 c = mix(huePreserved, perChannel, mix(0.45, 1.0, smoothstep(0.7, 2.2, pk)));     // glare burns out to white, never to a coloured ring
         // vibrance: lifts quiet colours, leaves loud ones alone
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722)), mx = max(max(c.r, c.g), c.b), mn = min(min(c.r, c.g), c.b);
         float sat = (mx - mn) / max(mx, 1e-4);
