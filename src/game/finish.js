@@ -77,7 +77,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);

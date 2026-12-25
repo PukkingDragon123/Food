@@ -27,7 +27,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso)]);
     return this;
   }
 
@@ -192,6 +192,50 @@ export class PropKit {
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+    });
+  }
+
+  /** honey.glb (tools/blender/build_honey.py): honey jar and dipper (Sketchfab), the seven-cell silicone honeycomb mold,
+   *  a white square porcelain plate, and a white-chocolate bee with almond-slice wings. */
+  async _loadHoney(aniso) {
+    const g = await loadGLTF('/assets/models/honey.glb').catch(() => null);
+    if (!g) return;
+    const srgb = (r, gg, b) => new THREE.Color().setRGB(r, gg, b, THREE.SRGBColorSpace);
+    // glass is drawn as a thin clear film (a transmissive jar would hide the transmissive honey inside it)
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false, envMapIntensity: 1.8, specularIntensity: 1 });
+    const honey = new THREE.MeshPhysicalMaterial({ color: srgb(1.0, 0.72, 0.2), roughness: 0.06, transmission: 0.92, thickness: 0.05, ior: 1.49,
+      attenuationColor: srgb(0.82, 0.38, 0.02), attenuationDistance: 0.018, clearcoat: 0.6, clearcoatRoughness: 0.05 });
+    this.honeyMat = honey;
+    const silicone = new THREE.MeshPhysicalMaterial({ color: srgb(0.85, 0.5, 0.2), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.6, sheenColor: srgb(1, 0.86, 0.66), specularIntensity: 0.6 });
+    const porcelain = new THREE.MeshPhysicalMaterial({ color: srgb(0.95, 0.95, 0.93), roughness: 0.13, clearcoat: 0.85, clearcoatRoughness: 0.05, envMapIntensity: 1.1 });
+    const whiteChoc = new THREE.MeshPhysicalMaterial({ color: srgb(0.99, 0.91, 0.62), roughness: 0.36, sheen: 0.25, sheenColor: srgb(1, 0.95, 0.8), clearcoat: 0.12, clearcoatRoughness: 0.4 });
+    whiteChoc.onBeforeCompile = (sh) => {      // cocoa butter carries a little light through: soft shadow sides, never grey
+      sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * 0.07;`);
+    };
+    whiteChoc.customProgramCacheKey = () => 'white-choc-v1';
+    const darkChoc = new THREE.MeshPhysicalMaterial({ color: srgb(0.06, 0.04, 0.035), roughness: 0.22, clearcoat: 0.5, clearcoatRoughness: 0.12, specularIntensity: 0.6 });
+    // almond slice: ivory flesh, its brown skin round the edge (vertex colour 'Skin' from build_honey.py)
+    const almond = new THREE.MeshPhysicalMaterial({ roughness: 0.6, vertexColors: true, sheen: 0.2 });
+    almond.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `
+        diffuseColor.rgb = mix(vec3(0.86, 0.78, 0.6), vec3(0.42, 0.22, 0.1), smoothstep(0.2, 0.9, vColor.r));`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * 0.06;`);
+    };
+    almond.customProgramCacheKey = () => 'almond-slice-v1';
+    const MATS = { HoneyGlass: glass, Honey: honey, Silicone: silicone, Porcelain: porcelain, BeeChocolate: whiteChoc, BeeDarkChoc: darkChoc, AlmondSlice: almond };
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const fix = (m) => {
+        if (m.map) m.map.anisotropy = Math.min(8, aniso);
+        if (m.name === 'JarLidGold') m.envMapIntensity = 1.4;
+        return MATS[m.name] || m;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+      if (o.material === glass) { o.castShadow = false; o.renderOrder = 3; }
     });
   }
 

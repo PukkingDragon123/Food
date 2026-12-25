@@ -116,7 +116,14 @@ export const RECIPE_TART_CAT = {
     ['底に穴をあけ、180度で焼く', 'dock the base, bake at 180'], ['クリームをこんもり絞る', 'pipe a dome of cream'],
     ['ブルーベリーをぐるりと', 'blueberries all round'], ['ブルーベリークリームのねこ、めがね', 'a blueberry-cream cat, glasses']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT };
+export const RECIPE_HONEY = {
+  title: 'はちの巣ケーキ', en: 'honeycomb bee cakes', foot: 'はちは、ホワイトチョコとアーモンド',
+  items: [['薄力粉', 'cake flour', '90g'], ['バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['はちみつ', 'honey', '45g']],
+  steps: [['バターと砂糖をすりまぜ、たまご', 'cream butter and sugar, beat in the egg'], ['はちみつをたらして泡立てる', 'drizzle in the honey, whisk pale'],
+    ['粉をさっくり', 'fold in the flour'], ['はちの巣型に三分の二', 'two thirds up the honeycomb mold'], ['170度で20分', 'bake 20 min at 170'],
+    ['ふちで切って、角皿にひっくり返す', 'trim level, turn out onto the square plate'], ['はちみつをかけて、はちをのせる', 'honey over, bees on top']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, honey: RECIPE_HONEY };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();
@@ -141,7 +148,7 @@ export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
     y += 62;
   });
   y += 30;
-  const circ = '①②③④⑤⑥';
+  const circ = '①②③④⑤⑥⑦⑧';
   R.steps.forEach(([jp, en], i) => {
     hand(ctx, circ[i], 104, y, { size: 44, color: RED, seed: 50 + i });
     hand(ctx, jp, 162, y, { size: 40, seed: 60 + i });

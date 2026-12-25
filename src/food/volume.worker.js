@@ -732,15 +732,15 @@ const OPS = {
     out.top = top; out.under = under; out.p90 = live.length ? live[(live.length * 0.9) | 0] : 0;
   },
   /** Compute bake exposure field (call once when entering the oven). */
-  prepBake(v) {
-    const { nx, ny, nz, h } = v;
+  prepBake(v, o) {
+    const { nx, ny, nz, h } = v, bw = o?.bottom ?? 1;
     for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const n = v.idx(i, j, k);
       const d = v.d[n];
       if (d > h * 3) { v.expo[n] = 0; continue; }
       const lap = (v.d[n - 1] + v.d[n + 1] + v.d[n - nx] + v.d[n + nx] + v.d[n - nx * ny] + v.d[n + nx * ny] - 6 * d) / h;
       const edge = clamp(lap * 2.2, 0, 1);
-      const bottom = clamp(1 - (j * h) / 0.0035, 0, 1);
+      const bottom = clamp(1 - (j * h) / 0.0035, 0, 1) * bw;
       const surf = clamp(1 - Math.max(0, -d) / 0.002, 0, 1);
       const nse = 0.85 + 0.3 * (vnoise(i * 0.35, j * 0.35, k * 0.35) * 0.5 + 0.5);
       v.expo[n] = clamp((0.42 + edge * 0.9 + bottom * 0.75) * surf * nse * 140, 0, 255);
@@ -859,7 +859,7 @@ const OPS = {
   clip(v, o) {
     const [cx, cy, cz] = o.c, [nx, ny, nz] = o.n, k = o.k ?? 0.0004;
     const X = (v.nx - 1) * v.h, Y = (v.ny - 1) * v.h, Z = (v.nz - 1) * v.h;
-    v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+    v.each(0, 0, 0, o.xMax != null ? Math.min(X, o.xMax) : X, Y, Z, (n, x, y, z) => {
       const s = (x - cx) * nx + (y - cy) * ny + (z - cz) * nz + vnoise(x * 700, y * 700, z * 700) * 0.00008;
       v.d[n] = smax(v.d[n], s, k);
     });
@@ -880,6 +880,83 @@ const OPS = {
         if (o.paint) for (let q = 0; q < 4; q++) v.paint[n * 4 + q] = o.paint[q];
         if (o.mat != null) v.mat[n] = o.mat;
       }
+    }
+  },
+  /** Honeycomb cakes, seven hexagonal cavities of a silicone mold (flat-top hexes, vertices on x). Modes:
+   *  batter: liquid up to `level` with a meniscus climbing each wall; rise: the oven lifts it past the rim (`top`)
+   *  into a dome that spills a little over the edge; unmold: the trimmed cakes turned out, standing on their cut
+   *  face, the mold floor's honeycomb relief pressed into their tops and every edge as round as the silicone's.
+   *  {mode, cells:[[x,z]...], ap, level, top, rise, dome, color, seed, rs, rw, rh, amount} */
+  hexCake(v, o) {
+    const h = v.h, ap = o.ap, cells = o.cells, sd = o.seed ?? 5;
+    const X = (v.nx - 1) * h, Y = (v.ny - 1) * h, Z = (v.nz - 1) * h;
+    const K = [-0.866025404, 0.5, 0.577350269];
+    const sdHex = (px, pz, r) => {          // iq's hexagon, r the apothem: flats across z, vertices on x
+      px = Math.abs(px); pz = Math.abs(pz);
+      const dt = Math.min(K[0] * px + K[1] * pz, 0);
+      px -= 2 * dt * K[0]; pz -= 2 * dt * K[1];
+      px -= clamp(px, -K[2] * r, K[2] * r); pz -= r;
+      return Math.hypot(px, pz) * Math.sign(pz);
+    };
+    const nearest = (x, z) => {
+      let best = 1e9, bi = 0;
+      for (let i = 0; i < cells.length; i++) { const dd = sdHex(x - cells[i][0], z - cells[i][1], ap); if (dd < best) { best = dd; bi = i; } }
+      return [best, cells[bi][0], cells[bi][1], bi];
+    };
+    // only some cells (the one being poured): touch just their voxels
+    const only = o.only ? new Set(o.only) : null;
+    let x0 = 0, z0 = 0, x1 = X, z1 = Z;
+    if (only) {
+      const R = ap * 1.16 + 0.003;
+      x0 = Math.min(...o.only.map((i) => cells[i][0])) - R; x1 = Math.max(...o.only.map((i) => cells[i][0])) + R;
+      z0 = Math.min(...o.only.map((i) => cells[i][1])) - R; z1 = Math.max(...o.only.map((i) => cells[i][1])) + R;
+    }
+    // honeycomb relief: distance to the nearest edge of a small flat-top hex lattice, centred on each cake
+    const rs = o.rs ?? 0.0052, rw = o.rw ?? 0.0011, rh = o.rh ?? 0.0009, ap2 = rs * Math.sqrt(3) / 2;
+    const edgeDist = (x, z) => {
+      const q = (2 / 3 * x) / rs, r = (-1 / 3 * x + Math.sqrt(3) / 3 * z) / rs, yy = -q - r;
+      let rx = Math.round(q), rz = Math.round(r); const ry = Math.round(yy);
+      const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry - yy);
+      if (dx > dz && dx > dy) rx = -ry - rz; else if (dz > dy) rz = -rx - ry;
+      const px = x - rs * 1.5 * rx, pz = z - rs * Math.sqrt(3) * (rz + rx / 2);
+      return ap2 - Math.max(Math.abs(pz), Math.abs(px * 0.866025404 + pz * 0.5), Math.abs(-px * 0.866025404 + pz * 0.5));
+    };
+    const mode = o.mode;
+    v.each(x0, 0, z0, x1, Y, z1, (n, x, y, z) => {
+      const [dh0, cx, cz, ci] = nearest(x, z);
+      if (only && !only.has(ci)) return;
+      let d;
+      if (mode === 'unmold') {
+        const rr = 0.0015, a = ap - 0.0004;                     // shrunk off the walls as it cooled
+        const side = sdHex(x - cx, z - cz, a - rr) - rr + fbm(x * 300 + sd, y * 300, z * 300) * 0.00016;
+        const lim = a - 0.0016 - Math.max(Math.abs(z - cz), Math.abs((x - cx) * 0.866 + (z - cz) * 0.5), Math.abs(-(x - cx) * 0.866 + (z - cz) * 0.5));
+        const e = edgeDist(x - cx, z - cz);
+        const groove = rh * Math.pow(1 - clamp((e - rw * 0.35) / (rw * 0.65), 0, 1), 2) * clamp(lim / 0.0012, 0, 1);
+        const topY = o.top - groove + vnoise(x * 500, z * 500, sd) * 0.00006;
+        const t = 0.0016;                                        // the rounded top edge
+        const ax = side + t, ay = y - topY + t;
+        const crust = Math.hypot(Math.max(ax, 0), Math.max(ay, 0)) + Math.min(Math.max(ax, ay), 0) - t;
+        d = smax(crust, -y, 0.0005);
+        // the cut face it stands on is crumb, not crust: depth is measured from the crust alone
+        v.depth0[n] = clamp(Math.round(-crust / h), -126, 127);
+      } else {
+        const lift = mode === 'rise' ? o.rise : 0;
+        const rho = Math.hypot(x - cx, z - cz) / ap;
+        const domeTop = o.top + (o.dome ?? 0.007) * Math.max(0, 1 - rho * rho * 0.9);
+        let surf = o.level + (domeTop - o.level) * lift;
+        surf += (o.men ?? 0.0012) * (1 - lift) * Math.exp(Math.min(0, dh0) / 0.0011);   // batter climbs the silicone
+        surf += vnoise(x * 420 + sd, z * 420, y * 50) * 0.00012 * lift;
+        const spill = 0.0011 * lift * smoothstep(o.top - 0.001, o.top + 0.004, y);      // the crown leans over the rim
+        d = smax(dh0 + 0.0002 - spill, y - surf, 0.0009);
+        d = smax(d, -y - 0.0004, 0.0002);
+      }
+      d = clamp(d, -v.band, v.band);
+      v.d[n] = d;
+      if (d < h * 1.5 && o.color) { v.col[n * 3] = o.color[0]; v.col[n * 3 + 1] = o.color[1]; v.col[n * 3 + 2] = o.color[2]; v.mat[n] = 0; v.paint[n * 4 + 3] = 0; }
+    });
+    if (mode === 'unmold') {
+      OPS.prepBake(v, { bottom: 0 });
+      v.baked = o.amount ?? v.baked;
     }
   },
   /** Bite: scalloped ellipsoid removed; returns crumb spawn points. */

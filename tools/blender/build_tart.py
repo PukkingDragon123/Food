@@ -2,9 +2,10 @@
 
   Prop_TartTin      modelled here: a pressed tinplate tart tin, 22 rounded flutes, rolled rim; the pastry is pressed
                     into it. Origin at the centre of the base, the wall rising along +z (three.js +y).
-  Prop_FreshStrawberry Sketchfab "Single Strawberry" (Andrei_Alexandrescu, CC BY), hulled: the calyx is cut off and the
-                    cut capped with pale flesh. Origin at the cut, the tip along +z.
-  Prop_FreshStrawberries six more in Poly Haven's wooden_bowl_01, waiting on the counter.
+  Prop_FreshStrawberry Sketchfab "Strawberry" (rodrigogelmi, CC BY), hulled: the leaves dropped, the shoulder cut off
+                    and capped with flesh whose vertex colour carries a heart-to-rim ramp. Origin at the cut, tip along +z.
+  Prop_FreshStrawberries nine more in Poly Haven's wooden_bowl_01, in the fridge.
+  Prop_FreshBlueberries a heap of blueberries in Poly Haven's wooden_bowl_02, for the cat tart.
   Prop_Blueberry    Sketchfab "Gourmet Blueberry" (inciprocal.com, CC BY), scaled to a real 13 mm berry.
 
 run: blender -b --factory-startup --python tools/blender/build_tart.py

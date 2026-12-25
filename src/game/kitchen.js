@@ -118,6 +118,17 @@ export class Kitchen {
         pin(this.kit.make('RecipeCard'), 'tartcat', B(2.73, 2.552, 0.79), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
       }
     }
+    // honeycomb bee cakes: honey in the pantry, the mold and dipper on the counter, the square plate with the others
+    if (this.kit.src.HoneyJar) {
+      place('HoneyJar', B(0.21, 1.575, 1.318), 95);
+      place('HexMold', B(1.29, 1.23, TABLE_Y), 4);
+      place('HoneyDipper', B(1.75, 1.30, TABLE_Y), -4);
+      // stacked on the blue glass plate on the sideboard (the shelf is full)
+      const gp = this.p.GlassPlate;
+      const sq = place('SquarePlate', gp ? gp.position.clone().setY(new THREE.Box3().setFromObject(gp).max.y + 0.0004) : B(2.99, 0.21, 0.876), 6);
+      void sq;
+      pin(this.kit.make('RecipeCard'), 'honey', B(2.41, 2.552, 0.805), 3, 'honeycomb bee cakes', 'はちの巣ケーキ');
+    }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste
       const kg = place('KuroGoma', B(0.22, 2.14, 1.318), -20);

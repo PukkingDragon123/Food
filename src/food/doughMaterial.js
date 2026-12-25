@@ -162,7 +162,8 @@ export function createDoughMaterial(opts = {}) {
           float isChoc = smoothstep(0.45, 0.62, matId) * (1. - smoothstep(1.45, 1.62, matId));
           float isIcing = smoothstep(1.45, 1.62, matId) * (1. - smoothstep(2.45, 2.62, matId));
           float isPowder = smoothstep(2.45, 2.62, matId) * (1. - smoothstep(3.45, 3.62, matId));
-          float isCraq = smoothstep(4.45, 4.62, matId);
+          float isHoney = smoothstep(5.45, 5.62, matId);
+          float isCraq = smoothstep(4.45, 4.62, matId) * (1. - isHoney);
           float isCaramel = smoothstep(3.45, 3.62, matId) * (1. - isCraq);
           // interpolated alpha thresholded like an SDF font: crisp sub-vertex edges for chocolate/icing,
           // powder (blush, cocoa dust) keeps its soft airbrushed falloff
@@ -178,6 +179,12 @@ export function createDoughMaterial(opts = {}) {
           alb = mix(alb, pc * mix(vec3(1.0), vec3(0.74, 0.55, 0.36), bakeMix), isCaramel * pa);
           rough = mix(rough, 0.14 + n2 * 0.08, isCaramel * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00001, isCaramel * pa);
+          // honey glaze: a clear amber film, the cake's own colour glowing through where it is thin, glassy wet
+          vec3 honeyC = mix(pc, alb * srgb2lin(vec3(1.0, 0.72, 0.28)) * 1.15, 0.4);
+          alb = mix(alb, honeyC, isHoney * pa);
+          rough = mix(rough, 0.05 + n2 * 0.03, isHoney * pa);
+          hgt = mix(hgt, 0.0, isHoney * pa);
+          gCoat = max(gCoat, isHoney * pa);
           gCoat += isCaramel * pa * 0.85;
           // craquelin: a brown-sugar crumble laid on choux. Raw it is sandy beige; in the oven the puff grows under
           // it and it breaks into crisp plates, the pale shell showing in the fissures between them
@@ -211,7 +218,7 @@ export function createDoughMaterial(opts = {}) {
           alb *= 1. - cav * 0.45;
           diffuseColor.rgb = alb;
           gRough = rough; gHeight = hgt;
-          gSub = (1. - bakeMix * 0.6) * (1. - crumb) * (1. + gLemon * 1.6);
+          gSub = (1. - bakeMix * 0.6) * (1. - crumb) * (1. + gLemon * 1.6) + isHoney * pa * 3.;
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = gRough;`)
@@ -231,6 +238,6 @@ export function createDoughMaterial(opts = {}) {
         material.clearcoatRoughness = 0.18;
         #endif`);
   };
-  m.customProgramCacheKey = () => 'dough-v3';
+  m.customProgramCacheKey = () => 'dough-v4';
   return m;
 }
