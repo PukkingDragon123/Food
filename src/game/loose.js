@@ -85,10 +85,10 @@ export class Loose {
     const { s, phys } = this, [top, bot] = Bowl.shellHalves(src);
     s.audio.play('egg_crack', { vol: 0.8 }); setTimeout(() => s.audio.play('squeeze', { vol: 0.4, rate: 1.5 }), 90);
     if (y > 0.5) {
-      for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28, d = 0.006 + Math.random() * 0.026; s.game.mess.splat('wet', new V3(at.x + Math.cos(a) * d, y, at.z + Math.sin(a) * d), 0.012 + Math.random() * 0.016, [238, 226, 186], 0.42, new V3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.7)); }
-      for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, d = 0.04 + Math.random() * 0.07; s.game.mess.splat('wet', new V3(at.x + Math.cos(a) * d, y, at.z + Math.sin(a) * d), 0.0015 + Math.random() * 0.003, [238, 214, 140], 0.7, new V3(Math.cos(a), 0, Math.sin(a))); }
-      const yolk = Math.random() < 0.5;
-      for (let i = 0; i < (yolk ? 3 : 8); i++) { const a = Math.random() * 6.28, d = Math.random() * (yolk ? 0.003 : 0.018); s.game.mess.splat('wet', new V3(at.x + Math.cos(a) * d + vel.x * 0.01, y, at.z + Math.sin(a) * d), yolk ? 0.014 : 0.008 + Math.random() * 0.008, [240, 160, 28], 1); }
+      const put = (n, d0, d1, r0, r1, col, amt) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, d = d0 + Math.random() * (d1 - d0); s.game.mess.splat('wet', new V3(at.x + Math.cos(a) * d + vel.x * 0.01, y, at.z + Math.sin(a) * d), r0 + Math.random() * (r1 - r0), col, amt); } };
+      put(4, 0, 0.012, 0.024, 0.032, [240, 232, 200], 0.34); put(9, 0.016, 0.034, 0.008, 0.018, [240, 232, 200], 0.36); put(12, 0.035, 0.1, 0.0016, 0.0042, [240, 226, 176], 0.55);
+      if (Math.random() < 0.55) put(3, 0, 0.0015, 0.0175, 0.019, [244, 158, 22], 1.3);          // the yolk held
+      else { put(6, 0.002, 0.016, 0.009, 0.016, [244, 164, 30], 0.75); put(5, 0.014, 0.03, 0.004, 0.008, [244, 172, 44], 0.6); }
     }
     for (const h of [top, bot]) {
       h.scale.copy(src.getWorldScale(new V3())); s.k.scene.add(h); h.position.copy(at).y = Math.max(at.y, y + 0.02);
