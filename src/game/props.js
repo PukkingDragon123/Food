@@ -174,9 +174,9 @@ export class PropKit {
       n.onBeforeCompile = (sh) => {
         sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           float red = smoothstep(0.04, 0.22, diffuseColor.r - diffuseColor.g);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.40, 0.36), red);`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.96, 0.42, 0.36), red);`);
       };
-      n.customProgramCacheKey = () => 'strawberry-skin-v2';
+      n.customProgramCacheKey = () => 'strawberry-skin-v3';
       return n;
     };
     // the hull cut: vertex colour = radial fraction (0 heart .. 1 rim) from build_tart.py; near-white heart, pale pink

@@ -72,6 +72,7 @@ export function createDoughMaterial(opts = {}) {
     uToast: { value: 1 },       // how far this dough browns for the same bake: honey sponge stays gold
     uSkinK: { value: 1 },       // how strongly the scan reads (smooth-topped shortbread < rustic cookie)
     uSeed: { value: new THREE.Vector3(Math.random(), Math.random(), Math.random()) },    // no two pieces share a patch
+    uTorn: { value: 0 },        // whipped cream worked with a palette knife: small torn flakes standing off the surface
     uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
   };
   m.onBeforeCompile = (sh) => {
@@ -93,7 +94,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
-        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast;
+        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast, uTorn;
         uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK, uLemon, uLemonR; uniform vec4 uLemonAx;
         float gRough; float gCoat; float gSub; float gHeight; float gChoc; vec3 gDn;
         ${noiseGLSL}
@@ -201,6 +202,17 @@ export function createDoughMaterial(opts = {}) {
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
           gDn = mix(gDn, sm.dn * 0.16, (isChoc + isIcing + isCaramel) * pa);
           gDn = mix(gDn, vec3(0.), isHoney * pa);
+          if (uTorn > 0.01 && isIcing * pa > 0.01) {
+            // flakes: ridged noise in two sizes, warped so the ridges wander and break off; its slope tilts the light,
+            // its hollows keep a little shade
+            vec3 tq = p * 430. + (vec3(vn3(p * 260.), vn3(p * 260. + 7.1), vn3(p * 260. + 3.7)) - .5) * 2.2;
+            vec3 te = vec3(0.12, 0., 0.); float ta = AAF(900.), tb = AAF(2100.);
+            #define TORN(q) (pow(1. - abs(2. * vn3(q) - 1.), 2.) + 0.42 * tb * pow(1. - abs(2. * vn3((q) * 2.7 + 5.) - 1.), 2.))
+            float t0 = TORN(tq); vec3 tg = vec3(TORN(tq + te.xyy), TORN(tq + te.yxy), TORN(tq + te.yyx)) - t0;
+            tg = tg / 0.12 * 0.20 * ta; tg -= No * dot(tg, No);
+            gDn = mix(gDn, -tg, uTorn * isIcing * pa);
+            alb *= mix(1., 0.90 + 0.12 * smoothstep(0.1, 0.8, t0), uTorn * isIcing * pa * ta);
+          }
           gDn *= 1. - gLemon;
           gCoat = isChoc * pa * 0.12 + uGloss * (1. - isChoc * pa);
           gChoc = isChoc * pa;
@@ -270,6 +282,6 @@ export function createDoughMaterial(opts = {}) {
         material.clearcoatRoughness = 0.18;
         #endif`);
   };
-  m.customProgramCacheKey = () => 'dough-v5';
+  m.customProgramCacheKey = () => 'dough-v6';
   return m;
 }

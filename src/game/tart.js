@@ -27,7 +27,7 @@ const PASTRY = [238, 216, 172];
 const PINK = [238, 150, 150, 230];
 const CREAM = [253, 250, 243, 255];                 // its own copy: puff.js loads after this file, and LOOK below reads it at once
 const shellOp = (o = {}) => ({ op: 'tartShell', c: [THALF, 0, THALF], rb: TIN.rb, rt: TIN.rt, H: TIN.H, T, nf: TIN.nf, af: TIN.af, color: PASTRY, seed: 5, ...o });
-const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15, skin: 'biscuit', inner: 'cookie', uSkinK: 0.5 });
+const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15, uToast: 0.6, skin: 'biscuit', inner: 'cookie', uSkinK: 0.7 });
 // the cream dome inside the shell, and the bear's head on it
 const MOUND = { c: [THALF, 0.013, THALF], r: [0.0265, 0.046, 0.0265] };
 const moundOp = (k) => ({ op: 'ball', c: MOUND.c, r: MOUND.r.map((x) => x * k), paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0004, k: 0.0014, seed: 9, flatBottom: T + 0.0003 });
@@ -80,8 +80,10 @@ function berry(s, c, at, dir, scale = 1) {
 }
 /** where a skirt strawberry goes for an angle round the dome: its cut shoulder high against the cream, leaning on the
  *  dome, the tip out past the rim (the photo's berries stand on the rim and flare out like a skirt) */
-const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0188, 0.0505, THALF + Math.sin(th) * 0.0188), dir: new V3(Math.cos(th) * 0.4, -0.917, Math.sin(th) * 0.4) });
-const SKIRT_N = 7;
+const skirt = (th) => ({ at: new V3(THALF + Math.cos(th) * 0.0192, 0.0474, THALF + Math.sin(th) * 0.0192), dir: new V3(Math.cos(th) * 0.53, -0.848, Math.sin(th) * 0.53) });     // leaning out, tips resting over the crust's rim
+const SKIRT_N = 8;
+/** strawberry jam spooned round the foot of the cream: what shows between the berries is red and glossy, not bare cream */
+const jamOps = (k = 1) => Array.from({ length: Math.round(26 * k) }, (_, i) => { const th = (i / 26) * Math.PI * 2, j = Math.sin(i * 5.3) * 0.0012; return { op: 'paintBrush', c: [THALF + Math.cos(th) * 0.0268, 0.0225 + j, THALF + Math.sin(th) * 0.0268], r: 0.0085, paint: [168, 22, 28, 255], strength: 1.6, mat: 6 }; });
 
 /** a point on the head, seen from the front at (x, y) volume-local, with its normal */
 function frontPoint(c, x, y) {
@@ -307,9 +309,15 @@ export async function phaseTartFill(s) {
   });
   loop.stop(0.2);
   h.remove();
+  lookFor(c.vol, { uSubK: 2.4 });                   // cream again after the oven's settings: light carries through it
   await c.vol.ops([{ op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
   s.audio.play('squeeze', { vol: 0.3, rate: 1.3 });
   bag.position.add(new V3(0, 0.03, 0));
+  if (kindOf(s) !== 'cat') {
+    s.say('And jam, round the foot of it. So the berries have something to hold on to.', 'まわりにジャム。いちごの足もとに');
+    const ring = jamOps();
+    for (let i = 0; i < ring.length; i += 2) { await c.vol.ops(ring.slice(i, i + 2)); if (i % 6 === 0) s.audio.play('squeeze', { vol: 0.12, rate: 1.7 }); await wait(0.05); }
+  }
   s.say('Keep the bag. There is a bear coming.', '袋はそのまま。このあと、くまをつくる');
 }
 
@@ -556,8 +564,8 @@ async function pipeGrow(s, m, dur) {
 }
 
 // ------------------------------------------------------------------ 4. the bear
-const FACE = { eyes: [[-0.0046, 0.0768, 0.00098], [0.0046, 0.0768, 0.00098]], nose: [[0, 0.0738, 0.00088]], blush: [[-0.0084, 0.0722], [0.0084, 0.0722]] };
-const EARS = [[-0.0128, 0.0893], [0.0128, 0.0893]];
+const FACE = { eyes: [[-0.0039, 0.0792, 0.00098], [0.0039, 0.0792, 0.00098]], nose: [[0, 0.0766, 0.00088]], blush: [[-0.0082, 0.0726], [0.0082, 0.0726]] };
+const EARS = [[-0.0138, 0.0886], [0.0138, 0.0886]];
 /** one pass of the palette knife at q (volume-local) on a surface with normal n, moving along tan */
 /** ease the crease where the head sits down into the frill, all the way round */
 const creaseOps = () => Array.from({ length: 10 }, (_, i) => { const th = (i / 10) * Math.PI * 2; return { op: 'smooth', c: [THALF + Math.cos(th) * 0.0165, 0.0585, THALF + 0.0015 + Math.sin(th) * 0.0165], r: 0.0075, s: 0.55 }; });
@@ -625,6 +633,7 @@ export async function phaseTartDecorate(s) {
       lastP = q.clone();
       pend = true;
       dabs++;
+      c.vol.material.userData.uniforms.uTorn.value = Math.min(1, dabs / 34);        // the surface tears a little more with every stroke
       c.vol.ops([knife(q, r.face.normal.clone(), tan, Math.random() * 100)]).then(() => { pend = false; });
       if (dabs % 4 === 0) s.audio.play('squeeze', { vol: 0.08, rate: 2 + Math.random() * 0.4 });
       if (dabs >= 46) { off(); res(); }
@@ -688,8 +697,10 @@ function earOps(fp) {
   const cc = fp.p.clone().addScaledVector(n, 0.0016);
   const front = cc.clone().add(new V3(0, 0, 0.0033)).addScaledVector(n, 0.0007);
   return [
-    { op: 'ball', c: cc.toArray(), r: [0.0057, 0.0059, 0.0041], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0003, k: 0.0014, seed: 21 },
-    { op: 'paintBrush', c: front.toArray(), r: 0.0032, paint: PINK, strength: 0.85 },
+    { op: 'ball', c: cc.toArray(), r: [0.0066, 0.0070, 0.0044], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0007, ruffle: 0.0006, k: 0.0022, seed: 21 + fp.p.x * 900 },
+    // torn with the knife like the rest of it, round the edge
+    ...Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * 6.283, e = new V3(Math.cos(a), Math.sin(a), 0.25).normalize(); return knife(cc.clone().add(new V3(e.x * 0.0058, e.y * 0.0062, 0.0012)), e, new V3(-e.y, e.x, 0.3), i * 7.7 + fp.p.x * 500, 0.0015); }),
+    { op: 'paintBrush', c: front.toArray(), r: 0.0034, paint: PINK, strength: 0.85 },
   ];
 }
 
@@ -775,9 +786,10 @@ export async function skipTart(s, ph, order) {
   await tartToFront(s, false);
   await unmold(s, false);
   await c.vol.ops([moundOp(1), { op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
-  lookFor(c.vol, { uSubK: 2.4 });
+  lookFor(c.vol, { uSubK: 2.4, uTorn: 1 });
   if (idx <= at('berries')) return;
   if (c.kind === 'cat') return skipCat(s, c, idx, at);
+  await c.vol.ops(jamOps());
   const bowl = k.p.FreshStrawberries;
   const src = Object.values(bowl.parts).filter((o) => /Strawberries_S\d/.test(o.name));
   for (let i = 0; i < SKIRT_N; i++) {

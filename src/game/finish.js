@@ -7,7 +7,23 @@ import { save, pack } from '../core/save.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _rc = new THREE.Raycaster();
-const PLATE_AT = () => B(1.6, 1.13, TABLE_Y);
+const PLATE_XY = [1.6, 1.13];
+/** the plate's place: on the cutting board while it lies there (it is 16 mm thick), on the bare table once it is gone */
+const PLATE_AT = (s) => {
+  const at = B(...PLATE_XY, TABLE_Y), b = s.k.p.Board; if (!b?.visible) return at;
+  const bb = new THREE.Box3().setFromObject(b.body || b);
+  if (bb.min.x < at.x && bb.max.x > at.x && bb.min.z < at.z && bb.max.z > at.z && Math.abs(bb.min.y - TABLE_Y) < 0.02) at.y = bb.max.y;
+  return at;
+};
+/** what was finished on the board moves to its left edge and leaves the middle to the plate */
+const makeRoom = (s) => {
+  const at = B(...PLATE_XY, TABLE_Y); let n = 0;
+  return s.state.cookies.filter((c) => c.vol && !c.eaten).map((c) => {
+    const p = c.holder.getWorldPosition(new THREE.Vector3());
+    if (Math.hypot(p.x - at.x, p.z - at.z) > 0.135 || p.y > TABLE_Y + 0.06) return null;
+    return arc(c.holder, { pos: new THREE.Vector3(at.x - 0.153, p.y, at.z + 0.07 - n++ * 0.075), quat: c.holder.getWorldQuaternion(new THREE.Quaternion()) }, { dur: 0.7, height: 0.03, squash: 0.03 });
+  });
+};
 
 function rayHit(s, objs) {
   _rc.setFromCamera(s.input.ndc, s.game.engine.camera);
@@ -19,26 +35,9 @@ function plateSurface(s) {
   return { c: p.getWorldPosition(new THREE.Vector3()), y: p.getWorldPosition(new THREE.Vector3()).y + (p.tags.food_surface ?? 0.0116), r: p.tags.radius ?? 0.088 };
 }
 
-// ------------------------------------------------------------------ plate
-export async function phasePlate(s) {
-  const k = s.k, glass = s.recipe === 'seal' && k.p.GlassPlate;
-  const plate = glass ? k.p.GlassPlate : k.p.PlateRinka;
-  s.state.plateObj = plate;
-  const [pen, pjp] = glass ? ['pale blue glass plate', '水色のガラス皿'] : ['kohiki rinka plate', '粉引きの輪花皿'];
-  if (glass) s.say('The blue glass one. Seals belong on ice.', 'あざらしには、水色のガラス');
-  else s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
-  await s.station('plates', { duration: 1.7 });
-  const h = s.hint(pen, pjp, () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
-  await s.click(plate, pen, pjp);
-  h.remove();
-  s.audio.play('ceramic_clink', { vol: 0.45, rate: glass ? 1.35 : 1 });
-  if (glass) clearForGlass(s);
-  s.station('table', { duration: 1.8 });
-  await arc(plate, { pos: PLATE_AT(), quat: yaw(4) }, { dur: 1.5, height: 0.25, squash: 0 });
-  k.scene.attach(plate);
-  s.audio.play('plate_set', { vol: 0.6 });
+/** where each piece goes on the plate, and which way it looks */
+function arrange(s, plate, P, from) {
   // arrangement: a loose ring, then the rest leaning on top
-  const P = plateSurface(s);
   const ring = 5, R = 0.046;
   const spots = [];
   for (let i = 0; i < ring; i++) { const a = (i / ring) * Math.PI * 2 + 0.3; spots.push({ x: Math.cos(a) * R, z: Math.sin(a) * R, lift: 0, tilt: 0, yaw: (Math.random() - 0.5) * 0.5 }); }
@@ -66,11 +65,53 @@ export async function phasePlate(s) {
   const facing = (c, pos) => {
     const qh = c.holder.getWorldQuaternion(new THREE.Quaternion());
     const fw = c.face.clone().applyQuaternion(qh).setY(0).normalize();
-    const cam = s.game.engine.camera.getWorldPosition(new THREE.Vector3());
-    const dd = cam.sub(pos).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.6);
+    const cam = from ? from.clone() : s.game.engine.camera.getWorldPosition(new THREE.Vector3());
+    const dd = cam.sub(pos).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * (cookies.length > 1 ? 0.5 : 0.12));
     const a = Math.atan2(fw.z * dd.x - fw.x * dd.z, fw.x * dd.x + fw.z * dd.z);
     return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a).multiply(qh);
   };
+  const seat = (c, sp) => {
+    const pos = plate.localToWorld(new THREE.Vector3(sp.x, 0, sp.z)); pos.y = P.y + sp.lift;
+    const quat = c.face ? facing(c, pos) : plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
+    return { pos, quat };
+  };
+  return { cookies, spots, seat };
+}
+
+/** dev: straight to the photo with everything already on its plate */
+export function skipPlate(s) {
+  if (s.state.plated?.length) return;
+  const k = s.k, plate = s.recipe === 'seal' && k.p.GlassPlate ? k.p.GlassPlate : k.p.PlateRinka;
+  s.state.plateObj = plate;
+  k.scene.attach(plate); plate.position.copy(PLATE_AT(s)); plate.quaternion.copy(yaw(4)); plate.updateWorldMatrix(true, true);
+  const { cookies, spots, seat } = arrange(s, plate, plateSurface(s), s.game.apartment.stations.table.pos);
+  s.state.plated = cookies.slice(0, spots.length);
+  s.state.plated.forEach((c, i) => {
+    const { pos, quat } = seat(c, spots[i]);
+    k.scene.attach(c.holder); c.holder.position.copy(pos); c.holder.quaternion.copy(quat); plate.attach(c.holder);
+  });
+}
+
+// ------------------------------------------------------------------ plate
+export async function phasePlate(s) {
+  const k = s.k, glass = s.recipe === 'seal' && k.p.GlassPlate;
+  const plate = glass ? k.p.GlassPlate : k.p.PlateRinka;
+  s.state.plateObj = plate;
+  const [pen, pjp] = glass ? ['pale blue glass plate', '水色のガラス皿'] : ['kohiki rinka plate', '粉引きの輪花皿'];
+  if (glass) s.say('The blue glass one. Seals belong on ice.', 'あざらしには、水色のガラス');
+  else s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
+  await s.station('plates', { duration: 1.7 });
+  const h = s.hint(pen, pjp, () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
+  await s.click(plate, pen, pjp);
+  h.remove();
+  s.audio.play('ceramic_clink', { vol: 0.45, rate: glass ? 1.35 : 1 });
+  const goal = PLATE_AT(s);
+  if (glass) { clearForGlass(s); goal.y = TABLE_Y; } else await Promise.all(makeRoom(s));
+  s.station('table', { duration: 1.8 });
+  await arc(plate, { pos: goal, quat: yaw(4) }, { dur: 1.5, height: 0.25, squash: 0 });
+  k.scene.attach(plate);
+  s.audio.play('plate_set', { vol: 0.6 });
+  const { cookies, spots, seat } = arrange(s, plate, P);
   s.state.plated = [];
   s.say('Click one to move it onto the plate.', 'クリックでお皿にうつして');
   await new Promise((res) => {
@@ -82,10 +123,9 @@ export async function phasePlate(s) {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);
-        const pos = plate.localToWorld(new THREE.Vector3(sp.x, 0, sp.z)); pos.y = P.y + sp.lift;
-        const q = c.face ? facing(c, pos) : plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
+        const goal = seat(c, sp);
         s.audio.play('cloth', { vol: 0.12, rate: 1.6 });
-        arc(c.holder, { pos, quat: q }, { dur: 0.7, height: 0.12, squash: 0.06 }).then(() => {
+        arc(c.holder, goal, { dur: 0.7, height: 0.12, squash: 0.06 }).then(() => {
           plate.attach(c.holder);
           s.audio.play('ceramic_clink', { vol: 0.2, rate: 1.5 + Math.random() * 0.3 });
           s.state.plated.push(c);
@@ -216,10 +256,12 @@ export async function phasePhoto(s) {
   const target = P.c.clone().setY(P.y + 0.012);
   // open on the food, not on the table: far enough back that the pieces fill the middle of the frame
   const bx = new THREE.Box3();
-  for (const c of s.state.plated || s.state.cookies) if (c.vol?.mesh) bx.expandByObject(c.vol.mesh);
-  const sz = bx.getSize(new THREE.Vector3()), near = bx.isEmpty() ? 0.4 : THREE.MathUtils.clamp((Math.max(sz.x * 0.75, sz.z, sz.y * 1.5) * 0.5 / Math.tan(THREE.MathUtils.degToRad(17))) * 1.42, 0.17, 0.42);
-  if (!bx.isEmpty()) { bx.getCenter(target); target.y -= sz.y * 0.12; }
-  const st = { yaw: 0.15, pitch: 0.62, dist: near, fov: 34, ty: target.clone(), focus: near };
+  for (const c of s.state.plated || s.state.cookies) if (c.vol?.mesh) bx.expandByObject(c.vol.mesh, true);
+  const sz = bx.getSize(new THREE.Vector3()), pitch = sz.y > 0.055 ? 0.4 : 0.62;       // a tall piece is met at eye level, cookies from above
+  const tall = sz.y * Math.cos(pitch) + sz.z * Math.sin(pitch), T17 = 2 * Math.tan(THREE.MathUtils.degToRad(17));
+  const near = bx.isEmpty() ? 0.4 : THREE.MathUtils.clamp(Math.max(tall / (0.6 * T17), sz.x / (0.62 * T17 * 1.6)), 0.17, 0.42);
+  if (!bx.isEmpty()) { bx.getCenter(target); }
+  const st = { yaw: 0.15, pitch, dist: near, fov: 34, ty: target.clone(), focus: near };
   const place = () => {
     const pos = st.ty.clone().add(new THREE.Vector3(Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), Math.cos(st.yaw) * Math.cos(st.pitch)).multiplyScalar(st.dist));
     return pos;

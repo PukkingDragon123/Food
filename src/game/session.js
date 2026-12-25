@@ -150,6 +150,7 @@ export class CookieSession {
   async run(from = 'recipe') {
     const start = Math.max(0, this.phases.indexOf(from));
     if (start > 0) await this.skipTo(this.phases[start]);
+    if (['photo', 'eat'].includes(this.phases[start])) (await import('./finish.js')).skipPlate(this);
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
       this.phase = ph;
