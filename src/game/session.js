@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { B } from '../core/assets.js';
 import { Kitchen, TABLE_Y, yaw } from './kitchen.js';
 import { Bowl } from './bowl.js';
+import { Physics } from '../core/physics.js';
+import { Puffs } from '../fx/puffs.js';
+import { Mess } from '../fx/mess.js';
+import { Drops } from '../fx/drops.js';
+import { Loose } from './loose.js';
 import { Scale } from './scale.js';
 import { tween, wait, arc, ease, updateTweens } from './motion.js';
 import { canvasMaterial } from './props.js';
@@ -80,6 +85,9 @@ export class CookieSession {
     const g = this.game;
     g.engine.add((dt) => updateTweens(dt));
     this.k = await new Kitchen(g).setup();
+    g.phys ||= new Physics(); g.puffs = new Puffs(this.k.scene, g.apartment.sunDir); g.mess = new Mess(g.engine.renderer, this.k.scene); g.drops = new Drops(this.k.scene, g.mess);
+    g.engine.add((dt) => { g.phys.update(dt); g.puffs.update(dt); g.drops.update(dt, TABLE_Y); g.mess.update(); });
+    this.loose = new Loose(this);
     this.bowl = await new Bowl(g, this.k).init();
     this.scale = new Scale(g, this.k, () => this.bowl.grams);
     setupCutters(this);
@@ -130,8 +138,9 @@ export class CookieSession {
 
   /** Resolve when obj is clicked (with hover lift + label). */
   click(obj, label, jp, o = {}) {
+    this.loose.waiting++;                    // your hands are free: anything on the table can be picked up
     return new Promise((res) => {
-      const off = this.k.clickable(obj, { label, jp, ...o, onClick: (hit) => { off(); res(hit); } });
+      const off = this.k.clickable(obj, { label, jp, ...o, onClick: (hit) => { off(); this.loose.waiting--; res(hit); } });
     });
   }
 

@@ -792,6 +792,32 @@ const OPS = {
     OPS.prepBake(v);
     v.baked = o.amount;
   },
+  /** Dry dough tears as it bakes: a net of fissures, wider where the crust stretched, crumb showing inside. {amt, seed, size} */
+  crackle(v, o) {
+    const h = v.h, d = v.d, amt = o.amt ?? 1, sd = o.seed ?? 1, S = o.size ?? 0.0075, deep = 0.0026 * amt, cut = new Float32Array(d.length);
+    v.each(0, 0, 0, (v.nx - 1) * h, (v.ny - 1) * h, (v.nz - 1) * h, (n, x, y, z) => {
+      if (d[n] > h * 2 || d[n] < -deep - h) return;
+      const wx = x / S + vnoise(x * 240, y * 240, z * 240 + sd) * 0.45, wy = y / S * 0.6 + sd * 3.1, wz = z / S + vnoise(x * 240 + 9, y * 240, z * 240 + sd) * 0.45;
+      let f1 = 9, f2 = 9; const ix = Math.floor(wx), iy = Math.floor(wy), iz = Math.floor(wz);
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+        const X = ix + a, Y = iy + b, Z = iz + c, hs = (k) => { const q = Math.sin(X * 127.1 + Y * 311.7 + Z * 74.7 + k * 53.3) * 43758.5453; return q - Math.floor(q); };
+        const e = Math.hypot(X + hs(1) - wx, Y + hs(2) - wy, Z + hs(3) - wz); if (e < f1) { f2 = f1; f1 = e; } else if (e < f2) f2 = e;
+      }
+      const w = (0.05 + 0.17 * amt) * (0.55 + 0.9 * smoothstep(-0.4, 0.5, vnoise(x * 90, z * 90, sd)));
+      cut[n] = deep * Math.pow(1 - smoothstep(0, w, f2 - f1), 1.4) * smoothstep(0.0006, 0.0022, y);
+    });
+    for (let n = 0; n < d.length; n++) if (cut[n]) d[n] = Math.min(v.band, d[n] + cut[n]);
+    OPS.prepBake(v);
+  },
+  /** The door was opened too soon: the steam goes, the crown sinks in and the walls crease. {amt, seed} */
+  collapse(v, o) {
+    const [cx, , cz] = v.centroid(), amt = o.amt ?? 0.45, sd = o.seed ?? 2, R = o.R ?? 0.022;
+    v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, out) => {
+      const r2 = ((x - cx) ** 2 + (z - cz) ** 2) / (R * R), w = clamp(0.5 + 0.5 * Math.exp(-r2 * 1.7) + 0.3 * vnoise(x * 150 + sd, z * 150, y * 40), 0, 1.12), s = 1 + amt * 0.1;
+      out[0] = cx + (x - cx) / s; out[1] = y / (1 - amt * w); out[2] = cz + (z - cz) / s; return true;
+    });
+    OPS.prepBake(v);
+  },
   /** Choux in the oven: steam lifts the shell up and out (rise, spread about the base centre), then the inside
    *  is left hollow: an irregular cavity a wall's thickness under the crust, its walls laced with eggy webs. Run
    *  after finishBake, so the cavity walls keep their crumb depth and read as tender interior, not crust.

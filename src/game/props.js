@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { loadGLTF } from '../core/assets.js';
+import { finish } from '../world/surfaces.js';
+
+const WARE = [[/SpunSteel|SteelSatin|TrayAlu|Tinplate|NozzleSteel|^Foil|P_Wire|TinInside/, 'metal'], [/P_Chrome/, 'chrome'], [/TinGold|LidGold/, 'brass'],
+  [/BasketRed|BasketGrip|Silicone|ScaleBody|P_Rubber|P_Magnet/, 'plastic'], [/Kohiki|Porcelain/, 'glaze'], [/Hinoki|Beech|wooden_bowl|Honey_Dipper/, 'wood'], [/P_Bamboo/, 'bamboo'], [/Parchment|P_Paper|P_Kraft/, 'rough']];
 
 /**
  * Hand-modelled cookie props (tools/blender/build_props.py -> props.glb).
@@ -28,6 +32,11 @@ export class PropKit {
       }
     });
     await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso)]);
+    // kitchenware gets the same hand-worn surfaces as the room: scoured steel, dulled tin, handled wood, tired plastic
+    for (const o of Object.values(this.src)) o.traverse((m) => {
+      if (!m.isMesh) return;
+      for (const t of [m.material].flat()) { const k = WARE.find(([r]) => r.test(t.name || ''))?.[1]; if (k) finish(t, k); if (t.name === 'P_Parchment') m.castShadow = false; }   // paper lying flat only ever shadows itself
+    });
     return this;
   }
 

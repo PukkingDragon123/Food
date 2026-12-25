@@ -4,6 +4,7 @@ import { TABLE_Y, yaw } from './kitchen.js';
 import { Bowl } from './bowl.js';
 import { tween, wait, arc, ease, spring } from './motion.js';
 import { HOME } from './session.js';
+import { fault } from './fails.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -66,6 +67,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
   offIn(); h.remove(); g.remove();
   s.bowl.stopPour();
   const got = Math.round((s.bowl.parts[kind] || 0) - start);
+  if (got > target * 1.3) s.say(`${got} grams. I said ${target}. We will see.`, `${got}g？ ${target}gって言ったのに`);
   await arc(bag, home, { dur: 0.8, height: 0.08, squash: 0.04 });
   s.k.scene.attach(bag);
   return got;
@@ -98,7 +100,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   const h = s.hint(hintText || 'hold and stir', hintJp || '押したまま混ぜる', () => C.clone().add(new THREE.Vector3(0.09, 0.06, 0)), { offset: [10, -30] });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new THREE.Vector3(0, 0.03, 0)), size: 46 });
   const loop = s.audio.loop(sound === 'whisk' ? 'whisk' : 'spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
+  let flung = 0, done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
   const prevTip = tip.clone();
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -127,6 +129,12 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
         acc.add(moved);
         done += moved.length() * (0.6 + Math.min(1.2, speed * 2.5));
         if (Math.random() < speed * dt * 4) s.game.rig.shake(0.0012);
+        if (speed > 0.85 && Math.random() < (speed - 0.8) * dt * 26) {       // too wild: it leaves the bowl
+          const dir = vel.clone().setY(0).normalize(), rim = C.clone().addScaledVector(dir, 0.085).setY(C.y + 0.088);
+          if (flourKeep < 0.9) s.game.puffs.spawn('flour', rim, 3, 0.05, { vel: dir.clone().multiplyScalar(0.18) });
+          else s.game.drops.spawn(rim, dir.multiplyScalar(0.25 + Math.random() * 0.55).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.3)), 0.0014 + Math.random() * 0.0024, toward || [246, 226, 176]);
+          if (++flung === 7) { s.say('Slower. The batter is leaving.', 'ゆっくり。生地が逃げてる'); fault(s, 'splatter'); }
+        }
       }
       if (holding && acc.length() > 0.002 && !s.bowl.vol.busy) {
         if (first) { first = false; onFirst?.(); }
@@ -215,6 +223,7 @@ export async function phaseCream(s) {
 // ------------------------------------------------------------------ egg
 export async function phaseEgg(s) {
   const pack = s.k.p.Eggs, lid = pack.parts.Eggs_Lid;
+  if (s.game.engine.camera.position.distanceTo(s.bowl.center()) > 0.8) await s.view(bowlView(s), { duration: 1.2 });
   const at = () => pack.getWorldPosition(new THREE.Vector3());
   s.say('One egg. Crack it on the rim. Confidently.', 'たまご一個。ふちで割って。思いきって');
   let h = s.hint('egg', 'たまご', at, { circle: 36 });
@@ -222,53 +231,94 @@ export async function phaseEgg(s) {
   h.remove();
   const piv = lid?.userData.pivot;
   if (piv) { s.audio.play('tray', { vol: 0.3, rate: 1.7 }); await tween(0.45, (k) => { piv.rotation.x = -k * 1.9; }, ease.back); }
-  const eggs = Object.values(pack.parts).filter((o) => o.userData.egg != null && o.visible);
-  const egg = eggs[eggs.length - 1];
-  const C = s.bowl.center();
-  const rim = C.clone().add(new THREE.Vector3(0.072, 0.083, 0.06));
-  const above = rim.clone().add(new THREE.Vector3(0.01, 0.07, 0.02));
-  const held = new THREE.Group();
-  s.k.scene.add(held);
-  egg.getWorldPosition(held.position);
-  const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0);
-  egg.visible = false;
-  const qHold = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2));
-  await arc(held, { pos: above, quat: qHold }, { dur: 0.75, height: 0.08, squash: 0 });
-  h = s.hint('flick down onto the rim', 'ふちにコンッ', () => held.position, { offset: [24, -40] });
-  const g = s.ov.gesture('drag-down', { anchor: () => held.position.clone().add(new THREE.Vector3(0, -0.02, 0)), size: 34 });
-  // follow the pointer vertically; a fast hit on the rim cracks, a soft one just taps
-  let y = above.y, vy = 0, taps = 0, cracked = false, py = s.input.ndc.y;
-  await new Promise((res) => {
-    const off = s.game.engine.add((dt) => {
-      const ny = s.input.ndc.y;
-      const want = THREE.MathUtils.clamp(above.y + (ny - py) * 0.25, rim.y + 0.021, above.y + 0.04);
-      const ny0 = y;
-      y += (want - y) * Math.min(1, dt * 22);
-      vy = (y - ny0) / Math.max(dt, 1e-3);
-      held.position.set(above.x, y, above.z);
-      if (y <= rim.y + 0.0215 && vy < -0.05) {
-        if (vy < -0.32 || taps >= 2) { cracked = true; off(); res(); }
-        else if (!held.userData.tapLock) {
-          taps++; held.userData.tapLock = true;
-          s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 });
-          setTimeout(() => { held.userData.tapLock = false; }, 300);
-          if (taps === 1) s.say('Harder. It is an egg, not a secret.', 'もっと強く');
-        }
-      }
-      if (s.input.down === false && Math.abs(ny - py) > 0.6) py = ny;   // recentre if the hand drifts
-    });
-  });
-  h.remove(); g.remove();
-  s.audio.play('egg_crack', { vol: 0.8 });
-  s.game.rig.shake(0.004);
-  const [top, bot] = Bowl.shellHalves(em);
-  held.remove(em); held.add(top, bot);
-  const crackPt = held.position.clone();
-  const fall = s.bowl.dropEgg(crackPt.clone().add(new THREE.Vector3(-0.02, -0.01, -0.01)));
-  await tween(0.4, (k) => { top.rotation.z = k * 0.9; top.position.set(-k * 0.012, k * 0.012, 0); bot.rotation.z = -k * 0.7; bot.position.set(k * 0.014, -k * 0.004, 0); }, ease.out);
-  await fall;
+  const C = s.bowl.center(), rimY = C.y + 0.083, RR = 0.024;
   const shellSpot = B(HOME.Eggs[0] - 0.13, HOME.Eggs[1] - 0.06, TABLE_Y);
-  await arc(held, { pos: shellSpot.clone().add(new THREE.Vector3(0, 0.012, 0)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.2, 0.15)) }, { dur: 0.8, height: 0.08, squash: 0 });
+  // the egg is in your hand: it goes where the pointer goes, in the upright plane through the front of the bowl
+  const above = C.clone().add(new THREE.Vector3(0.05, 0.155, 0.075));
+  let shards = [];
+  for (let drops = 0; ; drops++) {
+    let eggs = Object.values(pack.parts).filter((o) => o.userData.egg != null && o.visible);
+    if (!eggs.length) { for (const o of Object.values(pack.parts)) if (o.userData.egg != null) o.visible = true; eggs = Object.values(pack.parts).filter((o) => o.userData.egg != null); s.say('Neighbour lent us a new pack. Do not tell them why.', 'お隣さんが新しいのくれた。理由は秘密'); }
+    const egg = eggs[eggs.length - 1], held = new THREE.Group();
+    s.k.scene.add(held); egg.getWorldPosition(held.position);
+    const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false;
+    await arc(held, { pos: above, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)) }, { dur: 0.75, height: 0.08, squash: 0 });
+    h = s.hint('flick it down onto the rim', 'ふちにコンッ', () => held.position, { offset: [24, -40] });
+    const g = s.ov.gesture('drag-down', { anchor: () => held.position.clone().add(new THREE.Vector3(0, -0.02, 0)), size: 34 });
+    const n = s.game.engine.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), pos = above.clone(), vel = new THREE.Vector3(), prev = pos.clone(), hitV = new THREE.Vector3(), up0 = held.quaternion.clone();
+    const out = { how: null, v: 0 }; let taps = 0, lock = 0, grace = 0.3, base = null;
+    await new Promise((res) => {
+      const offUp = s.input.on((t, d) => { if (t === 'up' && grace <= 0 && d.moved < 6) end('drop', 0); });
+      const end = (how, v) => { if (out.how) return; out.how = how; out.v = v; off(); offUp(); res(); };
+      const off = s.game.engine.add((dt) => {
+        grace -= dt; lock -= dt;
+        // it follows your hand from where it is, not from where the pointer happens to be
+        const at = s.input.planeHit(n, above); if (grace > 0 || !base) { if (at) base = at.clone().sub(above); }
+        const want = at && base ? at.sub(base) : pos.clone();
+        const overBowl = Math.abs(want.x - C.x) < 0.108;
+        want.x = THREE.MathUtils.clamp(want.x, C.x - 0.19, C.x + 0.17); want.y = Math.min(want.y, C.y + 0.26); want.z = above.z;
+        const floor = (Math.abs(pos.x - C.x) < 0.108 ? rimY : TABLE_Y) + RR * 0.9;
+        prev.copy(pos); pos.lerp(want, 1 - Math.exp(-dt * (grace > 0 ? 6 : 24)));
+        vel.copy(pos).sub(prev).divideScalar(Math.max(dt, 1e-3));
+        if (pos.y <= floor) {
+          pos.y = floor; const v = -vel.y; hitV.copy(vel);
+          if (lock <= 0 && v > 0.05) {
+            lock = 0.28;
+            if (floor < rimY) { if (v > 0.7) return end('table', v); s.audio.play('wood_tap', { vol: 0.15, rate: 1.5 }); }
+            else if (v > 1.7) return end('smash', v);
+            else if (v > 0.32 || taps >= 2) return end('crack', v);
+            else { taps++; s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 }); if (taps === 1) s.say('Harder. It is an egg, not a secret.', 'もっと強く'); }
+          }
+        }
+        held.position.copy(pos);
+        held.quaternion.copy(up0).premultiply(new THREE.Quaternion().setFromAxisAngle(Z, THREE.MathUtils.clamp(-vel.x * 0.5, -0.5, 0.5)));
+      });
+    });
+    h.remove(); g.remove();
+    if (out.how === 'drop' && Math.abs(held.position.x - C.x) > 0.1) {          // let go over the table: it has a second to regret it
+      let v = 0; await new Promise((res) => { const off = s.game.engine.add((dt) => { v += 9.81 * dt; held.position.y -= v * dt; if (held.position.y < TABLE_Y + RR * 0.8) { off(); res(); } }); });
+      out.how = 'table'; hitV.set(0, -v, 0);
+    }
+    if (out.how === 'table') {
+      s.game.rig.shake(0.005); held.updateMatrixWorld(true);
+      s.loose.smashEgg(em, held.position.clone(), TABLE_Y, hitV); held.removeFromParent();
+      s.say(['The bowl is the round thing.', 'We have ' + Math.max(0, eggs.length - 1) + ' left. I am counting.', 'At this point just lick the table.'][Math.min(2, drops)], ['ボウルはあっちの丸いやつ', 'あと' + Math.max(0, eggs.length - 1) + '個だよ', 'もうテーブル舐めて'][Math.min(2, drops)]);
+      await wait(1.1); continue;
+    }
+    // cracked: gently and the halves open clean; hard, or dropped in, and shell goes with it
+    const rough = out.how !== 'crack';
+    s.audio.play('egg_crack', { vol: rough ? 1 : 0.8, rate: rough ? 0.9 : 1 }); s.game.rig.shake(rough ? 0.008 : 0.004);
+    const [top, bot] = Bowl.shellHalves(em); if (rough) shards = Bowl.shards(em, 3 + Math.min(3, Math.floor(out.v)));
+    held.remove(em); held.add(top, bot);
+    const fall = s.bowl.dropEgg(held.position.clone().add(new THREE.Vector3(-0.02, -0.01, -0.01)));
+    if (rough) for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; s.game.drops.spawn(held.position, new THREE.Vector3(Math.cos(a) * 0.7, 0.5 + Math.random() * 0.7, Math.sin(a) * 0.7), 0.0014 + Math.random() * 0.0016, [244, 226, 170]); }
+    await tween(0.4, (k) => { top.rotation.z = k * 0.9; top.position.set(-k * 0.012, k * 0.012, 0); bot.rotation.z = -k * 0.7; bot.position.set(k * 0.014, -k * 0.004, 0); }, ease.out);
+    await fall;
+    const L = s.bowl.eggBits.land;
+    shards.forEach((f, i) => {
+      const a = i * 2.4 + 0.6, r = 0.008 + i * 0.0035, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r, w = s.bowl.toWorld(new THREE.Vector3(x, s.bowl.heightLocal(x, z) + 0.0052, z));
+      s.k.scene.add(f); f.position.copy(held.position); f.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+      const p0 = f.position.clone(), q0 = f.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.9, Math.random() * 6, (Math.random() - 0.5) * 0.9));
+      tween(0.3 + i * 0.05, (k) => { f.position.lerpVectors(p0, w, k); f.quaternion.slerpQuaternions(q0, q1, k); }, ease.in);
+    });
+    await arc(held, { pos: shellSpot.clone().add(new THREE.Vector3(0, 0.012, 0)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.2, 0.15)) }, { dur: 0.8, height: 0.08, squash: 0.05 });
+    break;
+  }
+  if (shards.length) {
+    s.say('Shell. In the bowl. Fish it out, or call it texture.', '殻が入った。取る？ それとも食感ってことにする？');
+    const hs = shards.map((f) => s.hint('', '', () => f.position, { circle: 16 })), hb = s.hint('or leave it in', 'そのままにする', () => C.clone().add(new THREE.Vector3(0.09, 0.05, 0)), { offset: [16, 20] });
+    const offs = []; let left = shards.length;
+    await new Promise((res) => {
+      shards.forEach((f, i) => { const off = s.k.clickable(f, { label: 'shell', jp: 'から', lift: 0.003, onClick: () => {
+        off(); hs[i].remove(); left--; s.audio.play('crumbs', { vol: 0.4, rate: 1.4 }); shards[i] = null;
+        arc(f, { pos: shellSpot.clone().add(new THREE.Vector3(0.02 + i * 0.008, 0.003, 0.03 - i * 0.006)), quat: f.quaternion.clone() }, { dur: 0.55, height: 0.05, squash: 0 });
+        if (!left) res(); } }); offs.push(off); });
+      offs.push(s.k.clickable(s.k.p.Bowl, { label: 'leave it in', jp: 'そのまま', lift: 0, onClick: res }));
+    });
+    offs.forEach((f) => f()); hs.forEach((x) => x.remove()); hb.remove();
+    if (left) { fault(s, 'shell', left); s.say('Texture it is.', '食感ってことで'); } else s.say('Surgeon hands. Good.', '外科医の手だね');
+    for (const f of shards) if (f) tween(1.6, (k) => { f.position.y -= k * 0.0006; f.scale.multiplyScalar(1 - k * 0.04); }).then(() => f.removeFromParent());
+  }
   if (piv) tween(0.4, (k) => { piv.rotation.x = -1.9 * (1 - k); }, ease.out);
   s.say('Now whisk it in.', '混ぜて');
   await stir(s, 'Whisk', { travel: 1.1, mix: 0.45, r: 0.022, toward: [246, 222, 160], towardK: 0.02, onFirst: () => s.bowl.absorbEgg() });

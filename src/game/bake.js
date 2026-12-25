@@ -5,9 +5,10 @@ import { tween, wait, arc, ease } from './motion.js';
 import { puffRise, puffFinish } from './puff.js';
 import { tartFinish } from './tart.js';
 import { honeyRise, honeyFinish } from './honey.js';
+import { fault, mood } from './fails.js';
 
 /** Browning for a bake of `min` minutes at 170°C: 12 is golden, 8 pale, 16 dark. */
-export const bakeAmount = (min) => Math.min(1.7, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
+export const bakeAmount = (min) => Math.min(2.1, 0.82 * Math.pow(Math.max(0, min) / 12, 1.15));
 
 /** Apply a bake to every cookie (dev skip path, or the end of the time-lapse). */
 export async function bakeCookies(s, minutes, instant = false) {
@@ -44,6 +45,14 @@ function ovenBits(apt) {
   apt.scene.traverse((o) => { if (o.isMesh && o.material?.name === 'OvenLamp') bits.lamp = o.material; });
   if (bits.lamp) bits.lamp.emissive = new THREE.Color(1, 0.3, 0.1);
   return (apt._ovenBits = bits);
+}
+
+/** Cookies set in whatever shape their dough deserves: greasy ones run, dry ones tear. */
+function finishCookie(s, c, amt, eq) {
+  const m = mood(s), sp = ((s.recipe === 'hedgehog' ? 0.03 : 0.05) + Math.max(0, -m) * 0.2) * Math.min(1, eq / 10), crack = Math.max(Math.max(0, m), Math.max(0, amt - 1.45) * 0.8);
+  const ops = [{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 + Math.max(0, -m) * 0.5 }];
+  if (crack > 0.08) ops.push({ op: 'crackle', amt: Math.min(1, 0.35 + crack * 0.65), seed: (Math.random() * 90) | 0 });
+  return c.vol.ops(ops).then(() => s.almonds?.follow(c, sp, 0.06));
 }
 
 export async function phaseBake(s) {
@@ -88,7 +97,7 @@ export async function phaseBake(s) {
   const tc = () => timer.getWorldPosition(new THREE.Vector3());
   h = s.hint('drag the timer round', 'タイマーを回す', tc, { offset: [26, -40] });
   const g2 = s.ov.gesture('circle', { anchor: tc, size: 26 });
-  const MAXA = (300 * Math.PI) / 180, PER = MAXA / (puff || honey ? 30 : 15);
+  const MAXA = (300 * Math.PI) / 180, PER = MAXA / (puff || honey ? 42 : 26);
   let ang = 0, minutes = 0;
   const screenAngle = () => {
     const c = s.ov.project(tc());
@@ -127,15 +136,24 @@ export async function phaseBake(s) {
   const hum = s.audio.loop('oven_hum', { vol: 0.35, bus: 'sfx' });
   const tick = s.audio.loop('timer_tick', { vol: 0.22, bus: 'sfx' });
   if (bits.lamp) bits.lamp.emissiveIntensity = 2.5;
-  tidyTable(s);
+  tidyTable(s); s.loose.tidy();
   const dur = 4 + eqMin * 0.55 + (puff ? 3 : honey ? 2 : 0);
-  let spread = false, sniffed = false, rises = 0, risePend = false;
-  await tween(dur, (e, t) => {
+  let spread = false, sniffed = false, smoked = false, rises = 0, risePend = false, at = 0;
+  // the door is yours the whole time. Whether you should is another matter
+  const doorOff = s.k.clickable(door, { label: 'take them out now', jp: '今すぐ出す', lift: 0, onClick: () => { if (at > 0.12) baking.stop(); } });
+  const vent = () => door.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.24, 0.2, 0.02));
+  const baking = tween(dur, (e, t) => {
     const heat = Math.min(1, t * 6) * (t > 0.97 ? (1 - t) / 0.03 : 1);
     if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 2.2 * heat * (0.92 + Math.sin(t * 90) * 0.04);
     apt.ovenHeat = heat;
     timer.rotation.z = -ang * (1 - t);
+    at = t;
     const b = amt * Math.pow(t, 1.2);
+    if (heat > 0.8 && Math.random() < 0.05) s.game.puffs.spawn('steam', vent(), 1, 0.02, { scale: 1.6, a: 0.6 });
+    if (b > 1.3) {
+      if (Math.random() < 0.12 + (b - 1.3) * 0.8) s.game.puffs.spawn('smoke', vent(), 1, 0.03, { a: Math.min(1, (b - 1.2) * 1.6) });
+      if (!smoked) { smoked = true; s.say('Smoke. That is smoke. Door. DOOR.', 'けむり！ 扉！ 扉あけて！'); }
+    }
     for (const c of s.state.cookies) { const u = c.vol.material.userData.uniforms; u.uBake.value = b; u.uDone.value = Math.min(1, (eqMin / 11) * t); }
     if (puff && !risePend && rises < 4 && t > 0.12 + rises * 0.13) { risePend = true; puffRise(s, rises++).then(() => { risePend = false; }); }
     s.almonds?.setToast(Math.min(1, b / 1.1));
@@ -145,21 +163,32 @@ export async function phaseBake(s) {
     if (honey && !spread && t > 0.82 && rises >= 4 && !risePend) { spread = true; honeyFinish(s, amt); }
     if (!puff && !tart && !honey && !spread && t > 0.5) {
       spread = true;
-      const sp = (s.recipe === 'hedgehog' ? 0.03 : 0.05) * Math.min(1, minutes / 10);
-      for (const c of s.state.cookies) c.vol.ops([{ op: 'finishBake', amount: amt, spread: sp, sink: 0.06 }]).then(() => s.almonds?.follow(c, sp, 0.06));
+      for (const c of s.state.cookies) finishCookie(s, c, amt, eqMin);
     }
     if (!sniffed && t > 0.62) { sniffed = true; s.audio.play('sniff', { vol: 0.4 }); s.say(puff ? 'They are standing up. Look. LOOK.' : honey ? 'Honey and butter. I am not crying.' : 'Butter smell. Finally.', puff ? 'ふくらんできた。見て、見て' : honey ? 'はちみつとバター。泣いてない' : 'バターのにおい。やっと'); }
   }, ease.linear);
+  await baking;
+  doorOff();
+  const early = at < 0.995, got = amt * Math.pow(at, 1.2);
   hum.stop(0.6); tick.stop(0.1);
   if (puff && !spread) { while (risePend) await wait(0.05); while (rises < 4) await puffRise(s, rises++); await puffFinish(s, amt); }
   if (honey && !spread) { while (risePend) await wait(0.05); while (rises < 4) await honeyRise(s, rises++); await honeyFinish(s, amt); }
+  if (tart && !spread) await tartFinish(s, got);
+  if (!puff && !tart && !honey && !spread) await Promise.all(s.state.cookies.map((c) => finishCookie(s, c, got, eqMin * at)));
+  if (puff && at < 0.86) {     // steam holds choux up until the walls have set
+    fault(s, 'collapsed');
+    await Promise.all(s.state.cookies.map((c, i) => c.vol.ops([{ op: 'collapse', amt: 0.3 + (0.86 - at) * 0.35, seed: i + 2 }])));
+  } else if (honey && at < 0.75) { fault(s, 'collapsed'); await s.state.cookies[0].vol.ops([{ op: 'smooth', c: [0.06, 0.03, 0.06], r: 0.2, s: 0.4 }]); }
+  if (got < 0.34) fault(s, 'raw'); else if (got > 1.45) fault(s, 'burnt');
+  if (!puff && !tart && !honey) { const m = mood(s); if (m > 0.3) fault(s, 'dry'); if (m < -0.35) fault(s, 'greasy'); }
   if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 0;
   apt.ovenHeat = 0;
   if (bits.lamp) bits.lamp.emissiveIntensity = 0;
-  s.audio.play('oven_ding', { vol: 0.7 });
-  s.state.bake = { minutes, amount: amt };
-  await wait(0.8);
+  if (!early) s.audio.play('oven_ding', { vol: 0.7 });
+  s.state.bake = { minutes: Math.round(minutes * at), amount: got };
+  await wait(early ? 0.1 : 0.8);
   apt.hinges.Oven_Door.toggle(true);
+  s.game.puffs.spawn(got > 1.45 ? 'smoke' : 'steam', vent(), got > 1.45 ? 26 : 9, 0.2, { scale: 2.2, vel: new THREE.Vector3(0, 0.05, 0.16) });
   await wait(0.6);
   // out onto the table to cool, steam curling off
   await tween(0.55, (e) => tray.position.lerpVectors(slot, front, e), ease.inOut);
@@ -174,7 +203,7 @@ export async function phaseBake(s) {
     if (performance.now() > steamEnd) { steam(); return; }
     if (Math.random() < 0.35) {
       const c = s.state.cookies[(Math.random() * s.state.cookies.length) | 0];
-      if (c) s.bowl._spawnDust(c.holder.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.008, 0)), 1, 0.03);
+      if (c) s.game.puffs.spawn(got > 1.45 ? 'smoke' : 'steam', c.holder.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.012, 0)), 1, 0.03, { a: got > 1.45 ? 0.5 : 1 });
     }
   });
   s.game.profile.stat('baked');

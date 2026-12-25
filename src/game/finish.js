@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { verdict } from './fails.js';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
@@ -459,6 +460,7 @@ export async function phaseEat(s) {
         const vel = new THREE.Vector3((Math.random() - 0.5) * 0.25, Math.random() * 0.25, (Math.random() - 0.5) * 0.25).add(new THREE.Vector3(0, -0.1, 0.12).applyQuaternion(cam.quaternion));
         crumbs.spawn(wp, crumbColor(cr[i + 3], cr[i + 4], cr[i + 5], cr[i + 6], bake), vel);
       }
+      if (s.state.faults?.shell && Math.random() < 0.3) { s.audio.play('egg_crack', { vol: 0.6, rate: 1.35 }); if (!s._shellSaid) { s._shellSaid = true; s.say('...That was shell.', '…今の、殻だよ'); } }
       tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
       if (!soft) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
       bites++;
@@ -492,7 +494,7 @@ export async function phaseEat(s) {
   const prof = s.game.profile;
   const key = s.recipe === 'bear' ? 'animal_cookies_done' : s.recipe + '_done';
   const first = !prof.data.unlocked[key];
-  const gain = (first ? 800 : 0) + eaten * 60;
+  const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) / 10) * 10;
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
   const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry' }[s.recipe] || 'cutout_cookies';
@@ -500,6 +502,6 @@ export async function phaseEat(s) {
   await prof.store();
   s.ov.showYen(prof.data.yen, gain);
   s.ov.caption(`Recipe complete — ${s.R.en}`, `${s.R.title}　かんせい`, 4.5);
-  s.say('Not bad, roommate. Not bad at all.', 'やるじゃん、ルームメイト');
+  if (bad) s.say(...bad.line); else s.say('Not bad, roommate. Not bad at all.', 'やるじゃん、ルームメイト');
   await wait(2.5);
 }

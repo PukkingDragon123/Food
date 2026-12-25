@@ -21,7 +21,10 @@ export function updateTweens(dt) {
 }
 
 export function tween(dur, fn, e = ease.inOut) {
-  return new Promise((res) => { const tw = { t: 0, dur: Math.max(1e-3, dur), fn, ease: e, res }; active.add(tw); fn(0, 0, 0); });
+  let tw;
+  const p = new Promise((res) => { tw = { t: 0, dur: Math.max(1e-3, dur), fn, ease: e, res }; active.add(tw); fn(0, 0, 0); });
+  p.stop = () => { if (active.delete(tw)) tw.res(); };      // cut it short where it stands
+  return p;
 }
 
 export const wait = (s) => tween(s, () => {}, ease.linear);
@@ -34,6 +37,7 @@ const _q = new THREE.Quaternion();
  * The object is re-parented to the scene root for the flight; callers attach() it where it lands.
  */
 export function arc(obj, to, { dur = 0.7, height = 0.12, spin = 0, squash = 0.07, onLand } = {}) {
+  obj.userData.body?.free();                  // physics lets go of what a hand takes
   obj.updateMatrixWorld(true);
   const p0 = obj.getWorldPosition(new THREE.Vector3());
   const q0 = obj.getWorldQuaternion(new THREE.Quaternion());

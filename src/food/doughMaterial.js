@@ -231,7 +231,7 @@ export function createDoughMaterial(opts = {}) {
             vec3 rawC = raw * (0.86 + 0.26 * gr);
             // baked: butter-gold granules, sandier on their crowns, toasted in the gaps (a palette, not a ramp on the
             // dough colour, which compounds into orange)
-            vec3 cDeep = srgb2lin(vec3(0.54, 0.32, 0.13)), cMid = srgb2lin(vec3(0.86, 0.60, 0.30)), cHi = srgb2lin(vec3(0.94, 0.77, 0.47));
+            vec3 cDeep = srgb2lin(vec3(0.54, 0.32, 0.13)), cMid = srgb2lin(vec3(0.88, 0.66, 0.36)), cHi = srgb2lin(vec3(0.96, 0.82, 0.55));
             vec3 crust = mix(cDeep, cMid, smoothstep(0.18, 0.62, gr + (clump - .5) * 0.3));
             crust = mix(crust, cHi, smoothstep(0.72, 0.95, gr) * 0.65);
             crust *= mix(1.08, 0.72, clamp((uBake - 0.7) / 0.9, 0., 1.)) * (0.94 + 0.12 * vn3(p * 90.));

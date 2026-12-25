@@ -438,7 +438,7 @@ export async function phaseChoux(s) {
   const over = pan.localToWorld(new V3(0.0, 0.16, 0.01));
   await arc(bag, { pos: over, quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 2.1).premultiply(yaw(-90)) }, { dur: 0.75, height: 0.1, squash: 0 });
   s.audio.play('paper_bag', { vol: 0.6, rate: 0.9 });
-  for (let i = 0; i < 14; i++) s.bowl._spawnDust(pan.localToWorld(new V3((Math.random() - 0.5) * 0.06, sim.level + 0.01, (Math.random() - 0.5) * 0.06)), 1, 0.03);
+  for (let i = 0; i < 14; i++) s.game.puffs.spawn('steam', pan.localToWorld(new V3((Math.random() - 0.5) * 0.06, sim.level + 0.01, (Math.random() - 0.5) * 0.06)), 1, 0.03);
   const v = pantVolume(s, sim);
   await v.create([
     { op: 'ball', c: [0.06, 0.004, 0.06], r: [0.034, 0.008, 0.03], color: [242, 232, 206], lump: 0.003, k: 0.004, seed: 2 },

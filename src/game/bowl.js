@@ -129,24 +129,6 @@ export class Bowl {
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.k.scene.add(im);
     this.parts3 = [];
-    // flour dust: soft billows that hang in the light
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'); const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-    const dg = new THREE.BufferGeometry();
-    this.dustN = 220;
-    dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.dustN * 3), 3));
-    dg.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(this.dustN), 1));
-    dg.setAttribute('size', new THREE.BufferAttribute(new Float32Array(this.dustN), 1));
-    const dm = new THREE.ShaderMaterial({
-      uniforms: { map: { value: new THREE.CanvasTexture(c) }, uScale: { value: 1 } }, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float alpha; attribute float size; varying float vA; uniform float uScale; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.); gl_PointSize = size * uScale / -mv.z; gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform sampler2D map; varying float vA; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vec3(0.97,0.95,0.9), t.a * vA); }',
-    });
-    this.dust = new THREE.Points(dg, dm); this.dust.frustumCulled = false; this.dust.renderOrder = 3;
-    this.k.scene.add(this.dust);
-    this.dustP = Array.from({ length: this.dustN }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), max: 1 }));
   }
 
   /** Begin pouring `kind` from a container; mouth() returns the world position of the opening. rate(): g/s */
@@ -161,16 +143,7 @@ export class Bowl {
     this.pourLoop?.stop(0.25); this.pourLoop = null;
   }
 
-  _spawnDust(p, n, spread = 0.01) {
-    for (let i = 0; i < n; i++) {
-      const d = this.dustP.find((q) => q.life <= 0);
-      if (!d) return;
-      d.life = d.max = 1.2 + Math.random() * 1.4;
-      d.p.copy(p).add(new THREE.Vector3((Math.random() - 0.5) * spread, Math.random() * 0.006, (Math.random() - 0.5) * spread));
-      d.v.set((Math.random() - 0.5) * 0.05, 0.02 + Math.random() * 0.05, (Math.random() - 0.5) * 0.05);
-      d.size = 0.02 + Math.random() * 0.03;
-    }
-  }
+  _spawnDust(p, n, spread = 0.01) { this.game.puffs?.spawn('flour', p, n, spread); }
 
   update(dt) {
     const P = this.parts3;
@@ -238,17 +211,6 @@ export class Bowl {
       ops.push({ op: 'contain', ...BOWL });
       this.ops(ops);
     }
-    // dust
-    const pa = this.dust.geometry.attributes;
-    this.dust.material.uniforms.uScale.value = this.game.engine.height * this.game.engine.renderer.getPixelRatio() * 0.9;
-    this.dustP.forEach((d, i) => {
-      if (d.life > 0) {
-        d.life -= dt; d.v.multiplyScalar(Math.exp(-dt * 1.8)); d.v.y += dt * 0.004; d.p.addScaledVector(d.v, dt);
-        const k = d.life / d.max;
-        pa.position.setXYZ(i, d.p.x, d.p.y, d.p.z); pa.alpha.setX(i, Math.sin(Math.PI * k) * 0.22); pa.size.setX(i, d.size * (2 - k));
-      } else pa.alpha.setX(i, 0);
-    });
-    pa.position.needsUpdate = true; pa.alpha.needsUpdate = true; pa.size.needsUpdate = true;
     // egg contents settling
     if (this.eggBits?.update) this.eggBits.update(dt);
   }
@@ -281,6 +243,27 @@ export class Bowl {
       return grp;
     };
     return [make(A), make(Bv), mid];
+  }
+
+  /** Splinters of shell: real patches of the egg, curved like it, each about its own middle. */
+  static shards(eggMesh, n) {
+    const geo = eggMesh.geometry, pos = geo.attributes.position, idx = geo.index.array, v = new THREE.Vector3(), out = [];
+    geo.computeBoundingBox(); const mid = geo.boundingBox.getCenter(new THREE.Vector3()), R = geo.boundingBox.getSize(new THREE.Vector3()).length() / 3.4;
+    for (let s = 0; s < n; s++) {
+      const dir = new THREE.Vector3().randomDirection(), c = dir.clone().multiplyScalar(R).add(mid), rr = R * (0.2 + Math.random() * 0.2), list = [], ph = Math.random() * 6;
+      for (let t = 0; t < idx.length; t += 3) {
+        v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(new THREE.Vector3().fromBufferAttribute(pos, idx[t + k])); v.multiplyScalar(1 / 3).sub(c);
+        const a = Math.atan2(v.dot(new THREE.Vector3(dir.y, dir.z, dir.x)), v.dot(new THREE.Vector3(dir.z, dir.x, dir.y)));
+        if (v.length() < rr * (0.75 + 0.3 * Math.sin(a * 3 + ph) + 0.18 * Math.sin(a * 5 + ph * 2))) list.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (list.length < 9) { s--; if (out.guard = (out.guard || 0) + 1, out.guard > 40) break; continue; }
+      const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(list);
+      const o = new THREE.Mesh(g, eggMesh.material), i = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.55, side: THREE.BackSide })), grp = new THREE.Group();
+      for (const m of [o, i]) { m.position.copy(c).multiplyScalar(-1); m.castShadow = true; }
+      const face = new THREE.Group(); face.quaternion.setFromUnitVectors(dir, new THREE.Vector3(0, 1, 0)); face.add(o, i); grp.add(face); grp.scale.copy(eggMesh.getWorldScale(new THREE.Vector3()));
+      out.push(grp);
+    }
+    return out;
   }
 
   /** Raw egg contents: clear glossy white with a domed yolk; spreads where it lands. */
