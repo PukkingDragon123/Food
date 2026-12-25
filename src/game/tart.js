@@ -3,7 +3,7 @@ import { DoughVolume } from '../food/dough.js';
 import { boardFrame, sheetMiddle, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
-import { bagHome, bagFill, bagOver, pearl, lookFor, CREAM } from './puff.js';
+import { bagHome, bagFill, bagOver, pearl, lookFor } from './puff.js';
 import { B } from '../core/assets.js';
 import { RECIPES } from './paper.js';
 
@@ -25,6 +25,7 @@ const TIN = { rb: 0.0305, rt: 0.0362, H: 0.0201, base: 0.00042, nf: 22, af: 0.00
 const T = 0.0032;                                   // pastry thickness
 const PASTRY = [238, 216, 172];
 const PINK = [238, 150, 150, 230];
+const CREAM = [253, 250, 243, 255];                 // its own copy: puff.js loads after this file, and LOOK below reads it at once
 const shellOp = (o = {}) => ({ op: 'tartShell', c: [THALF, 0, THALF], rb: TIN.rb, rt: TIN.rt, H: TIN.H, T, nf: TIN.nf, af: TIN.af, color: PASTRY, seed: 5, ...o });
 const sucree = (v, raw = true) => lookFor(v, { uWet: raw ? 0.35 : 0, uGloss: 0, uGrain: raw ? 0.3 : 0.75, uSpecks: 0.2, uPores: 0.35, uCrumbStyle: 0, uSubK: 1, uCrack: 0.15, skin: 'biscuit', inner: 'cookie', uSkinK: 0.5 });
 // the cream dome inside the shell, and the bear's head on it
@@ -774,6 +775,7 @@ export async function skipTart(s, ph, order) {
   await tartToFront(s, false);
   await unmold(s, false);
   await c.vol.ops([moundOp(1), { op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
+  lookFor(c.vol, { uSubK: 2.4 });
   if (idx <= at('berries')) return;
   if (c.kind === 'cat') return skipCat(s, c, idx, at);
   const bowl = k.p.FreshStrawberries;
