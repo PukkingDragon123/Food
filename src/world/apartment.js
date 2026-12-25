@@ -224,7 +224,7 @@ export class Apartment {
     const s = this.scene;
     // the key: low golden sun through the balcony door, long patches over floor, table and back wall. Direction
     // matches the panorama's sun.
-    const sun = this.sun = new THREE.DirectionalLight(0xffe2bd, 4.6);
+    const sun = this.sun = new THREE.DirectionalLight(0xffe9cd, 4.6);
     const tgt = B(3.6, 1.6, 0.8);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 12); sun.target.position.copy(tgt);
     sun.castShadow = true;

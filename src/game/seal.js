@@ -173,7 +173,7 @@ function sealParts(c, { muzzle = false } = {}) {
   ];
   if (c.face) ps.push(part(P(-5.5, 0, 10.5), f, [11.5, 9.5, 12.5], 6));     // a fuller back: it leans forward
   if (muzzle) for (const sx of [-1, 1]) {
-    ps.push(part(P(14.0 * w.len, sx * 1.95, 11.2 * w.h), f.clone().applyAxisAngle(UP, sx * 0.3), [2.0, 1.8, 2.05], 1.0));
+    ps.push(part(P(14.0 * w.len, sx * 1.8, 13.7 * w.h), f.clone().applyAxisAngle(UP, sx * 0.3), [1.9, 1.7, 1.95], 1.1));
   }
   return { op: 'morph', parts: ps, base: [o.x, 0, o.z], floor: 0.0004, lump: 0.00018, seed: w.seed };
 }
@@ -287,14 +287,14 @@ export async function sealFace(s, c) {
     return h && { p: h.p.addScaledVector(h.n, -inset), n: h.n };
   };
   for (const sx of [-1, 1]) {
-    const e = on(sx * 0.3, top * 0.62, 0.0001);
+    const e = on(sx * 0.27, top * 0.70, 0.0001);
     if (!e) continue;
     const t = new V3().crossVectors(UP, e.n).setY(0).normalize();
     const a = e.p.clone().addScaledVector(t, -0.0014), b = e.p.clone().addScaledVector(t, 0.0014);
-    a.y -= sx * 0.00012; b.y += sx * 0.00012;   // the outer ends dip a hair: sleepy, not cross
+    a.y += sx * 0.00034; b.y -= sx * 0.00034;   // the outer ends dip a hair: sleepy, not cross
     ops.push({ op: 'add', a: a.toArray(), b: b.toArray(), r: 0.00024, edge: PH * 0.8, paint, mat: 1, k: 0.0001 });
   }
-  const n = on(0, top * 0.53, 0.00015);
+  const n = on(0, top * 0.615, 0.00015);
   if (n) ops.push({ op: 'ball', c: n.p.toArray(), r: [0.0007, 0.00062, 0.00066], color: ink, paint, mat: 1, k: 0.0002, lump: 0 });
   await c.vol.ops(ops);
 }

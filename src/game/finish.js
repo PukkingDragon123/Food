@@ -53,7 +53,7 @@ function arrange(s, plate, P, from) {
     spots.push({ x: 0.002, z: 0.0, lift: 0, tilt: 0, yaw: 0 });
   } else if (s.recipe === 'lemon') {
     spots.length = 0;
-    spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
+    spots.push({ x: -0.018, z: 0.03, lift: -0.0030, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: -0.0030, tilt: 0, yaw: 0 });
   } else if (cookies.some((c) => c.face)) {
     spots.length = 0;
     if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
@@ -79,7 +79,7 @@ function arrange(s, plate, P, from) {
 }
 
 /** dev: straight to the photo with everything already on its plate */
-export function skipPlate(s) {
+export async function skipPlate(s) {
   if (s.state.plated?.length) return;
   const k = s.k, plate = s.recipe === 'seal' && k.p.GlassPlate ? k.p.GlassPlate : k.p.PlateRinka;
   s.state.plateObj = plate;
@@ -90,6 +90,7 @@ export function skipPlate(s) {
     const { pos, quat } = seat(c, spots[i]);
     k.scene.attach(c.holder); c.holder.position.copy(pos); c.holder.quaternion.copy(quat); plate.attach(c.holder);
   });
+  if (plate === k.p.GlassPlate && k.p.Kohaku) { const b = k.p.Board; k.scene.attach(b); b.position.copy(B(1.12, 2.8, 0.85)); plate.position.y = TABLE_Y; plate.updateWorldMatrix(true, true); await scatterKohaku(s, plate, true); }
 }
 
 // ------------------------------------------------------------------ plate
@@ -159,17 +160,17 @@ function clearForGlass(s) {
 }
 
 /** Kohakutou: crystal sugar jelly, broken into shards, scattered round the seals like sea ice. */
-async function scatterKohaku(s, plate) {
+async function scatterKohaku(s, plate, auto = false) {
   const k = s.k, pile = k.p.Kohaku;
   const shards = Object.values(pile.parts).filter((o) => o.isMesh);
-  s.say('And some ice. Kohakutou. Sprinkle it round them.', '琥珀糖を、氷みたいに');
-  const h = s.hint('kohakutou: scatter it', '琥珀糖をちらす', () => pile.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.02, 0)), { circle: 40 });
+  if (!auto) s.say('And some ice. Kohakutou. Sprinkle it round them.', '琥珀糖を、氷みたいに');
+  const h = auto ? null : s.hint('kohakutou: scatter it', '琥珀糖をちらす', () => pile.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.02, 0)), { circle: 40 });
   // the shards are small: the lid they rest in takes the click too
   const lid = k.p.ShiroAn?.parts.ShiroAn_Lid;
-  await new Promise((res) => {
+  if (!auto) await new Promise((res) => {
     const offs = [pile, lid].filter(Boolean).map((o) => k.clickable(o, { label: 'kohakutou', jp: '琥珀糖', lift: o === pile ? 0.004 : 0, onClick: () => { offs.forEach((f) => f()); res(); } }));
   });
-  h.remove();
+  h?.remove();
   const body = plate.parts.GlassPlate_Body;
   const rc = new THREE.Raycaster();
   const seals = s.state.plated.map((c) => plate.worldToLocal(c.holder.getWorldPosition(new THREE.Vector3())));
@@ -190,8 +191,9 @@ async function scatterKohaku(s, plate) {
     const at = hit ? hit.point : plate.localToWorld(p.clone().setY(0.002));
     const n = hit ? hit.face.normal.clone().transformDirection(body.matrixWorld) : new THREE.Vector3(0, 1, 0);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28));
-    await wait(i * 0.09);
+    if (!auto) await wait(i * 0.09);
     k.scene.attach(o);
+    if (auto) { o.position.copy(at); o.quaternion.copy(q); plate.attach(o); return; }
     await arc(o, { pos: at, quat: q }, { dur: 0.55, height: 0.09, squash: 0 });
     plate.attach(o);
     s.audio.play('ceramic_clink', { vol: 0.12, rate: 2.2 + Math.random() * 0.5 });
@@ -257,9 +259,9 @@ export async function phasePhoto(s) {
   // open on the food, not on the table: far enough back that the pieces fill the middle of the frame
   const bx = new THREE.Box3();
   for (const c of s.state.plated || s.state.cookies) if (c.vol?.mesh) bx.expandByObject(c.vol.mesh, true);
-  const sz = bx.getSize(new THREE.Vector3()), pitch = sz.y > 0.055 ? 0.4 : 0.62;       // a tall piece is met at eye level, cookies from above
+  const sz = bx.getSize(new THREE.Vector3()), pitch = sz.y > 0.055 ? 0.4 : sz.y > 0.024 ? 0.52 : 0.66;       // a tall piece is met at eye level, cookies from above
   const tall = sz.y * Math.cos(pitch) + sz.z * Math.sin(pitch), T17 = 2 * Math.tan(THREE.MathUtils.degToRad(17));
-  const near = bx.isEmpty() ? 0.4 : THREE.MathUtils.clamp(Math.max(tall / (0.6 * T17), sz.x / (0.62 * T17 * 1.6)), 0.17, 0.42);
+  const near = bx.isEmpty() ? 0.4 : THREE.MathUtils.clamp(Math.max(tall / (0.6 * T17), sz.x / (0.62 * T17 * 1.6)), 0.24, 0.42);
   if (!bx.isEmpty()) { bx.getCenter(target); }
   const st = { yaw: 0.15, pitch, dist: near, fov: 34, ty: target.clone(), focus: near };
   const place = () => {
@@ -273,7 +275,7 @@ export async function phasePhoto(s) {
   const vf = viewfinder();
   const info = vf.querySelector('.vf-info');
   const h = s.hint('drag to frame · wheel to zoom · click to focus · L lamp · space to shoot', 'ドラッグで構図・クリックでピント・Lでライト・スペースで撮影', () => target.clone().add(new THREE.Vector3(0.11, 0.06, 0)), { offset: [30, -60], life: 9 });
-  eng.focus(st.dist, 0.07, 1.6);
+  eng.focus(st.dist, 0.13, 1.1);               // the whole dish sharp, the room behind it only just soft
   let last = null, dragged = 0, shots = 0;
   const offIn = s.input.on((t, d) => {
     if (t === 'down') { last = s.input.px.clone(); dragged = 0; }

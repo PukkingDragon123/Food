@@ -189,6 +189,24 @@ export class PropKit {
         diffuseColor.rgb = t < 0.55 ? mix(heart, pink, smoothstep(0.15, 0.55, t)) : mix(pink, rim, smoothstep(0.7, 0.96, t));`);
     };
     flesh.customProgramCacheKey = () => 'strawberry-flesh-v1';
+    // blueberry: near-black skin under a dusty blue wax bloom, rubbed off in patches where fingers were
+    const blue = (m) => {
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughness: 0.6, sheen: 0.55, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.30, 0.42, 0.72) });
+      n.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position * 160. + (modelMatrix[3].xyz) * 900.;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vBP; float gBl;
+          float bh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+          float bn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+            return mix(mix(mix(bh(i), bh(i + vec3(1,0,0)), f.x), mix(bh(i + vec3(0,1,0)), bh(i + vec3(1,1,0)), f.x), f.y), mix(mix(bh(i + vec3(0,0,1)), bh(i + vec3(1,0,1)), f.x), mix(bh(i + vec3(0,1,1)), bh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+          .replace('#include <map_fragment>', `#include <map_fragment>
+          gBl = smoothstep(0.28, 0.72, bn(vBP) * .65 + bn(vBP * 3.1) * .25 + bn(vBP * 11.) * .1);
+          diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.3, 1.2, 1.7), vec3(0.105, 0.150, 0.300), 0.22 + 0.58 * gBl);`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.42, 0.82, gBl);');
+      };
+      n.customProgramCacheKey = () => 'blueberry-v1';
+      return n;
+    };
     g.scene.traverse((o) => {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
       if (!o.isMesh) return;
@@ -197,6 +215,7 @@ export class PropKit {
         if (m.map) m.map.anisotropy = Math.min(8, aniso);
         if (m.name === 'StrawberrySkin') return skin(m);
         if (m.name === 'StrawberryFlesh') return flesh;
+        if (/Blueberry/.test(m.name)) return blue(m);
         if (m.name === 'Tinplate') m.envMapIntensity = 1.4;
         return m;
       };
@@ -276,7 +295,10 @@ export class PropKit {
         float zest = 1.0 - smoothstep(0.1, 0.3, vColor.r);
         float fib = pn(vPithP * vec3(900.0, 2600.0, 2600.0)) * 0.6 + pn(vPithP * 5200.0) * 0.4;
         vec3 pithC = mix(vec3(0.97, 0.95, 0.86), vec3(0.93, 0.88, 0.70), smoothstep(0.55, 0.0, vColor.r) * 0.6) * (0.94 + 0.08 * fib);
-        diffuseColor.rgb = mix(pithC, vec3(0.9, 0.66, 0.06), zest);`);
+        float pore = smoothstep(0.62, 0.80, pn(vPithP * 1500.0)) * 0.5 + smoothstep(0.55, 0.8, pn(vPithP * 3600.0)) * 0.5;       // a sponge full of small holes
+        pithC *= 1.0 - 0.13 * pore;
+        diffuseColor.rgb = mix(pithC, vec3(0.9, 0.66, 0.06), zest);`)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(0.13, 0.12, 0.09);     // white pith passes light on into its own shade');
     };
     g.scene.traverse((o) => {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
@@ -298,11 +320,11 @@ export class PropKit {
               vec4 lt = texture2D(map, vMapUv);
               float ll = smoothstep(0.03, 0.34, dot(lt.rgb, vec3(0.35, 0.55, 0.1)));
               // even the dim texels stay lemon, not mustard: a dark end with an orange lean reads olive in shade
-              diffuseColor.rgb *= mix(vec3(0.84, 0.66, 0.03), vec3(0.98, 0.82, 0.06), ll);
+              diffuseColor.rgb *= mix(vec3(0.82, 0.55, 0.03), vec3(0.97, 0.74, 0.07), ll);
               #endif`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
               totalEmissiveRadiance += diffuseColor.rgb * 0.2;      // waxy peel scatters light: its shaded side stays lemon, never olive`);
           };
-          m.customProgramCacheKey = () => 'lemon-skin-v5';
+          m.customProgramCacheKey = () => 'lemon-skin-v6';
           m.vertexColors = false;
           if (m.specularColor) { m.specularColor.setRGB(1, 0.97, 0.85); m.specularIntensity = 0.45; }
           if (m.normalScale) m.normalScale.setScalar(1.05);

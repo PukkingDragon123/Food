@@ -72,6 +72,7 @@ export function createDoughMaterial(opts = {}) {
     uToast: { value: 1 },       // how far this dough browns for the same bake: honey sponge stays gold
     uSkinK: { value: 1 },       // how strongly the scan reads (smooth-topped shortbread < rustic cookie)
     uSeed: { value: new THREE.Vector3(Math.random(), Math.random(), Math.random()) },    // no two pieces share a patch
+    uFleck: { value: 0 },       // fruit skin folded through the cream: crisp dark flecks, finer than the voxels
     uTorn: { value: 0 },        // whipped cream worked with a palette knife: small torn flakes standing off the surface
     uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
   };
@@ -94,7 +95,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
-        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast, uTorn;
+        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast, uTorn, uFleck;
         uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK, uLemon, uLemonR; uniform vec4 uLemonAx;
         float gRough; float gCoat; float gSub; float gHeight; float gChoc; vec3 gDn;
         ${noiseGLSL}
@@ -202,6 +203,11 @@ export function createDoughMaterial(opts = {}) {
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
           gDn = mix(gDn, sm.dn * 0.16, (isChoc + isIcing + isCaramel) * pa);
           gDn = mix(gDn, vec3(0.), isHoney * pa);
+          if (uFleck > 0.01) {
+            vec3 fq = p * 620. + (vec3(vn3(p * 900.), vn3(p * 900. + 4.), vn3(p * 900. + 8.)) - .5) * 0.9;
+            float fk = smoothstep(0.86, 0.89, vn3(fq)) + smoothstep(0.90, 0.93, vn3(p * 1500. + 9.)) * AAF(1500.);
+            alb = mix(alb, vec3(0.055, 0.022, 0.115), min(fk, 1.) * uFleck * isIcing * pa);
+          }
           if (uTorn > 0.01 && isIcing * pa > 0.01) {
             // flakes: ridged noise in two sizes, warped so the ridges wander and break off; its slope tilts the light,
             // its hollows keep a little shade
@@ -282,6 +288,6 @@ export function createDoughMaterial(opts = {}) {
         material.clearcoatRoughness = 0.18;
         #endif`);
   };
-  m.customProgramCacheKey = () => 'dough-v6';
+  m.customProgramCacheKey = () => 'dough-v8';
   return m;
 }

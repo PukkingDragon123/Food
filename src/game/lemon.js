@@ -17,7 +17,7 @@ import { B } from '../core/assets.js';
  */
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
-const CAKE = [246, 236, 190];             // cream cheese, sugar, lemon juice: butter ivory
+const CAKE = [250, 242, 212];             // cream cheese, sugar, lemon juice: butter ivory
 const CHEESE = [246, 242, 230];
 const PULP = [238, 204, 84];
 const EXTRA = 16;                          // voxels above the hollow's grid: room for the face
@@ -419,7 +419,7 @@ const FACE = {
 };
 const SIZES = { eyes: 0.00175, brows: 0.0009, nose: 0.00105, muzzle: 0.0019, paws: 0.0035 };
 const TOOL_OF = { eyes: 'choc', nose: 'choc', brows: 'goma', muzzle: 'goma', paws: 'cream' };
-const FILL_INSET = 0.0045;                 // the filling sets a little under the rim: a band of pith shows all round
+const FILL_INSET = 0.0030;                 // poured almost to the brim, as in the photo; the cut pith frames it
 const CAKE_FILL = (level) => ({ level, grow: 0.0009, color: CAKE, k: 0.0006, men: 0.0011, menW: 0.0018 });
 
 /** One decoration: a dot (a == b) or a piped line, sitting on the cheesecake's top. */

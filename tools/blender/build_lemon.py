@@ -60,6 +60,10 @@ CUT -= 0.0022
 
 pith = bpy.data.materials.new('LemonPith'); pith.use_nodes = True
 cup.data.materials.append(pith)    # index 1: rim and inner wall
+# a sliver off the underside, so the boat sits instead of rolling
+FLAT = 0.0034
+for v in cup.data.vertices:
+    if v.co.z < FLAT: v.co.z = FLAT - (FLAT - v.co.z) * 0.12
 # the peel thins toward the two tips: a full 4 mm shell would fold through itself inside the narrow nipple
 HALF = max(abs(v.co.x) for v in cup.data.vertices)
 vg = cup.vertex_groups.new(name='thick')
@@ -67,7 +71,7 @@ for v in cup.data.vertices:
     w = max(0.0, min(1.0, (HALF - abs(v.co.x)) / 0.016))
     vg.add([v.index], 0.18 + 0.82 * (w * w * (3 - 2 * w)), 'REPLACE')
 sol = cup.modifiers.new('peel', 'SOLIDIFY')
-sol.thickness = 0.0056; sol.offset = -1; sol.use_rim = True; sol.use_even_offset = True; sol.use_quality_normals = True
+sol.thickness = 0.0068; sol.offset = -1; sol.use_rim = True; sol.use_even_offset = True; sol.use_quality_normals = True
 sol.vertex_group = 'thick'; sol.thickness_vertex_group = 0.18
 sol.material_offset = 1; sol.material_offset_rim = 1
 bpy.ops.object.convert(target='MESH')
@@ -82,7 +86,7 @@ col = me.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
 depth = []
 for v in me.vertices:
     d = skin_bvh.find_nearest(v.co)[3] or 0.0
-    t = max(0.0, min(1.0, d / 0.0056)) ** 0.8
+    t = max(0.0, min(1.0, d / 0.0068)) ** 0.8
     depth.append(t)
     col.data[v.index].color = (t, t, t, 1)
 inner_ids = [i for i, t in enumerate(depth) if t > 0.03]
@@ -90,13 +94,25 @@ for ca in [c for c in me.color_attributes if c.name != 'Col']:     # the scan's 
     me.color_attributes.remove(ca)
 me.color_attributes.active_color = me.color_attributes['Col']
 me.color_attributes.render_color_index = me.color_attributes.active_color_index
+# a knife leaves the peel's edge soft: relax the cut face and the wall so no facet or nick of the shell survives
+nb = [[] for _ in me.vertices]
+for e in me.edges:
+    a, b = e.vertices; nb[a].append(b); nb[b].append(a)
+for _ in range(5):
+    co = [v.co.copy() for v in me.vertices]
+    for v in me.vertices:
+        t = depth[v.index]
+        if t > 0.12 and nb[v.index]:
+            m = sum((co[i] for i in nb[v.index]), Vector()) / len(nb[v.index])
+            v.co = co[v.index].lerp(m, 0.5 * min(1.0, (t - 0.12) * 4))
+me.update()
 # pith is a sponge, not card: its cut face and wall wander a little in and out
 me.calc_normals_split() if hasattr(me, 'calc_normals_split') else None
 for v in me.vertices:
     t = depth[v.index]
     if t > 0.05:
         n = noise.noise(v.co * 320.0) * 0.7 + noise.noise(v.co * 760.0 + Vector((3, 1, 7))) * 0.3
-        v.co += v.normal * n * 0.00018 * min(1.0, t * 2)
+        v.co += v.normal * n * 0.00030 * min(1.0, t * 2)
 
 # --- the hollow, as a signed distance field: the game fills it with flesh, then with cheesecake
 # Grid axes are three.js axes (x = blender x, y = blender z, z = -blender y), so the game samples it directly.

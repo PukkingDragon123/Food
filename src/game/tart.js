@@ -484,6 +484,7 @@ function catEarOps(fp, L) {
     { ...base, c: at(0.0036), r: [0.0036, 0.0034, 0.003], k: 0.0016 },
     { ...base, c: at(0.0064), r: [0.0021, 0.0022, 0.0019], k: 0.0014 },
     { ...base, c: at(0.0083), r: [0.001, 0.0012, 0.001], k: 0.001 },
+    ...Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * 6.283; return knife(b0.clone().addScaledVector(up, 0.001 + (i % 3) * 0.0022).add(new V3(Math.cos(a) * 0.0034, 0, Math.sin(a) * 0.0028)), new V3(Math.cos(a), 0.2, Math.sin(a)).normalize(), up, i * 9.1 + side * 30, 0.0011); }),
     { op: 'paintBrush', c: inner.toArray(), r: 0.0026, paint: [150, 112, 178, 235], strength: 0.75 },
   ];
 }
@@ -500,14 +501,14 @@ function onCream(c, q, ctr) {
 /** blueberry jam specks through the cat's cream (lighter on the face, so the eyes read) */
 function speckOps(c, rnd) {
   const ops = [], ctr = new V3(...HEAD.c);
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 70; i++) {
     const a = rnd() * Math.PI * 2, yN = 1 - rnd() * 1.75, rr = Math.sqrt(Math.max(0, 1 - Math.min(1, yN * yN)));
     const q = yN > -0.6 ? ctr.clone().add(new V3(Math.cos(a) * rr * HEAD.r[0], yN * HEAD.r[1], Math.sin(a) * rr * HEAD.r[2]))
       : new V3(THALF + Math.cos(a) * 0.022, 0.054 + rnd() * 0.006, THALF + Math.sin(a) * 0.022);
     const face = q.z - ctr.z > HEAD.r[2] * 0.5 && Math.abs(q.x - THALF) < 0.012 && Math.abs(q.y - 0.0755) < 0.009;
     if (face && rnd() < 0.75) continue;
     const hit = onCream(c, q, yN > -0.6 ? ctr : new V3(THALF, q.y, THALF));
-    if (hit) ops.push({ op: 'paintBrush', c: hit.p.toArray(), r: 0.0006 + rnd() * 0.0007, paint: [62, 40, 98, 245], strength: 0.95 });
+    if (hit) ops.push({ op: 'paintBrush', c: hit.p.toArray(), r: 0.0008 + rnd() * 0.0007, paint: [128, 108, 164, 245], strength: 0.5 });
   }
   return ops;
 }
@@ -644,6 +645,7 @@ export async function phaseTartDecorate(s) {
   if (cat) {
     // the jam folded through shows as purple flecks once the surface is broken up
     await c.vol.ops(speckOps(c, mulberry(5)));
+    tween(0.8, (e) => { c.vol.material.userData.uniforms.uFleck.value = e; });
     s.say('See the blueberry bits? That is the jam showing through.', 'ジャムのつぶつぶが見えるね');
     await wait(1.2);
   }
@@ -708,6 +710,8 @@ function earOps(fp) {
 async function catGlasses(s, c, animate) {
   const eyes = CAT_FACE.eyes.map(([x, y]) => frontPoint(c, THALF + x, y)).filter(Boolean);
   if (eyes.length < 2) return;
+  // the lenses: a flat little pool of plain white cream (material 3: no jam in it)
+  await c.vol.ops(eyes.map((e) => ({ op: 'paintBrush', c: e.p.toArray(), r: 0.0046, paint: [252, 250, 246, 255], strength: 2, mat: 3 })));
   const [ringL, ringR, bridge, armL, armR] = glassesCurves(c, eyes);
   if (!animate) { for (const [cv, cl] of [[ringL, true], [ringR, true], [bridge, false], [armL, false], [armR, false]]) pipeTube(c, cv, cl); return; }
   s.say('And glasses. Purple icing, round each eye.', 'むらさきのクリームで、めがね');
@@ -831,6 +835,7 @@ async function skipCat(s, c, idx, at) {
   await c.vol.ops([...Array.from({ length: COLLAR_N }, (_, i) => collarOp(i, L)), headOp(1, L), ...creaseOps(), ...creaseOps()]);
   await c.vol.ops(roughOps(78));
   await c.vol.ops(speckOps(c, mulberry(5)));
+  lookFor(c.vol, { uFleck: 1 });
   for (const [x, y] of CAT_EARS) {
     const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
     await c.vol.ops(catEarOps(fp, L));
