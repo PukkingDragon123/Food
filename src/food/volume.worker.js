@@ -44,6 +44,9 @@ function sdCapsule(px, py, pz, ax, ay, az, bx, by, bz, r) {
 }
 
 // ---------------------------------------------------------------- volume
+// how far outside its box a warp may reach for material: whole-piece warps read anywhere, local strokes stay close
+const o_pad = (wx, wz) => Math.max(wx, wz) + 0.004;
+
 class Vol {
   constructor(id, nx, ny, nz, h) {
     Object.assign(this, { id, nx, ny, nz, h });
@@ -92,7 +95,11 @@ class Vol {
   }
   /** semi-Lagrangian warp within AABB: newd(p) = d(src(p)) */
   warp(x0, y0, z0, x1, y1, z1, src) {
-    const old = this.d.slice(), oc = this.col.slice(), op = this.paint.slice(), om = this.mat.slice();
+    // snapshots go into buffers kept for the purpose: a stroke copies only the slab it touches, and allocates nothing
+    const B = this._snap && this._snap.d.length === this.d.length ? this._snap : (this._snap = { d: this.d.slice(), c: this.col.slice(), p: this.paint.slice(), m: this.mat.slice() });
+    const pad = o_pad(x1 - x0, z1 - z0), L = this.nx * this.ny, k0 = Math.max(0, Math.floor((z0 - pad) / this.h)) * L, k1 = Math.min(this.nz, Math.ceil((z1 + pad) / this.h) + 1) * L;
+    B.d.set(this.d.subarray(k0, k1), k0); B.c.set(this.col.subarray(k0 * 3, k1 * 3), k0 * 3); B.p.set(this.paint.subarray(k0 * 4, k1 * 4), k0 * 4); B.m.set(this.mat.subarray(k0, k1), k0);
+    const old = B.d, oc = B.c, op = B.p, om = B.m;
     const self = this;
     const s = [0, 0, 0];
     const h = this.h;
@@ -313,8 +320,9 @@ const OPS = {
   },
   smooth(v, o) { // {c, r, s}
     const [cx, cy, cz] = o.c, r = o.r, s = o.s ?? 0.5;
-    const old = v.d.slice();
-    const { nx, ny } = v;
+    const { nx, ny } = v, L = nx * ny;
+    const old = v._sm && v._sm.length === v.d.length ? v._sm : (v._sm = v.d.slice());
+    const k0 = Math.max(0, Math.floor((cz - r) / v.h) - 1) * L, k1 = Math.min(v.nz, Math.ceil((cz + r) / v.h) + 2) * L; if (k1 > k0) old.set(v.d.subarray(k0, k1), k0);
     v.each(cx - r, cy - r, cz - r, cx + r, cy + r, cz + r, (n, x, y, z) => {
       const t = Math.hypot(x - cx, y - cy, z - cz) / r;
       if (t >= 1) return;
