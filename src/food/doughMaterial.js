@@ -74,6 +74,7 @@ export function createDoughMaterial(opts = {}) {
     uSeed: { value: new THREE.Vector3(Math.random(), Math.random(), Math.random()) },    // no two pieces share a patch
     uFleck: { value: 0 },       // fruit skin folded through the cream: crisp dark flecks, finer than the voxels
     uTorn: { value: 0 },        // whipped cream worked with a palette knife: small torn flakes standing off the surface
+    uTornR: { value: new THREE.Vector4(0, 0, 0, 1) },    // piped cream outside this ring (axis x, axis z, radius, on = z>0) keeps its smooth ropes
     uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
   };
   m.onBeforeCompile = (sh) => {
@@ -95,7 +96,7 @@ export function createDoughMaterial(opts = {}) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
-        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast, uTorn, uFleck;
+        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK, uToast, uTorn, uFleck; uniform vec4 uTornR;
         uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK, uLemon, uLemonR; uniform vec4 uLemonAx;
         float gRough; float gCoat; float gSub; float gHeight; float gChoc; vec3 gDn;
         ${noiseGLSL}
@@ -208,7 +209,8 @@ export function createDoughMaterial(opts = {}) {
             float fk = smoothstep(0.86, 0.89, vn3(fq)) + smoothstep(0.90, 0.93, vn3(p * 1500. + 9.)) * AAF(1500.);
             alb = mix(alb, vec3(0.055, 0.022, 0.115), min(fk, 1.) * uFleck * isIcing * pa);
           }
-          if (uTorn > 0.01 && isIcing * pa > 0.01) {
+          float torn = uTorn * isIcing * pa * (uTornR.z > 0. ? 1. - smoothstep(uTornR.z, uTornR.z + .0016, length(vObj.xz - uTornR.xy)) : 1.);
+          if (torn > 0.01) {
             // flakes: ridged noise in two sizes, warped so the ridges wander and break off; its slope tilts the light,
             // its hollows keep a little shade
             vec3 tq = p * 430. + (vec3(vn3(p * 260.), vn3(p * 260. + 7.1), vn3(p * 260. + 3.7)) - .5) * 2.2;
@@ -216,8 +218,8 @@ export function createDoughMaterial(opts = {}) {
             #define TORN(q) (pow(1. - abs(2. * vn3(q) - 1.), 2.) + 0.42 * tb * pow(1. - abs(2. * vn3((q) * 2.7 + 5.) - 1.), 2.))
             float t0 = TORN(tq); vec3 tg = vec3(TORN(tq + te.xyy), TORN(tq + te.yxy), TORN(tq + te.yyx)) - t0;
             tg = tg / 0.12 * 0.20 * ta; tg -= No * dot(tg, No);
-            gDn = mix(gDn, -tg, uTorn * isIcing * pa);
-            alb *= mix(1., 0.90 + 0.12 * smoothstep(0.1, 0.8, t0), uTorn * isIcing * pa * ta);
+            gDn = mix(gDn, -tg, torn);
+            alb *= mix(1., 0.90 + 0.12 * smoothstep(0.1, 0.8, t0), torn * ta);
           }
           gDn *= 1. - gLemon;
           gCoat = isChoc * pa * 0.12 + uGloss * (1. - isChoc * pa);

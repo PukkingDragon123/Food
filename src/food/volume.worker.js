@@ -863,6 +863,33 @@ const OPS = {
     }
     v.baked = Math.max(v.baked, o.amount ?? v.baked);
   },
+  /** A standing ribbon of cream piped round a centre: a thin wavy wall leaning out, its lip rising and falling, fine
+   *  lines from the nozzle running along it. Piped a sector at a time. {c:[x,y,z] foot centre, rb, rt radii at foot and
+   *  lip, H, T thickness, waves:[[n, amp, phase]...], a0, a1, paint, color, mat, k} */
+  ribbon(v, o) {
+    const [cx, cy, cz] = o.c, { rb, rt, H, T } = o, k = o.k ?? 0.0012, a0 = o.a0 ?? 0, a1 = o.a1 ?? 6.2832, full = a1 - a0 > 6.28;
+    const W = o.waves ?? [[5, 0.0016, 0], [3, 0.0009, 1.7]], R = T * 0.42, m = rt + 0.006;
+    const mid = (a0 + a1) / 2, half = (a1 - a0) / 2;
+    v.each(cx - m, cy - 0.003, cz - m, cx + m, cy + H + 0.005, cz + m, (n, x, y, z) => {
+      const dx = x - cx, dz = z - cz, rho = Math.hypot(dx, dz), th = Math.atan2(dz, dx);
+      if (rho < rb - 0.006) return;
+      let w = 0, l = 0; for (const [q, a, p] of W) { w += a * Math.sin(q * th + p); l += a * Math.sin(q * th + p + 0.9); }
+      const hh = H + l * 0.9, u = clamp((y - cy) / hh, 0, 1), rr = rb + (rt - rb) * Math.pow(u, 0.75) + w * (0.25 + 0.75 * u);
+      const thin = T * (1 - 0.25 * u), line = 0.00016 * Math.sin((y - cy - l * u) * 2 * Math.PI / 0.0021) * Math.min(1, u * 3);
+      const qx = Math.abs(rho - rr) - thin / 2 + R, qy = Math.abs(y - cy - hh / 2) - hh / 2 + R;
+      let qa = -1; if (!full) { const d = Math.atan2(Math.sin(th - mid), Math.cos(th - mid)); qa = (Math.abs(d) - half) * rho + R; }
+      const px = Math.max(qx, 0), py = Math.max(qy, 0), pa = Math.max(qa, 0);
+      const d = Math.hypot(px, py, pa) + Math.min(Math.max(qx, qy, qa), 0) - R + line + vnoise(x * 500, y * 500, z * 500) * 0.00007;
+      const before = v.d[n];
+      if (d < before + k * 0.5) {
+        const t = clamp(0.5 - (d - before) / (2 * Math.max(k, v.h)), 0, 1);
+        for (let c = 0; c < 3; c++) { v.col[n * 3 + c] += (o.color[c] - v.col[n * 3 + c]) * t; v.paint[n * 4 + c] += (o.paint[c] - v.paint[n * 4 + c]) * t; }
+        v.paint[n * 4 + 3] = Math.max(v.paint[n * 4 + 3], o.paint[3] * Math.min(1, t * 1.6));
+        if (o.mat != null && t > 0.5) v.mat[n] = o.mat;
+      }
+      v.d[n] = smin(before, d, k);
+    });
+  },
   /** Pastry and a fluted tart tin. drape: the rolled sheet laid over the tin, sagging into it, its edge ragged
    *  past the rim. Otherwise: press it in, one sector at a time ([a0, a1] radians, blend t): the field eases toward
    *  a shell a pastry's thickness inside the tin, flutes and all, the base and wall joined with a round corner.

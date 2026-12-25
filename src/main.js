@@ -1,5 +1,6 @@
 import './style.css';
 import * as THREE from 'three';
+import { PropKit } from './game/props.js';
 import { Engine } from './core/engine.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js';
@@ -24,7 +25,11 @@ const rig = new CameraRig(engine.camera, input);
 const profile = new Profile();
 const game = { engine, input, audio, overlay, rig, profile, params };
 window.game = game;
-if (import.meta.env.DEV) window.THREE = THREE;
+if (import.meta.env.DEV) {
+  window.THREE = THREE;
+  // dev: keep the plate in front of the camera as a file (public/assets/dishes), for the title table
+  game.freezePlate = async () => { const { freeze } = await import('./food/frozen.js'); const s = game.session; return freeze(s.state.plateObj, s.k.kit); };
+}
 
 const bar = document.querySelector('.loader-bar span');
 onProgress((p) => { bar.style.width = `${Math.round(p * 100)}%`; });
@@ -128,7 +133,10 @@ function setupHana(hh) {
 
 // ------------------------------------------------------------------ title: the café
 async function bootMenu(apt, hh) {
-  const cafe = game.cafe = await new Cafe(engine).load();
+  const kit = game.kit = new PropKit(engine);
+  const [cafe] = await Promise.all([new Cafe(engine).load(), kit.load()]);
+  game.cafe = cafe;
+  await cafe.setTable(kit);
   liteLights(cafe.scene);
   engine.setScene(cafe.scene, engine.camera);
   game.world = cafe;
@@ -143,7 +151,7 @@ async function bootMenu(apt, hh) {
   rig.update(0);
   engine.composer.render(0.016);
   cafe.captureEnvironment();
-  engine.focus(cafe.cam.pos.distanceTo(B(-0.12, 0.49, 0.8)), 0.32, 2.6);   // focus on the cake; the window melts
+  engine.focus(cafe.cam.pos.distanceTo(B(-0.12, 0.49, 0.8)), 0.9, 1.3);   // the table and the wall behind it stay sharp, the garden only just soft
   engine.start();
   loaderDone();
   // the room: garden birds through the open window, the street far off, a clock, a record on low

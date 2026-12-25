@@ -1,3 +1,4 @@
+import { thaw } from '../food/frozen.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
@@ -25,6 +26,13 @@ export const CAFE_VIEW = {
   pos: B(0.5, -0.5, 1.0), target: B(-0.04, 0.52, 0.84), fov: 36,
   push: B(0.16, 0.02, 0.92), pushTarget: B(-0.12, 0.5, 0.79),
 };
+
+// what is on the table, and where (Blender coords)
+const DISHES = [
+  { file: 'tart', at: B(-0.06, 0.30, 0.72), turn: 0.35 },
+  { file: 'honey', at: B(-0.20, 0.56, 0.72), turn: 0.2 },
+  { file: 'puff', at: B(0.04, 0.62, 0.72), turn: 0.1 },
+];
 
 /** Dust turning in the sunbeam: only motes the sun can reach through the window glow. */
 function makeDust(count = 420) {
@@ -125,8 +133,8 @@ export class Cafe {
     const s = this.scene;
     s.add(g.scene);
     s.background = bg;
-    s.backgroundIntensity = 2.6;            // backlit garden, overexposed the way an interior photo renders it
-    s.backgroundBlurriness = 0.05;
+    s.backgroundIntensity = 9;              // a garden in full sun: luminous greens, the way a painted background glows
+    s.backgroundBlurriness = 0.02;
     s.backgroundRotation.set(0, YAW, 0);
     g.scene.traverse((o) => {
       if (o.name) this.nodes[o.name] = o;
@@ -139,16 +147,17 @@ export class Cafe {
         o.castShadow = false;
       } else if (tagOf(o, 'cloth') === 'curtain') {
         // sheer linen: lit from behind by the sun, swaying in the draught from the open window
-        o.material = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, color: 0xfff8ee, roughness: 0.92, side: THREE.DoubleSide,
+        o.material = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, color: 0xfff8ee, roughness: 0.92, side: THREE.FrontSide,     // hung with its face to the room
+         
           transmission: 0.35, thickness: 0.0006, sheen: 0.6, sheenColor: new THREE.Color(1, 0.95, 0.86), sheenRoughness: 0.6 });
         o.castShadow = false;
         clothWave(o, this.cloth);
       } else if (m.name === 'BulbWarm') {
         m.emissiveIntensity = 7; o.castShadow = false;
       } else if (m.name === 'round_wooden_table_01') {
-        m.color.setScalar(1.18);               // the scan is very dark mahogany; lift it a little so sunlight reads on it
+        m.color.setRGB(1.2, 1.2, 1.02);        // the scan is very dark mahogany; lift it so sunlight reads on it, away from pink
       } else if (m.name === 'CafeWainscot') {
-        m.color.setRGB(1.04, 0.98, 0.92);
+        m.color.setRGB(1.04, 0.98, 0.92); m.side = THREE.FrontSide;
       } else if (m.name === 'CafeShadeEnamel') {
         m.envMapIntensity = 1.3;
       }
@@ -160,7 +169,7 @@ export class Cafe {
     this.hanaLook = P('Cafe_HanaLook');
 
     // key: the afternoon sun through the window, tight shadow frustum around the table for crisp mullions
-    const sun = this.sun = new THREE.DirectionalLight(0xffd6a6, 17);
+    const sun = this.sun = new THREE.DirectionalLight(0xffe2b8, 15);
     const tgt = P('Cafe_SunTarget');
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 6); sun.target.position.copy(tgt);
     sun.castShadow = true;
@@ -169,18 +178,31 @@ export class Cafe {
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.012; sun.shadow.radius = 2.5;
     s.add(sun, sun.target);
     // skylight through the window, and the pendant's warm pool on the table
-    const sky = new THREE.RectAreaLight(0xd8e2ee, 9, 1.7, 1.25);
+    const sky = new THREE.RectAreaLight(0xcfe4ff, 16, 1.7, 1.25);
     sky.position.copy(P('Cafe_WinGlass')); sky.position.z += 0.05; sky.lookAt(sky.position.x, sky.position.y - 0.2, sky.position.z + 2);
     s.add(sky);
     const bulb = this.bulb = new THREE.PointLight(0xffc68a, 1.1, 3.0, 2);
     bulb.position.copy(P('Cafe_PendantBulb')).add(new THREE.Vector3(0, -0.04, 0));
     s.add(bulb);
-    s.add(new THREE.HemisphereLight(0xf6ecdc, 0x6a4c36, 0.45));
+    s.add(new THREE.HemisphereLight(0xeaf0ff, 0xa87c58, 1.1));
     this.dust = makeDust(this.engine.lite ? 160 : 420);
     s.add(this.dust);
     this.steam = makeSteam(B(0.22, 0.27, 0.785));
     s.add(this.steam);
     return this;
+  }
+
+  /** The desserts on the table are the game's own: plates finished in the kitchen, kept with food/frozen.js. */
+  async setTable(kit) {
+    this.table = new THREE.Group();
+    await Promise.all(DISHES.map(async ({ file, at, turn, scale = 1 }) => {
+      const data = await fetch(`/assets/dishes/${file}.dish`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+      if (!data) return;
+      const d = await thaw(data, kit);
+      d.position.copy(at); d.rotation.y = turn; d.scale.setScalar(scale);
+      this.table.add(d);
+    }));
+    this.scene.add(this.table);
   }
 
   /** Reflections from the room itself, once lights are in. */
@@ -209,6 +231,9 @@ export class Cafe {
   }
 
   dispose() {
+    // the dishes borrow the kitchen's materials: free only what is theirs
+    this.table?.traverse((o) => { if (o.isMesh) { if (!o.userData.kit) o.geometry.dispose(); if (o.material.userData.uniforms) o.material.dispose(); } });
+    this.table?.removeFromParent();
     const keep = this.scene.background;      // the garden panorama may be shared with the apartment
     this.scene.traverse((o) => {
       if (o.isMesh) {

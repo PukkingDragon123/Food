@@ -17,7 +17,7 @@ export class Kitchen {
     this.game = game;
     this.apt = game.apartment;
     this.scene = game.apartment.scene;
-    this.kit = new PropKit(game.engine);
+    this.kit = game.kit ||= new PropKit(game.engine);
     this.p = {};          // placed props by name
     this.lifts = new Map();
   }
@@ -114,8 +114,14 @@ export class Kitchen {
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
       pin(this.kit.make('RecipeCard'), 'tart', B(2.54, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
       if (this.kit.src.FreshBlueberries) {
-        place('FreshBlueberries', B(2.6, 2.88, 0.306), 15);          // the bottom shelf: the top one is full
+        place('FreshBlueberries', B(2.478, 2.87, 0.306), 15);          // the bottom shelf: the top one is full
         pin(this.kit.make('RecipeCard'), 'tartcat', B(2.73, 2.552, 0.79), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
+      }
+      if (this.kit.src.FreshMuscat) {
+        place('FreshMuscat', B(2.757, 2.88, 0.306), -20);
+        place('FreshMango', B(2.612, 2.88, 0.306), 90);
+        pin(this.kit.make('RecipeCard'), 'tartgrape', B(2.60, 2.552, 0.60), 2, 'muscat bear tart', 'マスカットのくまタルト');
+        pin(this.kit.make('RecipeCard'), 'tartmango', B(2.42, 2.552, 0.61), -2, 'mango chick tart', 'マンゴーひよこタルト');
       }
     }
     // honeycomb bee cakes: honey in the pantry, the mold and dipper on the counter, the square plate with the others

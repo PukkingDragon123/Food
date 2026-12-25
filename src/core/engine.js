@@ -15,6 +15,11 @@ export class Engine {
     const r = this.renderer = new THREE.WebGLRenderer({
       canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: true,
     });
+    // With multisampling, a pixel on a silhouette is shaded at its centre even when the surface only covers a corner of
+    // it: normals and shadow positions run on past the edge, and folds and trims light up as dotted lines. Centroid
+    // varyings are read inside the covered part. Set once here, for three's shaders and ours alike.
+    const gl = r.getContext(), source = gl.shaderSource.bind(gl);
+    gl.shaderSource = (sh, code) => source(sh, code.replace('#define varying in', '#define varying centroid in').replace('#define varying out', '#define varying centroid out'));
     const qp = new URLSearchParams(location.search);
     this.lite = qp.has('lite');     // ?lite: functional tests on a software rasteriser (no AO/brush/AA, lazy shadows)
     // resolution scale: starts at the screen's density (capped) and adapts to the GPU at runtime
@@ -36,7 +41,7 @@ export class Engine {
     this.updaters = new Set();
     this.time = 0;
 
-    const comp = this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    const comp = this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: this.lite ? 0 : qp.has('msaa') ? +qp.get('msaa') : 4 });     // hairline edges (trims, wires, grout) need real samples, SMAA cannot rebuild what was never drawn
     this.renderPass = new RenderPass(this.scene, this.camera);
     comp.addPass(this.renderPass);
 
@@ -125,6 +130,8 @@ export class Engine {
     f.sum = 0; f.n = 0;
     const target = Math.max(f.best, 1 / 60) * 1.12;
     let q = this.quality;
+    // too slow: fewer edge samples first (4, 2, none), then fewer pixels; sharpness is the last thing to go
+    if (avg > target * 1.08 && this.composer.multisampling > 0) { this.composer.multisampling = this.composer.multisampling > 2 ? 2 : 0; f.cool = 2.5; return; }
     if (avg > target * 1.08) { q = Math.max(Math.min(0.8, this.maxQuality), q * Math.max(0.85, Math.sqrt(target / avg))); f.ceil = Math.min(f.ceil, this.quality); }
     else if (avg < target * 0.92 && q < f.ceil) q = Math.min(f.ceil, q * 1.06);
     else if (avg < target * 0.92 && q < this.maxQuality) { f.ceil = Math.min(this.maxQuality, f.ceil + 0.05); return; }

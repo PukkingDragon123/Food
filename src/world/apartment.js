@@ -305,7 +305,7 @@ export class Apartment {
     S('table', B(1.6, 0.5, 1.12), B(1.6, 1.25, 0.74), 34);
     S('gallery', B(4.55, 1.85, 1.35), B(4.55, 3.2, 1.38), 46);
     S('hhHome', B(5.7, 1.95, 0.75), B(6.35, 2.75, 0.15), 42);
-    S('entrance', B(1.7, 1.6, 1.6), B(0.65, 0.0, 1.0), 50);
+    S('entrance', B(2.35, 1.35, 1.42), B(0.6, 0.0, 0.98), 46);      // past the lantern, not into it
     S('sink', B(0.75, 1.9, 1.5), B(0.72, 2.95, 0.92), 44);
     S('hana', B(1.83, 1.13, 0.83), B(2.08, 1.27, 0.757), 30);      // close-up on the hedgehog at her table perch
   }

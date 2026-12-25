@@ -116,6 +116,20 @@ export const RECIPE_TART_CAT = {
     ['底に穴をあけ、180度で焼く', 'dock the base, bake at 180'], ['クリームをこんもり絞る', 'pipe a dome of cream'],
     ['ブルーベリーをぐるりと', 'blueberries all round'], ['ブルーベリークリームのねこ、めがね', 'a blueberry-cream cat, glasses']],
 };
+export const RECIPE_TART_GRAPE = {
+  title: 'マスカットのくまタルト', en: 'muscat bear tart', foot: '花びらは、食べられるよ', base: 'tart', kind: 'grape',
+  items: [['薄力粉', 'cake flour', '120g'], ['バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['生クリーム', 'fresh cream', '200ml'], ['マスカット', 'shine muscat', '8つぶ']],
+  steps: [['バターと砂糖、たまご、粉でタルト生地', 'butter, sugar, egg, flour: sweet pastry'], ['うすくのばして型にしきこむ', 'roll thin, line the tin'],
+    ['底に穴をあけ、180度で焼く', 'dock the base, bake at 180'], ['クリームをこんもり絞る', 'pipe a dome of cream'],
+    ['マスカットをふちに一列', 'one row of muscats on the rim'], ['みどりのリボン、くま、おてて', 'a green ribbon, a bear, two paws']],
+};
+export const RECIPE_TART_MANGO = {
+  title: 'マンゴーひよこタルト', en: 'mango chick tart', foot: 'おでかけ用のボンネットつき', base: 'tart', kind: 'mango',
+  items: [['薄力粉', 'cake flour', '120g'], ['バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['生クリーム', 'fresh cream', '200ml'], ['マンゴー', 'ripe mango', '1こ']],
+  steps: [['バターと砂糖、たまご、粉でタルト生地', 'butter, sugar, egg, flour: sweet pastry'], ['うすくのばして型にしきこむ', 'roll thin, line the tin'],
+    ['底に穴をあけ、180度で焼く', 'dock the base, bake at 180'], ['クリームをこんもり絞る', 'pipe a dome of cream'],
+    ['大きく切ったマンゴーを立てる', 'stand thick mango blocks round it'], ['マンゴークリームのひよこ、ボンネット', 'a mango-cream chick, in a bonnet']],
+};
 export const RECIPE_HONEY = {
   title: 'はちの巣ケーキ', en: 'honeycomb bee cakes', foot: 'はちは、ホワイトチョコとアーモンド',
   items: [['薄力粉', 'cake flour', '90g'], ['バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['はちみつ', 'honey', '45g']],
@@ -123,7 +137,7 @@ export const RECIPE_HONEY = {
     ['粉をさっくり', 'fold in the flour'], ['はちの巣型に三分の二', 'two thirds up the honeycomb mold'], ['170度で20分', 'bake 20 min at 170'],
     ['ふちで切って、角皿にひっくり返す', 'trim level, turn out onto the square plate'], ['はちみつをかけて、はちをのせる', 'honey over, bees on top']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, honey: RECIPE_HONEY };
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY };
 
 export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   const img = await loadPaper();

@@ -120,7 +120,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', tartgrape: 'マスカットのくまタルト', tartmango: 'マンゴーひよこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[n++];
         if (!sp) return;
         k.lifts.delete(c.holder);
@@ -252,6 +252,22 @@ async function pinPrint(s, url, index) {
   apt.scene.add(print);
 }
 
+/** A white card held beside the lens: soft light back into the shaded side of the food, so faces never go grey. */
+function bounce(s) {
+  const a = s.game.apartment, L = a.pendantFill, keep = L && { p: L.position.clone(), c: L.color.clone(), d: L.distance };
+  if (!L) return { aim() {}, off() {} };
+  L.color.set(0xffefdc); L.distance = 1.4;
+  const v = new THREE.Vector3(), side = new THREE.Vector3();
+  return {
+    aim(cam, at, E = 0.95) {
+      v.copy(cam).sub(at); const d = v.length(); side.set(-v.z, 0, v.x).normalize();          // to the lens' left, a little above it
+      L.position.copy(at).addScaledVector(v, 0.95).addScaledVector(side, d * 0.55); L.position.y += d * 0.2;
+      L.intensity = E * L.position.distanceToSquared(at);
+    },
+    off() { L.position.copy(keep.p); L.color.copy(keep.c); L.distance = keep.d; a.lampOn(a.lamp, a.pendantBase > 1); },
+  };
+}
+
 export async function phasePhoto(s) {
   const k = s.k, eng = s.game.engine, rig = s.rig;
   const P = plateSurface(s);
@@ -268,6 +284,7 @@ export async function phasePhoto(s) {
     const pos = st.ty.clone().add(new THREE.Vector3(Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), Math.cos(st.yaw) * Math.cos(st.pitch)).multiplyScalar(st.dist));
     return pos;
   };
+  const card = bounce(s); card.aim(place(), st.ty);
   await rig.goTo(place(), st.ty, { fov: st.fov, duration: 1.4 });
   const par = rig.parallax, br = rig.breath;
   rig.parallax = 0; rig.breath = 0.35;
@@ -283,7 +300,7 @@ export async function phasePhoto(s) {
       if (dragged < 6) {   // click: focus where you point
         const meshes = []; k.scene.traverse((o) => { if (o.isMesh && o.visible && !o.isInstancedMesh) meshes.push(o); });
         const hit = rayHit(s, meshes);
-        if (hit) { st.focus = hit.distance; s.audio.play('knob', { vol: 0.08, rate: 2.2 }); }
+        if (hit) { st.focus = hit.distance; st.picked = true; s.audio.play('knob', { vol: 0.08, rate: 2.2 }); }
       }
       last = null;
     }
@@ -320,7 +337,10 @@ export async function phasePhoto(s) {
       cookies.push({ shape: 'puff lid', container: null, dims: d.dims, h: d.h, baked: d.baked, data: buf, matrix: m.toArray(), meshSpace: true, garnish });
     }
     const id = 'dish_' + Date.now();
-    await save.set('dishes', id, { id, recipe: s.recipe, plate: plate.name || 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
+    // and the finished plate itself, every bead and ribbon in place, so a memory looks exactly like the day it was made
+    const { freeze } = await import('../food/frozen.js');
+    const frozen = await freeze(plate, k.kit).then((f) => f.data).catch((e) => { console.warn(e); return null; });
+    await save.set('dishes', id, { id, frozen, recipe: s.recipe, plate: plate.name || 'PlateRinka', bake: s.state.bake, cookies, date: Date.now() }).catch((e) => console.warn(e));
     const photos = await save.all('photos').catch(() => []);
     await save.set('photos', id, { id, dish: id, url, cam: { yaw: st.yaw, pitch: st.pitch, dist: st.dist, focus: st.focus }, date: Date.now() }).catch(() => {});
     const pr = document.createElement('div'); pr.className = 'print';
@@ -344,12 +364,13 @@ export async function phasePhoto(s) {
       }
       rig.set(place(), st.ty, st.fov);
       const want = st.focus;
-      eng.focus(want, Math.max(0.03, want * 0.16), 1.6);
+      card.aim(eng.camera.position, st.ty);
+      if (st.picked) eng.focus(want, Math.max(0.04, want * 0.2), 1.5); else eng.focus(st.dist, 0.13, 1.1);     // the whole dish sharp until you choose a point
       info.textContent = `f/2.8 · ${Math.round(st.dist * 100)}cm · ${s.game.apartment.lamp ? 'lamp' : 'window'}`;
       if (shots) { loop(); }
     });
   });
-  offIn(); h.remove();
+  offIn(); h.remove(); card.off();
   vf.classList.remove('on'); setTimeout(() => vf.remove(), 600);
   rig.parallax = par; rig.breath = br;
   s.say('Going on the wall.', '壁に飾っとくね');
@@ -417,6 +438,7 @@ export async function phaseEat(s) {
   await s.station('table', { duration: 1.2 });
   s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
+  const card = bounce(s), up = new THREE.Vector3(), offCard = eng.add(() => card.aim(cam.position, cam.localToWorld(up.set(0, -0.02, -0.19)), 0.8));
   let eaten = 0;
   for (;;) {
     const left = s.state.plated.filter((c) => !c.eaten);
@@ -533,7 +555,7 @@ export async function phaseEat(s) {
     eng.focus(1.2, 0.5, 0);
     if (eaten === 1) s.say('Another? Or save the rest. For me.', 'もう一枚？ 残りは私の');
   }
-  offCr();
+  offCr(); offCard(); card.off();
   // reward: first time this recipe is finished, plus a little for eating it fresh
   const prof = s.game.profile;
   const key = s.recipe === 'bear' ? 'animal_cookies_done' : s.recipe + '_done';

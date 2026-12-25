@@ -20,7 +20,7 @@ WX0, WX1, WZ0, WZ1 = -0.86, 0.86, 0.92, 2.18      # window opening
 TOP = 0.72                                         # table top height
 
 M = dict(
-    plaster=mat('CafePlaster', tex='white_plaster_02', normal=0.8, tint=(1.0, 0.95, 0.87)),
+    plaster=mat('Wall', (0.94, 0.905, 0.84), 0.85, tex=None),        # the same hand-trowelled finish as the flat (surfaces.js)
     wains=mat('CafeWainscot', tex='oak_veneer_01', normal=0.6, tint=(0.44, 0.31, 0.23)),
     floor=mat('CafeFloor', tex='wood_floor', normal=0.8, tint=(0.82, 0.7, 0.58)),
     frame=mat('CafeWindowOak', tex='oak_veneer_01', normal=0.5, tint=(0.62, 0.45, 0.31)),
@@ -194,11 +194,19 @@ import_ph('wooden_bowl_01', (-1.97, 0.02, 1.49), rot=0.3, scale=(0.6,) * 3)
 import_ph('ceramic_vase_01', (-1.98, 0.3, 1.49), rot=0.0, scale=(0.42,) * 3)
 import_ph('potted_plant_02', (1.55, 0.55, 0.0), rot=2.4, scale=(1.0,) * 3)
 import_ph('ceramic_vase_01', (-0.62, WY + 0.0, WZ0), rot=0.7, scale=(0.3,) * 3)    # a little vase on the sill
+for nm, x, sc, ro in (('potted_plant_01', 0.03, 0.24, 0.4), ('potted_plant_04', 0.5, 0.16, 1.9)):     # greenery against the light
+    pr = import_ph(nm, (0.0, 0.0, 0.0), rot=ro)
+    if pr:
+        bpy.context.view_layer.update()
+        ms = [o for o in pr.children_recursive if o.type == 'MESH']
+        cs = [o.matrix_world @ Vector(c) for o in ms for c in o.bound_box]
+        k = sc / (max(c.z for c in cs) - min(c.z for c in cs))
+        print('SILL', nm, [round(max(c[i] for c in cs) - min(c[i] for c in cs), 3) for i in range(3)], [m.name for o in ms for m in o.data.materials])
+        pr.scale = (k,) * 3; pr.location = (x, WY - 0.05, WZ0 - k * min(c.z for c in cs))
 
 # ------------------------------------------------------------------ the table and its desserts
 import_ph('round_wooden_table_01', (0.05, 0.4, 0.0), rot=0.4, scale=(0.6, 0.6, TOP / 1.004))
-import_ph('tea_set_01', (0.0, 0.0, TOP), keep=['plate_large_circular_03'], place={'plate_large_circular_03': (-0.12, 0.49, 0.0)})
-import_ph('strawberry_chocolate_cake', (-0.12, 0.49, TOP + 0.016), rot=0.5, scale=(0.82,) * 3)
+# (the middle of the table stays clear: the game sets its own finished dishes there, see cafe.js)
 import_ph('tea_set_01', (0.0, 0.0, TOP), keep=['teapot_01'], place={'teapot_01': (0.21, 0.66, 2.3)})
 import_ph('tea_set_01', (0.0, 0.0, TOP), keep=['saucer_circular_04', 'cup_small_01'], place={'saucer_circular_04': (0.22, 0.27, 0.0), 'cup_small_01': (0.22, 0.27, 0.9)})
 import_ph('tea_set_01', (0.0, 0.0, TOP), keep=['plate_large_square_01'], place={'plate_large_square_01': (0.31, 0.47, 0.45)})

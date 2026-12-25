@@ -13,7 +13,10 @@ const WARE = [[/SpunSteel|SteelSatin|TrayAlu|Tinplate|NozzleSteel|^Foil|P_Wire|T
 export class PropKit {
   constructor(engine) { this.engine = engine; this.src = {}; }
 
-  async load() {
+  /** One kit for the whole game: the title table and the kitchen share it. */
+  load() { return (this._ready ||= this._load()); }
+
+  async _load() {
     const g = await loadGLTF('/assets/models/props.glb');
     const aniso = this.engine.renderer.capabilities.getMaxAnisotropy();
     g.scene.traverse((o) => {
@@ -31,7 +34,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso), this._loadFruit(aniso)]);
     // kitchenware gets the same hand-worn surfaces as the room: scoured steel, dulled tin, handled wood, tired plastic
     for (const o of Object.values(this.src)) o.traverse((m) => {
       if (!m.isMesh) return;
@@ -235,6 +238,64 @@ export class PropKit {
         return m;
       };
       o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+    });
+  }
+
+  /** fruit.glb (tools/blender/build_fruit.py): Shine Muscat grapes, cut mango, cornflower petals. */
+  async _loadFruit(aniso) {
+    const g = await loadGLTF('/assets/models/fruit.glb').catch(() => null);
+    if (!g) return;
+    // a green grape is a bag of juice: light goes in and comes out all round it, brightest at the thin edges; pale ribs
+    // under the skin, a breath of bloom on it, brown at the stalk scar (vertex colour: r scar, g ribs)
+    const muscat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, clearcoat: 0.25, clearcoatRoughness: 0.28, specularIntensity: 0.7, vertexColors: true });
+    muscat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGP = position * 260. + modelMatrix[3].xyz * 700.;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vGP; float gBloom, gScar;
+        float mh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float mn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(mh(i), mh(i + vec3(1,0,0)), f.x), mix(mh(i + vec3(0,1,0)), mh(i + vec3(1,1,0)), f.x), f.y), mix(mix(mh(i + vec3(0,0,1)), mh(i + vec3(1,0,1)), f.x), mix(mh(i + vec3(0,1,1)), mh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `
+          gScar = smoothstep(.25, .8, vColor.r);
+          gBloom = smoothstep(.35, .75, mn(vGP * .5) * .6 + mn(vGP * 1.7) * .4);
+          float fleck = smoothstep(.80, .90, mn(vGP * 7.));
+          vec3 skin = mix(vec3(.265, .375, .040), vec3(.400, .490, .075), smoothstep(.3, .7, mn(vGP * .22 + 5.)));
+          skin = mix(skin, vec3(.50, .60, .17), pow(vColor.g, 5.) * .35);
+          skin = mix(skin, vec3(.58, .66, .40), gBloom * .16);
+          skin = mix(skin, vec3(.23, .17, .045), fleck * .5);
+          diffuseColor.rgb = mix(skin, vec3(.125, .075, .022), gScar);`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.24, .52, gBloom) + gScar * .3;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { float nv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.);
+            totalEmissiveRadiance += mix(vec3(.40, .52, .07), vec3(.085, .125, .010), pow(nv, .7)) * .30 * (1. - gScar); }`);
+    };
+    muscat.customProgramCacheKey = () => 'muscat-v1';
+    // ripe mango: wet from the knife, orange light carried through the block
+    const flesh = (m) => {
+      const n = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, roughness: 0.4, clearcoat: 0.32, clearcoatRoughness: 0.3 });
+      n.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb = pow(diffuseColor.rgb, vec3(.94, .80, 1.)) * vec3(1.02, 1.04, .62);`)
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { float nv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.);
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(.92, .94, .30) * mix(.30, .12, nv); }`);
+      };
+      n.customProgramCacheKey = () => 'mango-flesh-v1';
+      return n;
+    };
+    const done = new Map();
+    g.scene.traverse((o) => {
+      if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      const m = o.material;
+      if (m.map) m.map.anisotropy = Math.min(8, aniso);
+      if (m.name === 'MuscatSkin') {
+        const at = o.geometry.attributes; if (at.color_1) { o.geometry.setAttribute('color', at.color_1); o.geometry.deleteAttribute('color_1'); }
+        o.material = muscat;
+      }
+      else if (m.name === 'MangoFlesh') { if (!done.has(m)) done.set(m, flesh(m)); o.material = done.get(m); }
+      else if (/^Petal/.test(m.name)) m.side = THREE.DoubleSide;
     });
   }
 
