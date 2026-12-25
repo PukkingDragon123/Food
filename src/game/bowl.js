@@ -245,65 +245,118 @@ export class Bowl {
     return [make(A), make(Bv), mid];
   }
 
-  /** Splinters of shell: real patches of the egg, curved like it, each about its own middle. */
+  /** Splinters of shell: straight snapped edges, curved like the egg they came from, brown outside, white membrane inside. */
   static shards(eggMesh, n) {
-    const geo = eggMesh.geometry, pos = geo.attributes.position, idx = geo.index.array, v = new THREE.Vector3(), out = [];
-    geo.computeBoundingBox(); const mid = geo.boundingBox.getCenter(new THREE.Vector3()), R = geo.boundingBox.getSize(new THREE.Vector3()).length() / 3.4;
+    const inner = new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.62 }), out = [], RC = 0.0205, RINGS = 5, SUB = 4;
+    const ec = eggMesh.geometry.attributes.color, tint = [1, 1, 1];
+    if (ec) for (let c = 0; c < 3; c++) { let q = 0, k = 0; for (let i = 0; i < ec.count; i += 7) { q += ec.array[i * ec.itemSize + c] / (ec.normalized ? (ec.array instanceof Uint16Array ? 65535 : 255) : 1); k++; } tint[c] = q / k; }
     for (let s = 0; s < n; s++) {
-      const dir = new THREE.Vector3().randomDirection(), c = dir.clone().multiplyScalar(R).add(mid), rr = R * (0.2 + Math.random() * 0.2), list = [], ph = Math.random() * 6;
-      for (let t = 0; t < idx.length; t += 3) {
-        v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(new THREE.Vector3().fromBufferAttribute(pos, idx[t + k])); v.multiplyScalar(1 / 3).sub(c);
-        const a = Math.atan2(v.dot(new THREE.Vector3(dir.y, dir.z, dir.x)), v.dot(new THREE.Vector3(dir.z, dir.x, dir.y)));
-        if (v.length() < rr * (0.75 + 0.3 * Math.sin(a * 3 + ph) + 0.18 * Math.sin(a * 5 + ph * 2))) list.push(idx[t], idx[t + 1], idx[t + 2]);
+      const m = 5 + (Math.random() * 3 | 0), size = 0.0042 + Math.random() * 0.0034, stretch = 0.72 + Math.random() * 0.5, ph = Math.random() * 6.28, V = [], rim = [];
+      for (let i = 0; i < m; i++) { const a = ph + (i + (Math.random() - 0.5) * 0.7) / m * Math.PI * 2, r = size * (0.62 + Math.random() * 0.62); V.push([Math.cos(a) * r * stretch, Math.sin(a) * r]); }
+      for (let i = 0; i < m; i++) for (let k = 0; k < SUB; k++) {      // each break runs straight, with a small nick in it
+        const [ax, az] = V[i], [bx, bz] = V[(i + 1) % m], t = k / SUB, j = k ? (Math.random() - 0.5) * size * 0.07 : 0;
+        rim.push([ax + (bx - ax) * t + j, az + (bz - az) * t - j]);
       }
-      if (list.length < 9) { s--; if (out.guard = (out.guard || 0) + 1, out.guard > 40) break; continue; }
-      const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a); g.setIndex(list);
-      const o = new THREE.Mesh(g, eggMesh.material), i = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.55, side: THREE.BackSide })), grp = new THREE.Group();
-      for (const m of [o, i]) { m.position.copy(c).multiplyScalar(-1); m.castShadow = true; }
-      const face = new THREE.Group(); face.quaternion.setFromUnitVectors(dir, new THREE.Vector3(0, 1, 0)); face.add(o, i); grp.add(face); grp.scale.copy(eggMesh.getWorldScale(new THREE.Vector3()));
-      out.push(grp);
+      const M = rim.length, pos = [], nor = [], uv = [], ia = [], ib = [], eu = eggMesh.geometry.attributes.uv, ui = (Math.random() * eu.count) | 0, u0 = eu.getX(ui), v0 = eu.getY(ui);
+      const dome = (x, z, d) => { const q = Math.sqrt(Math.max(1e-9, RC * RC - x * x - z * z)); return [x * (1 - d / RC), q - RC - d * q / RC, z * (1 - d / RC), x / RC, q / RC, z / RC]; };
+      for (const d of [0, 0.00042]) for (let r = 0; r <= RINGS; r++) for (const [x, z] of rim) {
+        const f = r / RINGS, p = dome(x * f, z * f, d), sg = d ? -1 : 1;
+        pos.push(p[0], p[1], p[2]); nor.push(p[3] * sg, p[4] * sg, p[5] * sg); uv.push(u0 + x * f * 2, v0 + z * f * 2);
+      }
+      const L = (RINGS + 1) * M;
+      for (let r = 0; r < RINGS; r++) for (let i = 0; i < M; i++) {
+        const k = (i + 1) % M, a = r * M + i, b = r * M + k, c = a + M, e = b + M;
+        ia.push(a, b, c, b, e, c); ib.push(L + a, L + c, L + b, L + b, L + c, L + e);
+      }
+      const R0 = pos.length / 3;                                        // the broken edge itself
+      for (let i = 0; i < M; i++) for (const d of [0, 0.00042]) { const p = dome(rim[i][0], rim[i][1], d), l = Math.hypot(...rim[i]) || 1; pos.push(p[0], p[1], p[2]); nor.push(rim[i][0] / l, 0, rim[i][1] / l); uv.push(0, 0); }
+      for (let i = 0; i < M; i++) { const a = R0 + i * 2, b = R0 + ((i + 1) % M) * 2; ib.push(a, b, a + 1, b, b + 1, a + 1); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      if (ec) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: pos.length }, (_, i) => tint[i % 3]), 3));
+      g.setIndex([...ia, ...ib]); g.addGroup(0, ia.length, 0); g.addGroup(ia.length, ib.length, 1);
+      const shell = [eggMesh.material].flat()[0].clone(); shell.side = inner.side = THREE.DoubleSide;
+      const o = new THREE.Mesh(g, [shell, inner]), grp = new THREE.Group(); o.castShadow = o.receiveShadow = true;
+      if (Math.random() < 0.4) o.rotation.x = Math.PI;                   // some land cup side up
+      grp.add(o); out.push(grp);
     }
     return out;
   }
 
-  /** Raw egg contents: clear glossy white with a domed yolk; spreads where it lands. */
+  /** the live surface, smoothed: what a liquid lying on it would feel */
+  _bed(x, z) { let s = 0; for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]]) s += this.heightLocal(x + i * 0.0042, z + j * 0.0042); return s / 9; }
+
+  /** Raw egg: a cloudy mound of thick white holding the yolk, a thin clear skirt that follows whatever it lands on and
+   *  pools in the dips, a rounded lip where it stops, two twisted cords either side of a yolk that sags under its own weight. */
   dropEgg(fromWorld) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.022, 40, 20), new THREE.MeshPhysicalMaterial({
-      color: 0xfffbf0, roughness: 0.04, transmission: 0.92, thickness: 0.006, ior: 1.36, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, envMapIntensity: 1.4 }));
-    const wp = white.geometry.attributes.position;
-    for (let i = 0; i < wp.count; i++) {   // uneven, thicker near the middle
-      const x = wp.getX(i), y = wp.getY(i), z = wp.getZ(i);
-      const a = Math.atan2(z, x), w = 1 + 0.18 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 7);
-      wp.setXYZ(i, x * w, y, z * w * 0.86);
+    const AN = 112, RN = 30, ph = Array.from({ length: 6 }, () => Math.random() * 6.28), S1 = (a, k, i) => Math.sin(a * k + ph[i]);
+    const edge = (a) => 0.0355 * (1 + 0.085 * S1(a, 2, 0) + 0.06 * S1(a, 3, 1) + 0.035 * S1(a, 5, 2) + 0.016 * S1(a, 9, 3)), thick = (a) => 0.0232 * (1 + 0.09 * S1(a, 2, 4) + 0.06 * S1(a, 4, 5));
+    const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const film = (a, r) => { const e = Math.max(0, (r - edge(a) + 0.0026) / 0.0026); return 0.0017 * Math.sqrt(Math.max(0, 1 - Math.min(1, e) ** 2)) + 0.0046 * sm(1.08, 0.66, r / thick(a)) + 0.00022 * S1(a, 6, 1) * sm(0.2, 0.7, r / edge(a)) * (e > 0 ? 0 : 1); };
+    const L = this.toLocal(fromWorld), landX = HALF + (L.x - HALF) * 0.4, landZ = HALF + (L.z - HALF) * 0.4, y0 = this._bed(landX, landZ);
+    // the bed is read once, where the egg lands
+    const bed = new Float32Array((RN + 1) * AN);
+    for (let j = 0; j <= RN; j++) for (let i = 0; i < AN; i++) { const a = i / AN * Math.PI * 2, r = (j / RN) ** 0.9 * edge(a); bed[j * AN + i] = this._bed(landX + Math.cos(a) * r, landZ + Math.sin(a) * r) - y0; }
+    for (let n = 0; n < 14; n++) {
+      const b0 = bed.slice(); let c0 = 0; for (let i = 0; i < AN; i++) c0 += b0[AN + i] / AN;
+      for (let j = 0; j <= RN; j++) for (let i = 0; i < AN; i++) {
+        if (!j) { bed[i] = c0; continue; }
+        const l = b0[j * AN + (i + AN - 1) % AN], r = b0[j * AN + (i + 1) % AN], u = b0[(j - 1) * AN + i], d = b0[Math.min(RN, j + 1) * AN + i];
+        const w = Math.min(3, RN / j / 2); bed[j * AN + i] = (b0[j * AN + i] + (l + r) * w + u + d) / (3 + 2 * w);
+      }
     }
-    white.geometry.computeVertexNormals();
-    const yolk = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 40, 24), new THREE.MeshPhysicalMaterial({
-      color: 0xf0a020, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.3, sheenColor: new THREE.Color(1, 0.8, 0.4), transparent: true }));
-    const grp = new THREE.Group();
-    grp.add(white, yolk);
-    white.scale.set(0.55, 1.1, 0.55); yolk.position.y = 0.004;
+    let mean = 0; for (const b of bed) mean += b; mean /= bed.length;
+    const bedAt = (a, r) => { const fj = Math.min(RN - 1e-3, (Math.min(1, r / edge(a))) ** (1 / 0.9) * RN), fi = ((a / (Math.PI * 2)) % 1 + 1) % 1 * AN, j = fj | 0, i = Math.min(AN - 1, fi | 0), k = (i + 1) % AN, u = fi - i, w = fj - j;
+      return (bed[j * AN + i] * (1 - u) + bed[j * AN + k] * u) * (1 - w) + (bed[(j + 1) * AN + i] * (1 - u) + bed[(j + 1) * AN + k] * u) * w; };
+    const pool = (b) => Math.min(0.0042, Math.max(0, (mean - b) * 0.55));
+    const geo = new THREE.BufferGeometry(), P = new Float32Array((RN + 1) * AN * 2 * 3), ix = [], O = (RN + 1) * AN;
+    for (let j = 0; j < RN; j++) for (let i = 0; i < AN; i++) { const k = (i + 1) % AN, a = j * AN + i, b = j * AN + k, c = a + AN, e = b + AN; ix.push(a, b, c, b, e, c, O + a, O + c, O + b, O + b, O + c, O + e); }
+    for (let i = 0; i < AN; i++) { const k = (i + 1) % AN, a = RN * AN + i, b = RN * AN + k; ix.push(a, b, O + a, b, O + b, O + a); }
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setIndex(ix);
+    const pose = (k, fall) => {      // k: how far it has spread, fall: hanging in the air
+      const sr = 0.40 + 0.60 * k, hh = 1 + 1.9 * (1 - k);
+      for (let j = 0; j <= RN; j++) for (let i = 0; i < AN; i++) {
+        const a = i / AN * Math.PI * 2, r = (j / RN) ** 0.9 * edge(a), q = j * AN + i, b = bed[q] * k, h = (film(a, r) + pool(bed[q]) * k) * hh, x = Math.cos(a) * r * sr, z = Math.sin(a) * r * sr;
+        P[q * 3] = x; P[q * 3 + 1] = b + h + 0.0004; P[q * 3 + 2] = z;
+        P[(O + q) * 3] = x; P[(O + q) * 3 + 1] = b + 0.0003 - fall * h * 1.1; P[(O + q) * 3 + 2] = z;
+      }
+      geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+    };
+    pose(0, 1);
+    const white = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0xfffaea, roughness: 0.06, transmission: 0.9, thickness: 0.004, ior: 1.36, attenuationColor: new THREE.Color(1, 0.95, 0.78), attenuationDistance: 0.03,
+      clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, envMapIntensity: 1.1 }));
+    const yg = new THREE.SphereGeometry(0.0148, 64, 40), yp = yg.attributes.position, yc = new Float32Array(yp.count * 3), c1 = new THREE.Color(0xf6a41e), c2 = new THREE.Color(0xe07a0c), cc = new THREE.Color();
+    for (let i = 0; i < yp.count; i++) {   // a sac of yolk: flat underneath, sagging into its shoulders, never a ball
+      const x = yp.getX(i), y = yp.getY(i), z = yp.getZ(i), t = y / 0.0148, a = Math.atan2(z, x), sag = 1 + 0.07 * (1 - t * t) + 0.016 * Math.sin(a * 2 + ph[0]) + 0.010 * Math.sin(a * 3 + ph[2]);
+      yp.setXYZ(i, x * sag, y > 0 ? y * 0.73 : y * 0.34, z * sag); cc.copy(c1).lerp(c2, sm(0.75, -0.1, t)); cc.toArray(yc, i * 3);
+    }
+    yg.setAttribute('color', new THREE.BufferAttribute(yc, 3)); yg.computeVertexNormals();
+    const yolk = new THREE.Mesh(yg, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: new THREE.Color(1, 0.75, 0.35) }));
+    yolk.castShadow = true;
+    const grp = new THREE.Group(), cord = new THREE.MeshStandardMaterial({ color: 0xf7f1e2, roughness: 0.45 }), ca = Math.random() * 6.28;
+    const cords = [0, 1].map((q) => {
+      const pts = []; for (let i = 0; i <= 26; i++) { const t = i / 26, w = 0.0006 * (1 - t * 0.6); pts.push(new THREE.Vector3(0.0135 + t * 0.0078, 0.0017 + Math.sin(t * 15) * w - t * 0.0007, Math.cos(t * 15) * w + Math.sin(t * 3 + q) * 0.0013)); }
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.00052, 7), cord); m.rotation.y = ca + q * (Math.PI + 0.3); return m;
+    });
+    const seat = 0.0058; yolk.position.set(0.0012, seat, -0.0008); grp.add(white, yolk, ...cords);
     this.k.scene.add(grp);
     grp.position.copy(fromWorld);
-    const L = this.toLocal(fromWorld);
-    const landX = HALF + (L.x - HALF) * 0.4, landZ = HALF + (L.z - HALF) * 0.4;
-    const land = this.toWorld(new THREE.Vector3(landX, this.heightLocal(landX, landZ) + 0.002, landZ));
-    const p0 = fromWorld.clone();
+    const land = this.toWorld(new THREE.Vector3(landX, y0, landZ)), p0 = fromWorld.clone();
     let vy = 0;
-    const bits = this.eggBits = { grp, white, yolk, land: new THREE.Vector3(landX, 0, landZ), absorbed: 0 };
+    // height of the egg's skin over a point in the bowl (local), for whatever ends up floating on it
+    const topAt = (x, z) => { const dx = x - landX, dz = z - landZ, a = Math.atan2(dz, dx), r = Math.hypot(dx, dz); if (r > edge(a)) return this.heightLocal(x, z); const b = bedAt(a, r); return y0 + b + film(a, r) + pool(b) + 0.0004; };
+    const bits = this.eggBits = { grp, white, yolk, cords, topAt, land: new THREE.Vector3(landX, 0, landZ), absorbed: 0 };
     return new Promise((res) => {
-      let t = 0, landed = false;
+      let landed = false;
       bits.update = (dt) => {
-        if (!landed) {
-          t += dt; vy -= 9.81 * dt;
-          grp.position.y += vy * dt;
-          grp.position.x += (land.x - p0.x) * dt * 3.2; grp.position.z += (land.z - p0.z) * dt * 3.2;
-          white.scale.y = 1.1 + Math.min(0.5, -vy * 0.08);
-          if (grp.position.y <= land.y) {
-            landed = true; grp.position.copy(land);
-            this.game.audio.play('squeeze', { vol: 0.35, rate: 1.4 });
-            tween(0.5, (k) => { white.scale.set(0.55 + k * 1.05, 1.1 - k * 0.82, 0.55 + k * 0.95); yolk.position.y = 0.004 + Math.sin(k * Math.PI) * 0.002; }, ease.out).then(res);
-          }
-        }
+        if (landed) return;
+        vy -= 9.81 * dt; grp.position.y += vy * dt;
+        grp.position.x += (land.x - p0.x) * dt * 3.2; grp.position.z += (land.z - p0.z) * dt * 3.2;
+        grp.scale.y = 1 + Math.min(0.5, -vy * 0.1);
+        if (grp.position.y > land.y) return;
+        landed = true; grp.position.copy(land); grp.scale.y = 1;
+        this.game.audio.play('squeeze', { vol: 0.35, rate: 1.4 });
+        tween(0.55, (k) => { pose(k, 1 - Math.min(1, k * 5)); const w = Math.sin(k * 11) * (1 - k); yolk.scale.set(1 + w * 0.10, 1 - w * 0.16, 1 + w * 0.10); yolk.position.y = seat + bed[0] * k; for (const c of cords) c.scale.setScalar(0.4 + 0.6 * k); }, ease.out).then(res);
       };
     });
   }
@@ -313,8 +366,9 @@ export class Bowl {
     const b = this.eggBits;
     if (!b || b.absorbing) return;
     b.absorbing = true;
+    for (const m of [b.yolk.material, b.cords[0].material]) { m.transparent = true; m.needsUpdate = true; }
     this.addEgg(b.land);
-    await tween(0.6, (k) => { b.white.material.opacity = 1 - k; b.yolk.material.opacity = 1 - k; b.yolk.scale.set(1 + k * 0.6, 1 - k * 0.7, 1 + k * 0.6); });
+    await tween(0.6, (k) => { b.white.material.opacity = 1 - k; b.yolk.material.opacity = 1 - k; b.yolk.scale.set(1 + k * 0.6, 1 - k * 0.7, 1 + k * 0.6); for (const c of b.cords) c.material.opacity = 1 - k; });
     b.grp.removeFromParent();
     this.eggBits = null;
   }

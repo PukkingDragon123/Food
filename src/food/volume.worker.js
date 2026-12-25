@@ -1207,8 +1207,48 @@ function mesh(v) {
     }
   }
   const pos = new Float32Array(P);
+  // the mixing bowl's cells are big: round its surface off once more, so a mound of butter has no corners
+  if (h >= 0.0024 && nV < 14000) return refine({ pos: relax(pos, idx, 9), nor, col, pnt, ext }, idx);
   const index = nV > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
   return { pos, nor, col, pnt, ext, index };
+}
+
+/** Ease grid stair-steps out of a coarse surface without shrinking it (Taubin: smooth, then push back). */
+function relax(pos, idx, passes) {
+  const n = pos.length / 3, acc = new Float32Array(n * 3), deg = new Uint16Array(n);
+  for (let p = 0; p < passes * 2; p++) {
+    const k = p % 2 ? -0.53 : 0.5; acc.fill(0); deg.fill(0);
+    for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+      const a = idx[t + e], b = idx[t + (e + 1) % 3]; deg[a]++; deg[b]++;
+      for (let c = 0; c < 3; c++) { acc[a * 3 + c] += pos[b * 3 + c]; acc[b * 3 + c] += pos[a * 3 + c]; }
+    }
+    for (let i = 0; i < n; i++) if (deg[i]) for (let c = 0; c < 3; c++) pos[i * 3 + c] += k * (acc[i * 3 + c] / deg[i] - pos[i * 3 + c]);
+  }
+  return pos;
+}
+
+/** One curved subdivision: every edge gains a midpoint lifted onto the curve its two end normals describe. */
+function refine(g, idx) {
+  const n0 = g.pos.length / 3, mid = new Map(), A = [], B = [], out = new Uint32Array(idx.length * 4);
+  const m = (a, b) => { const k = a < b ? a * 16777216 + b : b * 16777216 + a; let i = mid.get(k); if (i === undefined) { i = n0 + A.length; mid.set(k, i); A.push(a); B.push(b); } return i; };
+  for (let t = 0, o = 0; t < idx.length; t += 3) {
+    const a = idx[t], b = idx[t + 1], c = idx[t + 2], x = m(a, b), y = m(b, c), z = m(c, a);
+    out.set([a, x, z, x, b, y, z, y, c, x, y, z], o); o += 12;
+  }
+  const n = n0 + A.length, grow = (arr, w) => { const r = new arr.constructor(n * w); r.set(arr); return r; };
+  const pos = grow(g.pos, 3), nor = grow(g.nor, 3), col = grow(g.col, 4), pnt = grow(g.pnt, 4), ext = grow(g.ext, 4);
+  for (let i = 0; i < A.length; i++) {
+    const a = A[i], b = B[i], q = n0 + i; let ea = 0, eb = 0;
+    for (let c = 0; c < 3; c++) { const e = pos[b * 3 + c] - pos[a * 3 + c]; ea += e * nor[a * 3 + c]; eb += e * nor[b * 3 + c]; }
+    let l = 0;
+    for (let c = 0; c < 3; c++) {
+      pos[q * 3 + c] = (pos[a * 3 + c] + pos[b * 3 + c]) / 2 + (eb * nor[b * 3 + c] - ea * nor[a * 3 + c]) / 8;
+      const w = nor[a * 3 + c] + nor[b * 3 + c]; nor[q * 3 + c] = w; l += w * w;
+    }
+    l = Math.sqrt(l) || 1; for (let c = 0; c < 3; c++) nor[q * 3 + c] /= l;
+    for (let c = 0; c < 4; c++) { col[q * 4 + c] = (col[a * 4 + c] + col[b * 4 + c]) >> 1; pnt[q * 4 + c] = (pnt[a * 4 + c] + pnt[b * 4 + c]) >> 1; ext[q * 4 + c] = c === 3 ? ext[a * 4 + 3] : (ext[a * 4 + c] + ext[b * 4 + c]) / 2; }
+  }
+  return { pos, nor, col, pnt, ext, index: out };
 }
 
 // ---------------------------------------------------------------- messaging

@@ -314,7 +314,7 @@ def entrance():
     A = M['alu']
     # steel door frame: rebated aluminium section swept around the opening
     fprof = [(0.0, 0.0), (0.045, 0.0), (0.045, 0.012), (0.03, 0.012), (0.03, 0.14), (0.0, 0.14)]
-    sweep('Door_Frame', [(0.25, -0.13, -0.14), (0.25, -0.13, 1.9), (1.05, -0.13, 1.9), (1.05, -0.13, -0.14)], [(s, t) for s, t in fprof], A, up=(0, 1, 0))
+    sweep('Door_Frame', [(0.252, -0.13, -0.14), (0.252, -0.13, 1.898), (1.048, -0.13, 1.898), (1.048, -0.13, -0.14)], [(s, t) for s, t in fprof], A, up=(0, 1, 0))
     d = empty('Entrance_Door', (1.05, -0.08, 0.9))
     tag(d, hinge='R', interact='front_door')
     leaf = slab('Door_Leaf', rrect(0.8, 2.02, 0.004, 2), 0.045, at=(0.65, -0.1, 0.88), plane='XZ', mat_=M['door'], bevel=0.003, uv=0.8)

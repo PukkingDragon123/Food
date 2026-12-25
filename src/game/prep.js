@@ -296,7 +296,7 @@ export async function phaseEgg(s) {
     await fall;
     const L = s.bowl.eggBits.land;
     shards.forEach((f, i) => {
-      const a = i * 2.4 + 0.6, r = 0.008 + i * 0.0035, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r, w = s.bowl.toWorld(new THREE.Vector3(x, s.bowl.heightLocal(x, z) + 0.0052, z));
+      const a = i * 2.4 + 0.6, r = 0.0185 + i * 0.0022, x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r, w = s.bowl.toWorld(new THREE.Vector3(x, s.bowl.eggBits.topAt(x, z) + 0.0009, z));      // it floats on the white, an edge standing proud
       s.k.scene.add(f); f.position.copy(held.position); f.rotation.set(Math.random() * 6, Math.random() * 6, 0);
       const p0 = f.position.clone(), q0 = f.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.9, Math.random() * 6, (Math.random() - 0.5) * 0.9));
       tween(0.3 + i * 0.05, (k) => { f.position.lerpVectors(p0, w, k); f.quaternion.slerpQuaternions(q0, q1, k); }, ease.in);
