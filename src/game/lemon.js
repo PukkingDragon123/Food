@@ -76,7 +76,7 @@ export async function phaseHalve(s) {
   k.scene.attach(lemon);
   s.audio.play('wood_tap', { vol: 0.3, rate: 1.5 });
   s.view(k.frame(at.clone().add(new V3(0, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.0 });
-  const H = 2 * (G.cut + 0.0022);                                      // the whole lemon's height (the cup lost a sliver)
+  const H = 2 * (G.cut + 0.0052);                                      // the whole lemon's height (the cup lost a sliver)
   // the knife comes over, edge down, along the lemon
   const home = { pos: knife.position.clone(), quat: knife.quaternion.clone(), parent: knife.parent };
   knife.body.quaternion.identity(); knife.body.position.set(0, 0, 0);

@@ -64,6 +64,9 @@ cup.data.materials.append(pith)    # index 1: rim and inner wall
 FLAT = 0.0034
 for v in cup.data.vertices:
     if v.co.z < FLAT: v.co.z = FLAT - (FLAT - v.co.z) * 0.12
+DROP = min(v.co.z for v in cup.data.vertices)
+for v in cup.data.vertices: v.co.z -= DROP
+CUT -= DROP
 # the peel thins toward the two tips: a full 4 mm shell would fold through itself inside the narrow nipple
 HALF = max(abs(v.co.x) for v in cup.data.vertices)
 vg = cup.vertex_groups.new(name='thick')
@@ -163,7 +166,7 @@ root['grid'] = json.dumps({'dims': [nx, ny, nz], 'origin': [round(ox, 6), round(
 cup.parent = root
 wroot = bpy.data.objects.new('Prop_Lemon', None); sc.collection.objects.link(wroot)
 wroot['kind'] = 'ingredient'; wroot['ingredient'] = 'lemon'; wroot['grams'] = 120
-wroot['cut'] = round(CUT, 5)
+wroot['cut'] = round(CUT + DROP, 5)
 whole.parent = wroot
 bpy.ops.object.select_all(action='DESELECT'); whole.select_set(True); bpy.context.view_layer.objects.active = whole
 bpy.ops.object.convert(target='MESH')

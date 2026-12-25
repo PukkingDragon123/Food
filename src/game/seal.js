@@ -15,7 +15,7 @@ import { yaw, TABLE_Y } from './kitchen.js';
  */
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
-const PASTE = [246, 241, 231];
+const PASTE = [252, 250, 246];
 const PASTE_DENSITY = 1.3;            // g/cm3, shiro-an kneaded with a little gyuhi
 const SCOOP_G = 100, PIECE_G = 25, PIECES = 3;
 const PH = 0.00058, PN = 72, PNY = 58, PHALF = ((PN - 1) * PH) / 2;   // one piece: 4 cm square, 3.3 cm tall

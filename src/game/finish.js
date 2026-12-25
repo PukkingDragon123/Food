@@ -53,7 +53,7 @@ function arrange(s, plate, P, from) {
     spots.push({ x: 0.002, z: 0.0, lift: 0, tilt: 0, yaw: 0 });
   } else if (s.recipe === 'lemon') {
     spots.length = 0;
-    spots.push({ x: -0.018, z: 0.03, lift: -0.0030, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: -0.0030, tilt: 0, yaw: 0 });
+    spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
   } else if (cookies.some((c) => c.face)) {
     spots.length = 0;
     if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });

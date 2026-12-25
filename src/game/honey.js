@@ -21,7 +21,7 @@ const V3 = THREE.Vector3;
 const H = 0.00075, HX = 0.0625;
 const DIMS = [Math.round((HX * 2) / H) + 1, 57, Math.round((HX * 2) / H) + 1];
 const BATTER = [248, 214, 116];          // honey, butter and egg: pale gold before the oven
-const HONEY = [236, 178, 42, 245];
+const HONEY = [226, 162, 38, 245];
 const SPLIT = { level: 0.62 };           // fill each cavity to here (of the depth): it rises the rest
 
 const mold = (s) => s.k.p.HexMold;
