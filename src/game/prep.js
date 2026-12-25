@@ -51,6 +51,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
     if (t === 'down') { st.holding = true; st.y0 = s.input.px.y; g.remove(); }
     if (t === 'up') st.holding = false;
   });
+  if (s.input.down) { st.holding = true; st.y0 = s.input.px.y; }      // already pressing when the bag arrives: that counts
   let settled = 0;
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -77,7 +78,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
  * Stirring tool in the bowl. Hold the button to dip it in; the stroke you draw is the stroke that
  * happens to the batter, scaled by how fast you move. Resolves when `travel` metres of work are done.
  */
-export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towardK = 0.04, flourKeep = 0.9, r = 0.02, sound = 'whisk', onFirst, hintText, hintJp }) {
+export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towardK = 0.04, flourKeep = 0.9, r = 0.02, sound = 'whisk', onFirst, hintText, hintJp, flow = 0 }) {
   const tool = s.k.p[name];
   const home = { pos: tool.position.clone(), quat: tool.quaternion.clone(), parent: tool.parent };
   const C = s.bowl.center();
@@ -139,7 +140,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       if (holding && acc.length() > 0.002 && !s.bowl.vol.busy) {
         if (first) { first = false; onFirst?.(); }
         const L = s.bowl.toLocal(tip), D = acc.clone().transformDirection(s.bowl.vol.mesh.matrixWorld.clone().invert()).multiplyScalar(acc.length() * 1.35);
-        s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r });
+        s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r, flow });
         acc.set(0, 0, 0);
       }
       if (done >= travel) { off(); res(); }
@@ -321,12 +322,13 @@ export async function phaseEgg(s) {
   }
   if (piv) tween(0.4, (k) => { piv.rotation.x = -1.9 * (1 - k); }, ease.out);
   s.say('Now whisk it in.', '混ぜて');
-  await stir(s, 'Whisk', { travel: 1.1, mix: 0.45, r: 0.022, toward: [246, 222, 160], towardK: 0.02, onFirst: () => s.bowl.absorbEgg() });
+  await stir(s, 'Whisk', { travel: 1.1, mix: 0.45, r: 0.022, toward: [246, 222, 160], towardK: 0.02, flow: 0.4, onFirst: () => s.bowl.absorbEgg() });
   s.game.profile.stat('eggs_cracked');
 }
 
 // ------------------------------------------------------------------ flour
 export async function phaseFlour(s) {
+  if (s.game.engine.camera.position.distanceTo(s.bowl.center()) > 0.8) await s.view(bowlView(s), { duration: 1.2 });
   s.say('Cake flour. A hundred and ten. Gently.', '薄力粉110g。そっとね');
   const h = s.hint('flour', '薄力粉', () => s.k.world('Flour'), { circle: 40 });
   await s.click(s.k.p.Flour, 'cake flour', '薄力粉');

@@ -38,6 +38,7 @@ export class Scale {
     if (this.boot > 0) { this.boot -= dt; this._draw(true); return; }
     // load cell: under-damped approach with a little last-digit flicker while loading
     const target = this.on ? this.grams() : 0;
+    dt = Math.min(dt, 0.04);
     this.vel += ((target - this.shown) * 60 - this.vel * 11) * dt;
     this.shown += this.vel * dt;
     this._draw();

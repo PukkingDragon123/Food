@@ -146,6 +146,7 @@ const OPS = {
           v.paint[n * 4 + 3] = Math.max(a0, pa);
         }
       }
+      if (o.dust && nd < v.h && nd < before - 1e-6) v.flour[n] = Math.max(v.flour[n], o.dust);   // powder is powder all the way through
       v.d[n] = nd;
     });
   },
@@ -526,6 +527,64 @@ const OPS = {
       const sd = Math.max(e, cy - y);
       if (v.d[n] < sd) v.d[n] = sd;
     });
+  },
+  /** Loose powder will not stand steeper than its angle of repose: whatever does, slides. Works on the height of each
+   *  column; only the powder on top moves, wet dough underneath stays put but can be buried. With wet: true everything
+   *  moves, which at a small angle is a batter finding its level. add: powder falling in, [{x, z, V m3, r, color, dust}],
+   *  laid down by true volume. {bowl, tan, passes, wet, rate, add} */
+  avalanche(v, o) {
+    if (o.clear) v.flour.fill(0);
+    const { nx, ny, nz, h } = v, W = o.bowl, tan = (o.tan ?? 0.7) * h, H = new Float32Array(nx * nz), F = new Float32Array(nx * nz), B = new Float32Array(nx * nz), L = new Uint8Array(nx * nz), C = new Float32Array(nx * nz * 3), T = (ny - 2) * h;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const q = i + k * nx, rr = Math.hypot(i * h - W.c[0], k * h - W.c[2]), t = (rr - W.r0) / W.ax;
+      F[q] = t >= 1 ? 9 : t <= 0 ? W.c[1] : Math.max(W.c[1], W.c[1] + W.ay * (1 - Math.sqrt(1 - t * t)));
+      B[q] = H[q] = F[q]; if (F[q] > T) { F[q] = 9; continue; }
+      for (let j = ny - 2; j >= 0; j--) {
+        const n = v.idx(i, j, k), d0 = v.d[n]; if (d0 >= 0) continue;
+        const d1 = v.d[n + nx]; H[q] = Math.max(F[q], (j + d0 / (d0 - d1)) * h); L[q] = v.flour[n];
+        for (let c = 0; c < 3; c++) C[q * 3 + c] = v.col[n * 3 + c];
+        if (!o.wet) for (let m = j; m >= 0; m--) { const w = v.idx(i, m, k); if (v.d[w] < 0 && v.flour[w] < 60) { B[q] = m === j ? H[q] : Math.min(H[q], Math.max(F[q], (m + 0.5) * h)); break; } }
+        break;
+      }
+    }
+    const H0 = H.slice();
+    for (const p of o.add || []) {
+      const R = Math.max(p.r, h * 2), cells = []; let sum = 0;
+      for (let k = Math.max(1, Math.floor((p.z - R) / h)); k <= Math.min(nz - 2, Math.ceil((p.z + R) / h)); k++) for (let i = Math.max(1, Math.floor((p.x - R) / h)); i <= Math.min(nx - 2, Math.ceil((p.x + R) / h)); i++) {
+        const q = i + k * nx, t = Math.hypot(i * h - p.x, k * h - p.z) / R; if (t >= 1 || F[q] > 8) continue;
+        const w = (1 - t * t) ** 2; cells.push(q, w); sum += w;
+      }
+      for (let c = 0; c < cells.length; c += 2) {
+        const q = cells[c], dh = p.V * cells[c + 1] / sum / (h * h), w = Math.min(1, dh / (h * 0.25)); H[q] += dh; L[q] = Math.max(L[q], p.dust);
+        for (let e = 0; e < 3; e++) C[q * 3 + e] += (p.color[e] - C[q * 3 + e]) * w;
+      }
+    }
+    const nb = [[1, 1], [-1, 1], [nx, 1], [-nx, 1], [nx + 1, 1.414], [nx - 1, 1.414], [-nx + 1, 1.414], [-nx - 1, 1.414]];
+    for (let p = 0, moved = 1; p < (o.passes ?? 26) && moved > 1e-5; p++) {
+      moved = 0;
+      for (let kk = 1; kk < nz - 1; kk++) for (let ii = 1; ii < nx - 1; ii++) {
+        const i = p & 1 ? nx - 1 - ii : ii, k = p & 2 ? nz - 1 - kk : kk, a = i + k * nx;
+        if (F[a] > 8 || H[a] <= B[a] + 1e-5) continue;
+        for (const [s, l] of nb) {
+          const b = a + s; if (F[b] > 8) continue;
+          const ex = H[a] - H[b] - tan * l; if (ex <= 0) continue;
+          const m = Math.min(ex * (o.rate ?? 0.22), H[a] - B[a]); if (m <= 0) break;
+          const w = Math.min(1, m / (h * 0.25)); H[a] -= m; H[b] += m; moved = Math.max(moved, m);
+          for (let c = 0; c < 3; c++) C[b * 3 + c] += (C[a * 3 + c] - C[b * 3 + c]) * w;
+          if (!o.wet) L[b] = Math.max(L[b], L[a]);
+        }
+      }
+    }
+    for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) {
+      const q = i + k * nx; if (F[q] > 8 || Math.abs(H[q] - H0[q]) < 2e-5) continue;
+      const g = (a, b) => (F[a] > 8 || F[b] > 8 ? 0 : (H[a] - H[b]) / (2 * h)), cs = 1 / Math.hypot(1, g(q + 1, q - 1), g(q + nx, q - nx)), up = H[q] > H0[q], bare = H[q] <= F[q] + 1e-4;
+      for (let j = 0; j < ny; j++) {
+        const n = v.idx(i, j, k), y = j * h, d = clamp((y - H[q]) * cs, -v.band, v.band);
+        if (!up) { v.d[n] = Math.max(v.d[n], bare ? Math.max(d, h * 0.5) : d); continue; }
+        if (y > H0[q] - h && y < H[q] + h * 2) { for (let c = 0; c < 3; c++) v.col[n * 3 + c] = C[q * 3 + c]; v.flour[n] = o.wet ? L[q] : Math.max(v.flour[n], L[q]); }
+        v.d[n] = Math.min(v.d[n], d);
+      }
+    }
   },
   /** Kneading fold, animated: the far half of the dough turns over a hinge on the top surface. */
   foldBegin(v) {
@@ -1208,7 +1267,7 @@ function mesh(v) {
   }
   const pos = new Float32Array(P);
   // the mixing bowl's cells are big: round its surface off once more, so a mound of butter has no corners
-  if (h >= 0.0024 && nV < 14000) return refine({ pos: relax(pos, idx, 9), nor, col, pnt, ext }, idx);
+  if (h >= 0.0024 && nV < 14000) return refine({ pos: relax(pos, idx, 5), nor, col, pnt, ext }, idx);
   const index = nV > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
   return { pos, nor, col, pnt, ext, index };
 }

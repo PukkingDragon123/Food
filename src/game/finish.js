@@ -436,7 +436,10 @@ export async function phaseEat(s) {
   const P = plateSurface(s);
   const crumbs = s.crumbs || (s.crumbs = new Crumbs(k.scene, (p) => (Math.hypot(p.x - P.c.x, p.z - P.c.z) < P.r ? P.y : TABLE_Y)));
   const offCr = eng.add((dt) => crumbs.update(dt, () => { if (Math.random() < 0.2) s.audio.play('crumbs', { vol: 0.06, rate: 1.4 }); }));
-  await s.station('table', { duration: 1.2 });
+  // sit down to it: the plate fills the view, whatever its size
+  const d = Math.max(0.3, P.r * 2.7);
+  await s.rig.goTo(new THREE.Vector3(P.c.x, P.y + d * 0.74, P.c.z + d * 0.86), new THREE.Vector3(P.c.x, P.y + 0.008, P.c.z + 0.006), { fov: 36, duration: 1.3 });
+  eng.focus(d * 1.13, 0.3, 0);
   s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
   const card = bounce(s), up = new THREE.Vector3(), offCard = eng.add(() => card.aim(cam.position, cam.localToWorld(up.set(0, -0.02, -0.19)), 0.8));
@@ -456,7 +459,7 @@ export async function phaseEat(s) {
     const hold = { pull: 0 };
     const cup = !!c.container;                       // eaten from its peel with a spoon, not bitten
     const pose = () => ({
-      pos: cam.localToWorld(new THREE.Vector3(0.0, cup ? -0.035 : -0.022, (cup ? -0.21 : -0.17) + hold.pull)),
+      pos: cam.localToWorld(new THREE.Vector3(0.0, cup ? -0.035 : -0.01, (cup ? -0.21 : -0.17) + hold.pull)),
       quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), cup ? 0.95 : c.face ? 0.62 : Math.PI / 2 - 0.42))
         .multiply(c.face ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(c.face.x, c.face.z)) : new THREE.Quaternion()),   // hedgehogs look at you
     });
@@ -472,12 +475,25 @@ export async function phaseEat(s) {
     const midY = (bb.min.y + bb.max.y) / 2;
     const h = eaten === 0 ? s.hint('click: small bite · hold: big bite', 'クリックでひとくち・長押しで大きく', () => cam.localToWorld(new THREE.Vector3(0.06, -0.05, -0.3)), { offset: [10, 10], life: 6 }) : null;
     let bites = 0;
+    const vp = new THREE.Vector3();
+    // a click beside the food still bites: the crumb of it closest to the pointer
+    const nearest = (ray) => {
+      const pa = v.mesh.geometry.attributes.position, r0 = ray.ray || ray, M = v.mesh.matrixWorld; let best = 0.05 ** 2, at = null;
+      for (let i = 0; i < pa.count; i += 3) { vp.fromBufferAttribute(pa, i).applyMatrix4(M); const d = r0.distanceSqToPoint(vp); if (d < best) { best = d; (at ||= new THREE.Vector3()).copy(vp); } }
+      return at && { point: at };
+    };
+    // how far out there is still food in this direction, or null when that side is gone
+    const edgeAt = (a) => {
+      const pa = v.mesh.geometry.attributes.position; let m = null;
+      for (let i = 0; i < pa.count; i += 2) { const x = pa.getX(i) - ctr.x, z = pa.getZ(i) - ctr.z; let q = Math.abs(Math.atan2(x, z) - a); if (q > Math.PI) q = Math.PI * 2 - q; if (q < 0.3) m = Math.max(m ?? 0, Math.hypot(x, z)); }
+      return m;
+    };
     for (;;) {
       // where you click is where you bite
       const press = await new Promise((res) => {
         let t0 = 0, hit = null;
         const off = s.input.on((t) => {
-          if (t === 'down') { hit = rayHit(s, [v.mesh]); t0 = performance.now(); }
+          if (t === 'down') { hit = rayHit(s, [v.mesh]) || nearest(s.input.rayFromPointer()); t0 = performance.now(); }
           if (t === 'up') { off(); res({ hit, held: (performance.now() - t0) / 1000 }); }
         });
       });
@@ -501,7 +517,8 @@ export async function phaseEat(s) {
       const out = new THREE.Vector3(L.x - ctr.x, 0, L.z - ctr.z);
       if (out.lengthSq() < 1e-8) out.set(0, 0, 1);
       out.normalize();
-      const reach = Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55);
+      const rim = edgeAt(Math.atan2(out.x, out.z)) ?? Math.hypot(L.x - ctr.x, L.z - ctr.z);
+      const reach = Math.min(rim, Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55));
       const bc = new THREE.Vector3(ctr.x, midY, ctr.z).addScaledVector(out, reach + r * 0.42);
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
       const soft = s.recipe === 'seal' || s.recipe === 'puff';   // bean paste, cream: a quiet bite, nothing to shatter
@@ -525,13 +542,17 @@ export async function phaseEat(s) {
         if (Math.random() > (big ? 0.75 : 0.5)) continue;
         const wp = v.mesh.localToWorld(new THREE.Vector3(cr[i], cr[i + 1], cr[i + 2]));
         const vel = new THREE.Vector3((Math.random() - 0.5) * 0.25, Math.random() * 0.25, (Math.random() - 0.5) * 0.25).add(new THREE.Vector3(0, -0.1, 0.12).applyQuaternion(cam.quaternion));
+        if (Math.random() < 0.7) {          // you lean over the plate, so that is where most of it ends up
+          const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * P.r * 0.85, t = Math.sqrt(Math.max(0.01, 2 * (wp.y - P.y) / 9.81));
+          vel.set((P.c.x + Math.cos(a) * q - wp.x) / t, 0, (P.c.z + Math.sin(a) * q - wp.z) / t);
+        }
         crumbs.spawn(wp, crumbColor(cr[i + 3], cr[i + 4], cr[i + 5], cr[i + 6], bake), vel);
       }
       if (s.state.faults?.shell && Math.random() < 0.3) { s.audio.play('egg_crack', { vol: 0.6, rate: 1.35 }); if (!s._shellSaid) { s._shellSaid = true; s.say('...That was shell.', '…今の、殻だよ'); } }
       tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
       if (!soft) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
       bites++;
-      if (bites === 1 && eaten === 0) setTimeout(() => (s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
+      if (bites === 1 && eaten === 0) setTimeout(() => (s.state.faults?.raw ? s.say('Doughy. We are calling it a style.', '生っぽい。こういうスタイルってことで') : s.state.faults?.burnt ? s.say('Smoky. Mostly smoke.', 'スモーキー。ほぼ煙') : s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
       h?.remove();
       const inf = await v.info();
       if (inf.volume < info0.volume * 0.16) {
@@ -553,7 +574,7 @@ export async function phaseEat(s) {
     } else c.holder.removeFromParent();
     eaten++;
     s.game.profile.stat('cookies_eaten');
-    eng.focus(1.2, 0.5, 0);
+    eng.focus(d * 1.13, 0.3, 0);
     if (eaten === 1) s.say('Another? Or save the rest. For me.', 'もう一枚？ 残りは私の');
   }
   offCr(); offCard(); card.off();
@@ -564,7 +585,7 @@ export async function phaseEat(s) {
   const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) / 10) * 10;
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
-  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry' }[s.recipe] || 'cutout_cookies';
+  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
   s.ov.showYen(prof.data.yen, gain);

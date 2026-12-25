@@ -172,6 +172,9 @@ export class Overlay {
         } else if (it.type === 'drag-up') {
           pts = [[s.x, s.y + S], [s.x - 4, s.y], [s.x, s.y - S]];
           tip = [s.x - 2, s.y + S - ph * 2 * S];
+        } else if (it.type === 'drag-right') {
+          pts = [[s.x - S, s.y + 3], [s.x, s.y - 4], [s.x + S, s.y]];
+          tip = [s.x - S + ph * 2 * S, s.y - 4 * Math.sin(ph * Math.PI)];
         } else if (it.type === 'back-forth') {
           pts = [[s.x - S, s.y], [s.x, s.y - 6], [s.x + S, s.y]];
           const k = Math.sin(it.t * 3) * 0.5 + 0.5; tip = [s.x - S + k * 2 * S, s.y - Math.sin(k * Math.PI) * 6];
@@ -183,6 +186,7 @@ export class Overlay {
           for (let i = 0; i <= 14; i++) { const an = -0.2 + (i / 14) * 1.3; pts.push([s.x + Math.cos(an - Math.PI / 2) * -S, s.y + Math.sin(an - Math.PI / 2) * S]); }
           const an = -0.2 + ((Math.sin(it.t * 2) * 0.5 + 0.5)) * 1.3; tip = [s.x + Math.cos(an - Math.PI / 2) * -S, s.y + Math.sin(an - Math.PI / 2) * S];
         }
+        tip ||= [s.x, s.y];
         let html = pts.length ? `<path class="ghost" d="${center(pts)}"/>` : '';
         if (pts.length > 2) { const e = pts[pts.length - 1], p = pts[pts.length - 3]; for (const d of arrow(p, e, { seed: it.seed, width: 3 }).slice(1)) html += `<path class="brush" d="${d}"/>`; }
         const pulse = 9 + Math.sin(it.t * 8) * 1.5;

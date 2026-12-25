@@ -99,8 +99,13 @@ export class Bowl {
   /** Egg contents become part of the batter where they lie. */
   addEgg(atLocal) {
     this._gain('egg', 50);
-    return this.ops([{ op: 'ball', c: [atLocal.x, this.heightLocal(atLocal.x, atLocal.z) + 0.004, atLocal.z], r: [0.03, 0.007, 0.026], color: ING.egg.color, lump: 0.0004, k: 0.008 },
-      { op: 'contain', ...BOWL }]);
+    return this._liquid(50 / ING.egg.density, ING.egg.color, atLocal, 0.034, 0.3);
+  }
+
+  /** Something runny added: its true volume, flowing out until it is no steeper than it can hold. */
+  addLiquid(kind, grams, color, atLocal, { density = 1, r = 0.014, tan = 0.2 } = {}) { this._gain(kind, grams); return this._liquid(grams / density, color, atLocal, r, tan); }
+  _liquid(cm3, color, at, r, tan) {
+    return this.ops([{ op: 'avalanche', bowl: BOWL, wet: true, tan, passes: 10, rate: 0.16, add: [{ x: at.x, z: at.z, V: cm3 * 1e-6, r, color, dust: 0 }] }, { op: 'contain', ...BOWL }]);
   }
 
   _gain(kind, g) { this.parts[kind] = (this.parts[kind] || 0) + g; this.grams += g; }
@@ -108,7 +113,13 @@ export class Bowl {
   /** Whisk / spatula stroke at a local point, moving by delta (local). */
   stroke(pLocal, dLocal, o = {}) {
     return this.ops([{ op: 'smudge', c: [pLocal.x, pLocal.y, pLocal.z], r: o.r ?? 0.02, delta: [dLocal.x, dLocal.y, dLocal.z], mix: o.mix ?? 0.3, puff: o.puff ?? 0,
-      flourKeep: o.flourKeep ?? 0.9, toward: o.toward, towardK: o.towardK, bowl: BOWL }]);
+      flourKeep: o.flourKeep ?? 0.9, toward: o.toward, towardK: o.towardK, bowl: BOWL },
+      ...(o.flow ? [{ op: 'avalanche', bowl: BOWL, wet: true, tan: o.flow, passes: 6, rate: 0.12 }, { op: 'contain', ...BOWL }] : [])]);
+  }
+
+  /** Batter left alone finds its level: slowly, a few visible steps. */
+  async level(tan = 0.05, steps = 8) {
+    for (let i = 0; i < steps; i++) { await this.ops([{ op: 'smooth', c: [HALF, 0.03, HALF], r: 0.1, s: 0.3 }, { op: 'avalanche', bowl: BOWL, wet: true, clear: true, tan, passes: 14, rate: 0.2 }, { op: 'contain', ...BOWL }]); await new Promise((r) => setTimeout(r, 40)); }
   }
 
   /** Bring the dough together: pull toward the middle, smooth, then one round ball. */
@@ -198,17 +209,14 @@ export class Bowl {
       const batch = this.pending.splice(0);
       const by = {};
       for (const b of batch) { const o = by[b.kind] ||= { g: 0, x: 0, z: 0 }; o.g += b.g; o.x += b.x * b.g; o.z += b.z * b.g; }
-      const ops = [];
+      const ops = [], add = [];
       for (const [kd, o] of Object.entries(by)) {
         const ing = ING[kd], x = o.x / o.g, z = o.z / o.g;
         const V = o.g / ing.density * 1e-6;
         const r = Math.max(0.004, Math.cbrt(V * 3 / (4 * Math.PI) / 0.5));
-        const y = this.heightLocal(x, z);
-        ops.push({ op: 'ball', c: [x + (Math.random() - 0.5) * 0.004, y - r * 0.15, z + (Math.random() - 0.5) * 0.004], r: [r * 1.25, r * 0.55, r * 1.25], color: ing.color,
-          lump: ing.lump, k: ing.k + r * 0.6, seed: Math.random() * 99 });
-        if (ing.flour) ops.push({ op: 'flour', c: [x, y + r * 0.4, z], r: r * 2.4, amt: ing.flour / 255 });
+        add.push({ x: x + (Math.random() - 0.5) * 0.004, z: z + (Math.random() - 0.5) * 0.004, V, r: r * 1.3, color: ing.color, dust: ing.flour });
       }
-      ops.push({ op: 'contain', ...BOWL });
+      ops.push({ op: 'avalanche', bowl: BOWL, add, tan: by.flour || by.cocoa ? 0.72 : 0.6 }, { op: 'contain', ...BOWL });      // a heap slides, it does not stack
       this.ops(ops);
     }
     // egg contents settling

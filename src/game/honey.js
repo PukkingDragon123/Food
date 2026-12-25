@@ -151,7 +151,7 @@ export async function phaseHoney(s) {
       if (on && !pend && flow > 0.5) {
         pend = true;
         const at = s.bowl.vol.group.worldToLocal(new V3(tipW.x, C.y, tipW.z));
-        s.bowl.addLump('honey', 3, HONEY.slice(0, 3), new V3(at.x, 0, at.z), { density: 1.4, lump: 0.0004, k: 0.003, flat: 0.45 }).then(() => { pend = false; });
+        s.bowl.addLiquid('honey', 3, HONEY.slice(0, 3), new V3(at.x, 0, at.z), { density: 1.4, r: 0.012, tan: 0.16 }).then(() => { pend = false; });
         grams += 3;
         h.el.innerHTML = `${Math.round(grams)} g<small>${Math.round(grams)}g</small>`;
       }
@@ -166,21 +166,25 @@ export async function phaseHoney(s) {
   await arc(dip, { pos: jarTop.clone().add(new V3(-0.03, 0.012, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
   coat.scale.setScalar(0.45);
   s.say('Whisk. Pale and thick, like ribbon.', '泡立て器で。白っぽく、もったりするまで');
-  await stir(s, 'Whisk', { travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05 });
+  await stir(s, 'Whisk', { travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
+  s.bowl.level(0.14, 5);
   s.game.profile.stat('honey_drizzled');
 }
 
 // ------------------------------------------------------------------ 2. flour folded in: batter, not dough
 export async function phaseBatter(s) {
   s.say('Cake flour. Ninety. Sift it over.', '薄力粉90g。ふるって');
+  await s.view(bowlView(s), { duration: 1 });
   const h = s.hint('flour', '薄力粉', () => s.k.world('Flour'), { circle: 40 });
   await s.click(s.k.p.Flour, 'cake flour', '薄力粉');
   h.remove();
   s.audio.play('paper_bag', { vol: 0.5 });
   s.state.flour = await pourInto(s, 'Flour', 90, { kind: 'flour' });
   s.say('Fold. Bottom up, turn the bowl. Stop when the flour is gone.', '底からすくって、ボウルをまわして。粉が消えたらおしまい');
-  await stir(s, 'Spatula', { travel: 1.5, mix: 0.42, r: 0.026, flourKeep: 0.6, toward: BATTER, towardK: 0.08, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
+  await stir(s, 'Spatula', { travel: 1.5, mix: 0.42, r: 0.026, flourKeep: 0.6, toward: BATTER, towardK: 0.08, flow: 0.16, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
   lookFor(s.bowl.vol, { uWet: 1, uGloss: 0.45 });
+  await s.bowl.ops([{ op: 'tint', color: BATTER, t: 0.92, seed: 3 }]);
+  s.bowl.level(0.05, 9);
   s.say('Glossy. Good. It should fall off the spatula in a ribbon.', 'つやつや。へらからリボンみたいに落ちたら合格');
   await wait(0.6);
 }
@@ -234,6 +238,7 @@ export async function phasePour(s) {
   h = s.hint('hold to pour', '押したまま流す', () => cellW(order[0]).add(new V3(0, 0.03, 0)), { offset: [30, -20] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let n = 0, tilt = 0.55, pouring = 0, glide = null;
+  const g0 = s.bowl.grams;
   const tgt = cellW(order[0]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -254,6 +259,8 @@ export async function phasePour(s) {
       }
       if (on && !c.vol.busy && pouring > 0.4) {
         c.level[ci] = Math.min(full, c.level[ci] + dt * 0.012);
+        const used = c.level.reduce((x, y) => x + (y || 0), 0) / (full * 7);      // what leaves the bowl is gone from it: a smear stays behind
+        s.bowl.vol.group.scale.y = 1 - 0.84 * used; s.bowl.grams = g0 * (1 - 0.93 * used);
         c.vol.ops([batterOp(s, M, c.level[ci], [ci], { men: 0.0012 * Math.min(1, c.level[ci] / full) })]);
         if (c.level[ci] >= full) {
           s.audio.play('squeeze', { vol: 0.2, rate: 0.8 + n * 0.05 });

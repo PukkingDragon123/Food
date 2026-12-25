@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 
 /**
- * Painted light. Every lit material in the game goes through these two changes to three's physical model:
+ * Painted light. Every lit material in the game goes through these three changes to three's physical model:
  *  - the terminator is a short warm band instead of a grey ramp, and the lit side is a little flatter (cel-soft);
  *  - penumbras carry colour: red light survives furthest into a shadow edge, the way it does in skin, dough and paper.
- * Speculars, energy and shadows stay physical, so food and ceramics still read as real things.
+ *  - a sun glint has a ceiling, so glaze and honey shine without going white.
+ * Everything else stays physical, so food and ceramics still read as real things.
  */
 const C = THREE.ShaderChunk;
 let done = false;
@@ -27,5 +28,17 @@ vec3 paintDiffuse( const in float x ) {
   // the diffuse lobe alone gets the painted ramp; speculars keep the true cosine
   swap('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;',
     'reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;\n\tirradiance = paintDiffuse( dot( geometryNormal, directLight.direction ) ) * directLight.color;');
+  // a highlight is a small bright mark, never a hole burnt through the texture: the sun's mirror image rolls off
+  C.lights_pars_begin = /* glsl */`
+vec3 calmGlint( const in vec3 s ) { float p = max( max( s.r, s.g ), max( s.b, 1e-5 ) ); return p <= 0.32 ? s : s * ( ( 0.32 + 0.46 * ( 1.0 - exp( -( p - 0.32 ) / 0.46 ) ) ) / p ); }
+` + C.lights_pars_begin;
+  C.lights_fragment_end += /* glsl */`
+#ifdef STANDARD
+  reflectedLight.directSpecular = calmGlint( reflectedLight.directSpecular );
+  #ifdef USE_CLEARCOAT
+    clearcoatSpecularDirect = calmGlint( clearcoatSpecularDirect );
+  #endif
+#endif
+`;
 }
 installPaintedLight();
