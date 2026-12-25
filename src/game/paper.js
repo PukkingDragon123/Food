@@ -9,12 +9,14 @@ const loadPaper = () => paperImg || (paperImg = new Promise((res) => { const i =
 function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909), (s ^= s >>> 16) >>> 0) / 4294967296); }
 
 /** Handwriting: each glyph gets its own small baseline drift, tilt and pressure. */
-export function hand(ctx, text, x, y, { font = 'Klee', size = 40, weight = 400, color = INK, seed = 1, jitter = 1, spacing = 0, align = 'left', alpha = 0.92 } = {}) {
+export function hand(ctx, text, x, y, { font = 'Klee', size = 40, weight = 400, color = INK, seed = 1, jitter = 1, spacing = 0, align = 'left', alpha = 0.92, fit = 0 } = {}) {
   const r = rnd(seed);
   ctx.save();
   ctx.font = `${weight} ${size}px ${font}`;
   ctx.textBaseline = 'alphabetic';
   const glyphs = [...text];
+  // a long title is written smaller, never off the paper
+  if (fit) { const w = ctx.measureText(text).width; if (w > fit) { size *= fit / w; ctx.font = `${weight} ${size}px ${font}`; } }
   const widths = glyphs.map((g) => ctx.measureText(g).width + spacing);
   const total = widths.reduce((a, b) => a + b, 0);
   let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
@@ -148,7 +150,7 @@ export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
   ctx.strokeStyle = 'rgba(120,150,190,0.28)'; ctx.lineWidth = 2;
   for (let y = 300; y < H - 40; y += 62) { ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke(); }
   ctx.strokeStyle = 'rgba(190,90,80,0.35)'; ctx.beginPath(); ctx.moveTo(96, 230); ctx.lineTo(96, H - 30); ctx.stroke();
-  hand(ctx, R.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11 });
+  hand(ctx, R.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11, fit: W * 0.76 });
   hand(ctx, R.en, W / 2, 212, { font: 'Caveat', size: 50, color: PENCIL, align: 'center', seed: 12 });
   stroke(ctx, [[W * 0.22, 236], [W * 0.5, 230], [W * 0.78, 238]], { color: RED, width: 4, seed: 4 });
   let y = 290;

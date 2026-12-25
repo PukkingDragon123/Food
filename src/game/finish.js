@@ -91,7 +91,7 @@ export async function skipPlate(s) {
     const { pos, quat } = seat(c, spots[i]);
     k.scene.attach(c.holder); c.holder.position.copy(pos); c.holder.quaternion.copy(quat); plate.attach(c.holder);
   });
-  if (plate === k.p.GlassPlate && k.p.Kohaku) { const b = k.p.Board; k.scene.attach(b); b.position.copy(B(1.12, 2.8, 0.85)); plate.position.y = TABLE_Y; plate.updateWorldMatrix(true, true); await scatterKohaku(s, plate, true); }
+  if (plate === k.p.GlassPlate && k.p.Kohaku) { const b = k.p.Board, fp = s.state.face?.pivot; k.scene.attach(b); if (fp) b.attach(fp); b.position.copy(B(1.225, 1.27, TABLE_Y)); plate.position.y = TABLE_Y; plate.updateWorldMatrix(true, true); await scatterKohaku(s, plate, true); }
 }
 
 // ------------------------------------------------------------------ plate
@@ -141,14 +141,14 @@ export async function phasePlate(s) {
   s.say('Cute. Very cute. Unbearably cute.', 'かわいい。とても');
 }
 
-/** Wagashi go on a clear table: the board (and the leftover cocoa paste on it) goes back to the counter, and the
+/** Wagashi go on a clear table: the board (and the leftover cocoa paste on it) slides over to the side, and the
  *  kohakutou wait in the upturned wooden lid of the paste jar. */
 function clearForGlass(s) {
   const k = s.k, b = k.p.Board;
   const fp = s.state.face?.pivot;
   if (fp) b.attach(fp);
   if (s.sheetPivot) s.sheetPivot.visible = false;
-  arc(b, { pos: B(1.12, 2.8, 0.85), quat: yaw(-3) }, { dur: 1.2, height: 0.12, squash: 0 }).then(() => s.audio.play('wood_tap', { vol: 0.3 }));
+  arc(b, { pos: B(1.225, 1.27, TABLE_Y), quat: yaw(-3) }, { dur: 1.2, height: 0.12, squash: 0 }).then(() => s.audio.play('wood_tap', { vol: 0.3 }));
   const lid = k.p.ShiroAn?.parts.ShiroAn_Lid, pile = k.p.Kohaku;
   if (lid && pile) {
     const bb = new THREE.Box3().setFromObject(lid), c = bb.getCenter(new THREE.Vector3());

@@ -370,10 +370,10 @@ export class Apartment {
     const fd = this.hinges.Fridge_Door, app = this.applianceLight;
     const fridge = fd && (fd.open || fd.angle > 0.01);
     if (fridge) {
-      app.position.copy(B(2.64, 2.85, 0.92)); app.color.setHex(0xeaf4ff); app.distance = 1.2;
-      app.intensity = THREE.MathUtils.lerp(app.intensity, fd.open ? 1.4 : 0, 1 - Math.exp(-dt * 12));
+      app.position.copy(B(2.64, 2.69, 0.86)); app.color.setHex(0xfff0da); app.distance = 1.2; app.decay = 1.1;
+      app.intensity = THREE.MathUtils.lerp(app.intensity, fd.open ? 0.3 : 0, 1 - Math.exp(-dt * 12));
     } else if (this.ovenHeat > 0.001) {
-      app.position.copy(B(3.1, 2.95, 0.99)); app.color.setHex(0xff7a2a); app.distance = 0.9;
+      app.position.copy(B(3.1, 2.95, 0.99)); app.color.setHex(0xff7a2a); app.distance = 0.9; app.decay = 2;
       app.intensity = 0.9 * this.ovenHeat;
     } else app.intensity = 0;
     // lamp: faint living flicker of the bulb filament

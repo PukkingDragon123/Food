@@ -333,7 +333,7 @@ export async function phaseSealShape(s) {
       });
     }
   });
-  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, onClick: () => { if (cs.some((c) => c.muzzled)) finished = true; } });
+  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.muzzled)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
       if (finished || (cs.length && cs.every((c) => c.muzzled && !c.busy))) { poll(); res(); }

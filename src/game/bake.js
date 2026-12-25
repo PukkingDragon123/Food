@@ -24,17 +24,13 @@ export async function bakeCookies(s, minutes, instant = false) {
   s.state.bake = { minutes, amount: amt };
 }
 
-/** While the oven works, the table gets cleared for plating (tools back to the counter by the sink). */
+/** While the oven works, the scraps get cleared for plating; bowl, scale and board stay where the work is. */
 function tidyTable(s) {
   const k = s.k;
   const put = (name, x, y, z, deg) => { const o = k.p[name]; if (!o) return; k.scene.attach(o); o.position.copy(B(x, y, z)); o.quaternion.copy(yaw(deg)); };
-  put('Scale', 0.52, 2.86, 0.85, 8);
-  const bowl = k.p.Bowl, sc = k.p.Scale;
-  bowl.position.set(sc.position.x, sc.position.y + 0.0265, sc.position.z);
-  put('Board', 0.95, 2.95, 0.85, 3);
   if (s.sheetPivot) { s.sheet.dispose(); s.sheetPivot.removeFromParent(); s.sheetPivot = null; s.sheet = null; }
   if (s.state.face) { s.state.face.vol.dispose(); s.state.face.pivot.removeFromParent(); s.state.face = null; }
-  put('Skewer', 2.08, 2.66, 0.85, 12);
+  put('Skewer', 1.42, 3.10, 0.89, 10);
   put('ChocoChips', 1.12, 1.36, TABLE_Y, 3);
   put('Strawberry', 1.27, 1.40, TABLE_Y, 6);
 }

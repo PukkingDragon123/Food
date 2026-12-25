@@ -784,7 +784,7 @@ export async function phaseDecorate(s) {
   const meshes = () => s.state.cookies.map((c) => c.vol.mesh);
   const cookieOf = (mesh) => s.state.cookies.find((c) => c.vol.mesh === mesh);
   let placed = 0, hold = null, finished = false;
-  const ovenOff = k.clickable(tray.parts.Tray || tray, { label: 'to the oven', jp: 'オーブンへ', lift: 0, onClick: () => { if (placed >= 1) finished = true; } });
+  const ovenOff = k.clickable(tray.parts.Tray || tray, { label: 'to the oven', jp: 'オーブンへ', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (placed >= 1) finished = true; } });
   const offIn = s.input.on((t, e) => {
     if (t === 'down') {
       const hit = rayHit(s, meshes());

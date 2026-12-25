@@ -444,7 +444,18 @@ def rack_post(name, x, y, h):
 
 
 def wire_shelf(name, x0, x1, y0, y1, z):
-    parts = [tube(name + '_Frame', [(x0 + 0.012, y0 + 0.012, z + 0.014), (x1 - 0.012, y0 + 0.012, z + 0.014), (x1 - 0.012, y1 - 0.012, z + 0.014), (x0 + 0.012, y1 - 0.012, z + 0.014)],
+    # bent wire: straight runs with tight rounded corners (points along the runs keep the spline from bowing out)
+    fx0, fx1, fy0, fy1, r = x0 + 0.012, x1 - 0.012, y0 + 0.012, y1 - 0.012, 0.014
+    loop = []
+    for cx, cy, a0 in ((fx1 - r, fy0 + r, -90), (fx1 - r, fy1 - r, 0), (fx0 + r, fy1 - r, 90), (fx0 + r, fy0 + r, 180)):
+        for d in (0, 30, 60, 90):
+            t = math.radians(a0 + d); loop.append((cx + r * math.cos(t), cy + r * math.sin(t), z + 0.014))
+    pts = []
+    for i, p in enumerate(loop):
+        q = loop[(i + 1) % len(loop)]; pts.append(p)
+        if (Vector(q) - Vector(p)).length > 0.05:
+            pts += [tuple(Vector(p).lerp(Vector(q), f)) for f in (0.04, 0.5, 0.96)]
+    parts = [tube(name + '_Frame', pts,
                   0.0028, M['wire'], res=2, bevel_res=2, cyclic=True)]
     parts.append(tube(name + '_Lip', [(x0 + 0.012, y0 + 0.012, z + 0.003), (x1 - 0.012, y0 + 0.012, z + 0.003)], 0.0028, M['wire'], res=2, bevel_res=2))
     n = int((x1 - x0 - 0.04) / 0.021)

@@ -138,7 +138,12 @@ export class Input {
       let o = h.object;
       if (o.material && o.material.visible === false && !o.userData.pickable) continue;
       while (o && !o.userData._interact) o = o.parent;
-      if (o) return { ...h, item: o.userData._interact };
+      if (!o) continue;
+      const it = o.userData._interact;
+      // food lying in front of a tray belongs to the hand working on it, not to the tray behind
+      const front = it.behind && this.ray.intersectObjects(it.behind(), true)[0];
+      if (front && front.distance < h.distance + 0.004) return null;
+      return { ...h, item: it };
     }
     return null;
   }

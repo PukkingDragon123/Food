@@ -46,13 +46,13 @@ export class Kitchen {
     place('Board', B(1.58, 1.11, TABLE_Y), 1.5);
     place('Scale', B(1.97, 1.08, TABLE_Y), -6);
     place('Notepad', B(1.16, 1.02, TABLE_Y), 9);
-    place('Tray', B(1.06, 2.9, 0.85), 2);          // toaster tray waits on the counter
+    place('Tray', B(1.02, 2.9, 0.85), 2);          // toaster tray waits on the counter
     // bowl sits on the scale platform
     const scaleTop = this._topOf(this.p.Scale.parts.Scale_Platform || this.p.Scale) + 0.0005;
     place('Bowl', new THREE.Vector3(this.p.Scale.position.x, scaleTop, this.p.Scale.position.z), 0);
-    // utensils wait on the counter behind the table
-    place('Whisk', B(2.02, 2.80, 0.85), 80);
-    place('Spatula', B(1.88, 2.78, 0.85), 84);
+    // utensils wait on the counter behind the table, clear of the stove
+    place('Whisk', B(1.37, 2.835, 0.89), 172);
+    place('Spatula', B(0.62, 2.645, 0.85), 88);
     // tools wait on the counter's wooden board (x 1.16..1.56, top at 0.89), clear of the stove
     place('RollingPin', B(1.36, 2.755, 0.89), 2);
     place('Skewer', B(1.42, 3.10, 0.89), 10);
@@ -72,15 +72,15 @@ export class Kitchen {
       if (door) door.attach(card);
       // the magnet grips the top-left corner, half over the edge, so the handwritten title stays readable
       const mg = card.getObjectByName('Recipe_Magnet');
-      if (mg) mg.position.set(-0.044, mg.position.y, -0.0735);
+      if (mg) mg.position.set(-0.0505, mg.position.y, -0.0775);
       Object.assign(card.userData, { recipe: id, recipeEn: en, recipeJp: jp });
       this.cards.set(card, id);
       return card;
     };
-    const card = pin(place('RecipeCard', B(2.74, 2.552, 1.18), 0), 'bear', B(2.645, 2.552, 1.19), -3, 'bear cookies', 'くまさんクッキー');
-    pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.462, 2.552, 1.17), 4, 'hedgehog cookies', 'はりねずみクッキー');
-    pin(this.kit.make('RecipeCard'), 'seal', B(2.826, 2.552, 1.165), 3, 'seal nerikiri', 'あざらし練り切り');
-    if (this.kit.src.Lemon) pin(this.kit.make('RecipeCard'), 'lemon', B(2.57, 2.552, 0.99), -2, 'lemon seal cheesecake', 'レモンのあざらし');
+    const card = pin(place('RecipeCard', B(2.74, 2.552, 1.30), 0), 'bear', B(2.643, 2.552, 1.302), -3, 'bear cookies', 'くまさんクッキー');
+    pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.465, 2.552, 1.3), 4, 'hedgehog cookies', 'はりねずみクッキー');
+    pin(this.kit.make('RecipeCard'), 'seal', B(2.822, 2.552, 1.297), 3, 'seal nerikiri', 'あざらし練り切り');
+    if (this.kit.src.Lemon) pin(this.kit.make('RecipeCard'), 'lemon', B(2.452, 2.552, 1.106), -2, 'lemon seal cheesecake', 'レモンのあざらし');
     this.card = card;
     // caramel almonds wait on the pantry's top shelf
     if (this.kit.src.Almonds) place('Almonds', B(0.22, 1.98, 1.318), 75);
@@ -90,9 +90,9 @@ export class Kitchen {
     if (this.kit.src.Lemon) {
       place('Lemon', B(2.5, 2.84, 0.556), -14);
       place('CreamCheese', B(2.8, 2.88, 0.556), 6);
-      place('Knife', B(1.3, 2.74, 0.85 + (this.kit.src.Knife.userData.thick ?? 0.005)), 0).body.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+      place('Knife', B(1.3, 2.632, 0.85 + (this.kit.src.Knife.userData.thick ?? 0.005)), 0).body.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
       this.p.Knife.quaternion.copy(yaw(-4));
-      place('Spoon', B(2.18, 2.72, 0.85), 92);
+      place('Spoon', B(1.52, 2.635, 0.85), 4);
     }
     // seal cream puffs: the pan waits on the right burner, handle angled out; cream and cherries at the back of the
     // fridge's middle shelf; the piping bag lies on the counter
@@ -100,40 +100,40 @@ export class Kitchen {
       place('Pan', B(2.06, 2.95, 1.0), 145);
       place('CreamJug', B(2.57, 3.0, 0.556), 160);
       place('Cherries', B(2.77, 3.0, 0.556), 20);
-      const bag = place('PipingBag', B(0.98, 2.76, 0.85), 8);
+      const bag = place('PipingBag', B(0.93, 2.645, 0.85), 3);
       bag.body.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
       bag.body.position.set(0.12, 0.034, 0);
       bag.userData.home = { pos: bag.position.clone(), quat: bag.quaternion.clone(), bodyQ: bag.body.quaternion.clone(), bodyP: bag.body.position.clone() };
       const pc = bag.parts.PipingBag_Cream;
       if (pc) { pc.material = pc.material.clone(); pc.visible = false; }
-      pin(this.kit.make('RecipeCard'), 'puff', B(2.74, 2.552, 0.97), 3, 'seal cream puffs', 'あざらしシュークリーム');
+      pin(this.kit.make('RecipeCard'), 'puff', B(2.64, 2.552, 1.1), 3, 'seal cream puffs', 'あざらしシュークリーム');
     }
     // strawberry bear tart: the tin on the counter, a bowl of strawberries on the fridge's top shelf
     if (this.kit.src.TartTin) {
       place('TartTin', B(1.42, 2.93, 0.89), 0);
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
-      pin(this.kit.make('RecipeCard'), 'tart', B(2.54, 2.552, 0.80), -3, 'strawberry bear tart', 'いちごのくまタルト');
+      pin(this.kit.make('RecipeCard'), 'tart', B(2.592, 2.552, 0.852), -3, 'strawberry bear tart', 'いちごのくまタルト');
       if (this.kit.src.FreshBlueberries) {
         place('FreshBlueberries', B(2.478, 2.87, 0.306), 15);          // the bottom shelf: the top one is full
-        pin(this.kit.make('RecipeCard'), 'tartcat', B(2.73, 2.552, 0.79), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
+        pin(this.kit.make('RecipeCard'), 'tartcat', B(2.772, 2.552, 0.846), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
       }
       if (this.kit.src.FreshMuscat) {
         place('FreshMuscat', B(2.757, 2.88, 0.306), -20);
         place('FreshMango', B(2.612, 2.88, 0.306), 90);
-        pin(this.kit.make('RecipeCard'), 'tartgrape', B(2.60, 2.552, 0.60), 2, 'muscat bear tart', 'マスカットのくまタルト');
-        pin(this.kit.make('RecipeCard'), 'tartmango', B(2.42, 2.552, 0.61), -2, 'mango chick tart', 'マンゴーひよこタルト');
+        pin(this.kit.make('RecipeCard'), 'tartgrape', B(2.745, 2.552, 0.658), 2, 'muscat bear tart', 'マスカットのくまタルト');
+        pin(this.kit.make('RecipeCard'), 'tartmango', B(2.56, 2.552, 0.652), -2, 'mango chick tart', 'マンゴーひよこタルト');
       }
     }
     // honeycomb bee cakes: honey in the pantry, the mold and dipper on the counter, the square plate with the others
     if (this.kit.src.HoneyJar) {
       place('HoneyJar', B(0.21, 1.575, 1.318), 95);
-      place('HexMold', B(1.29, 1.23, TABLE_Y), 4);
-      place('HoneyDipper', B(1.75, 1.30, TABLE_Y), -4);
+      place('HexMold', B(2.41, 0.2, 0.876), 4);
+      place('HoneyDipper', B(2.47, 0.375, 0.876), -4);
       // stacked on the blue glass plate on the sideboard (the shelf is full)
       const gp = this.p.GlassPlate;
       const sq = place('SquarePlate', gp ? gp.position.clone().setY(new THREE.Box3().setFromObject(gp).max.y + 0.0004) : B(2.99, 0.21, 0.876), 6);
       void sq;
-      pin(this.kit.make('RecipeCard'), 'honey', B(2.41, 2.552, 0.805), 3, 'honeycomb bee cakes', 'はちの巣ケーキ');
+      pin(this.kit.make('RecipeCard'), 'honey', B(2.83, 2.552, 1.108), 3, 'honeycomb bee cakes', 'はちの巣ケーキ');
     }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste
@@ -143,6 +143,13 @@ export class Kitchen {
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));
     return this;
+  }
+
+  /** the tools one recipe needs come out onto the table when its card is picked; the others keep it clear */
+  layFor(recipe) {
+    const { HexMold: m, HoneyDipper: d } = this.p; if (!m || !d) return;
+    const on = recipe === 'honey';
+    m.position.copy(on ? B(1.29, 1.23, TABLE_Y) : B(2.41, 0.2, 0.876)); d.position.copy(on ? B(1.75, 1.30, TABLE_Y) : B(2.47, 0.375, 0.876));
   }
 
   _topOf(obj) { obj.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(obj).max.y; }

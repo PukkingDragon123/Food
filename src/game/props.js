@@ -10,6 +10,16 @@ const WARE = [[/SpunSteel|SteelSatin|TrayAlu|Tinplate|NozzleSteel|^Foil|P_Wire|T
  * Every prop is an empty 'Prop_<Name>' with tagged children; make() returns a placeable wrapper whose
  * origin sits on the support surface, with named parts in .parts and Blender tags in .tags.
  */
+/** A sheet modelled face down reads its shadows from below itself, and the tray under it shades it in stripes: turn it over. */
+function faceUp(geo) {
+  const n = geo.attributes.normal, ix = geo.index; let y = 0;
+  for (let i = 0; i < n.count; i++) y += n.getY(i);
+  if (y >= 0 || !ix) return;
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); }
+  n.needsUpdate = ix.needsUpdate = true;
+}
+
 export class PropKit {
   constructor(engine) { this.engine = engine; this.src = {}; }
 
@@ -38,7 +48,8 @@ export class PropKit {
     // kitchenware gets the same hand-worn surfaces as the room: scoured steel, dulled tin, handled wood, tired plastic
     for (const o of Object.values(this.src)) o.traverse((m) => {
       if (!m.isMesh) return;
-      for (const t of [m.material].flat()) { const k = WARE.find(([r]) => r.test(t.name || ''))?.[1]; if (k) finish(t, k); if (t.name === 'P_Parchment') m.castShadow = false; }   // paper lying flat only ever shadows itself
+      if (m.name === 'Recipe_Card') faceUp(m.geometry);
+      for (const t of [m.material].flat()) { const k = WARE.find(([r]) => r.test(t.name || ''))?.[1]; if (k) finish(t, k); if (t.name === 'P_Parchment') { m.castShadow = false; faceUp(m.geometry); } if (t.name === 'P_TrayAlu') t.shadowSide = THREE.BackSide; }
     });
     return this;
   }

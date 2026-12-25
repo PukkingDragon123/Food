@@ -110,7 +110,7 @@ export async function phaseShape(s) {
     drag.p.add(d); drag.total += d.length();
     if (Math.random() < 0.35) s.audio.play('squeeze', { vol: 0.08, rate: 2.1 });
   });
-  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, onClick: () => { if (cs.some((c) => c.nosed)) finished = true; } });
+  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.nosed)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
       if (finished || (cs.length && cs.every((c) => c.nosed))) { poll(); res(); }
@@ -191,7 +191,7 @@ export async function phaseAlmonds(s) {
     const hit = rayHit(s, [hold.c.vol.mesh]);
     if (hit) put(hold.c, hit);
   });
-  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'done with spines', jp: 'トゲおわり', lift: 0, onClick: () => { if (total >= 6) finished = true; } });
+  const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'done with spines', jp: 'トゲおわり', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (total >= 6) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
       if (!nudged && total >= 24) { nudged = true; s.say('Click the tray when they look prickly enough.', 'トゲトゲになったら天板をクリック'); }

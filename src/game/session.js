@@ -95,10 +95,11 @@ export class CookieSession {
     setupCutters(this);
     this.almonds = new AlmondSpines(this.k.kit);
     if (this.k.p.Almonds) this.almonds.coat(this.k.p.Almonds);
+    this.k.layFor(this.recipe);
     g.rig.parallax = 0.25;            // close work: the view should not drift with the hand
     for (const [card, id] of this.k.cards) {
       const cardMesh = card.getObjectByProperty('name', 'Recipe_Card') || Object.values(card.parts).find((o) => o.userData.canvas === 'recipe');
-      if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9, side: THREE.DoubleSide }); await drawRecipeCard(c.ctx, 1050, 1480, RECIPES[id]); c.tex.needsUpdate = true; }
+      if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9, side: THREE.DoubleSide }); await drawRecipeCard(c.ctx, 1050, 1480, RECIPES[id]); c.tex.needsUpdate = true; cardMesh.castShadow = false; }
     }
     const pageMesh = Object.values(this.k.p.Notepad.parts).find((o) => o.userData.canvas === 'notepad');
     if (pageMesh) this.page = canvasMaterial(pageMesh, 824, 1128, { rough: 0.92 });
@@ -242,7 +243,7 @@ export class CookieSession {
       const offs = cards.map((c) => k.clickable(c, { label: c.userData.recipeEn, jp: c.userData.recipeJp, onClick: () => { offs.forEach((f) => f()); res(c); } }));
     });
     hs.forEach((h) => h.remove());
-    this.recipe = k.cards.get(card);
+    this.recipe = k.cards.get(card); k.layFor(this.recipe);
     this.audio.play('page_turn', { vol: 0.4 });
     const home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() };
     const cam = this.game.engine.camera;
