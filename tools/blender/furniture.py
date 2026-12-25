@@ -12,6 +12,56 @@ H = 2.4
 
 
 # ------------------------------------------------------------------ soft-goods primitive
+def rag_rug(name, w, d, at, rot=0.0, seed=7):
+    """Sakiori rag rug: a thick woven slab with hand-beaten edges, relaxed ripples and a knotted cotton warp fringe."""
+    rng = random.Random(seed)
+    nx, ny = 72, 40
+    nz = lambda x, y, k: noise.noise(Vector((x * k + seed, y * k, seed * 0.31)))
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); uv = {}
+    def grid(top):
+        g = []
+        for j in range(ny + 1):
+            row = []
+            for i in range(nx + 1):
+                u, v = i / nx, j / ny
+                x, y = (u - 0.5) * w, (v - 0.5) * d
+                y += (v - 0.5) * 2 * (0.0035 * nz(x, 0, 9) + 0.0016 * math.sin(x * 210 + seed))      # each weft turns back at its own length
+                x += (u - 0.5) * 2 * 0.003 * nz(0, y, 11)
+                e = min(u * w, (1 - u) * w, v * d, (1 - v) * d)
+                k = min(1.0, e / 0.007); k = math.sqrt(max(0.0, 1 - (1 - k) ** 2))
+                ripple = 0.0022 * max(0.0, nz(x, y, 5)) + 0.0010 * nz(x, y, 17)
+                z = 0.0012 + (0.0062 + ripple) * k if top else 0.0006
+                q = bm.verts.new((x, y, z)); uv[q] = (u, v); row.append(q)
+            g.append(row)
+        return g
+    T, U = grid(True), grid(False)
+    for j in range(ny):
+        for i in range(nx):
+            bm.faces.new((T[j][i], T[j][i + 1], T[j + 1][i + 1], T[j + 1][i])); bm.faces.new((U[j][i], U[j + 1][i], U[j + 1][i + 1], U[j][i + 1]))
+    rim = lambda g: [g[0][i] for i in range(nx)] + [g[j][nx] for j in range(ny)] + [g[ny][i] for i in range(nx, 0, -1)] + [g[j][0] for j in range(ny, 0, -1)]
+    a, b = rim(T), rim(U)
+    for i in range(len(a)):
+        k = (i + 1) % len(a); bm.faces.new((a[i], b[i], b[k], a[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        for l in f.loops: l[uvl].uv = uv[l.vert]
+    ob = mesh_obj(name, bm)
+    _finish(ob, mat('RagRugFabric', tex='rag_rug', normal=1.0), 0, 2, 60)
+    parts, cotton = [ob], mat('WarpFabric', (0.72, 0.64, 0.50), 0.93)
+    n = 23
+    for sx in (-1, 1):
+        for t in range(n):
+            y0 = (t + 0.5) / n * d - d / 2 + rng.uniform(-0.002, 0.002); x0 = sx * (w / 2 - 0.002); tw = rng.uniform(-0.25, 0.25)
+            kx = x0 + sx * rng.uniform(0.007, 0.010)
+            parts.append(tube(f'{name}_Knot{sx}{t}', [(x0, y0, 0.0034), (kx - sx * 0.002, y0, 0.0040), (kx + sx * 0.0025, y0 + 0.0004, 0.0038)], 0.0026, cotton, res=2, bevel_res=1))
+            for c in range(3):
+                L, bend, sp = rng.uniform(0.026, 0.040), rng.uniform(-0.007, 0.007), (c - 1) * 0.0022
+                parts.append(tube(f'{name}_Fr{sx}{t}{c}', [(kx, y0 + sp * 0.4, 0.0036), (kx + sx * L * 0.45, y0 + sp + tw * L * 0.4, 0.0022 + rng.uniform(0, 0.0012)), (kx + sx * L, y0 + sp * 1.9 + tw * L + bend, 0.0011)], 0.00085, cotton, res=2, bevel_res=0))
+    o = join(parts, name)
+    o.matrix_world = Matrix.Translation(Vector(at)) @ Matrix.Rotation(rot, 4, 'Z')
+    return o
+
+
 def pillow(name, w, d, r, top, bot, at, mat_, rings=16, seg=6, rot=0.0, wrinkle=0.0, wscale=0.05, piping=None, seed=0.0):
     """Radial loft between a rounded-rect seam (s=1) and the center (s=0).
     top(s, x, y)/bot(s, x, y) give z offsets; the seam sits at z=0."""
@@ -302,8 +352,8 @@ def entrance():
         place(dm, (0.36, (ya + yb) / 2, 0.33), '+x')
     slab('Getabako_Top', rrect(0.38, 0.72, 0.008, 3), 0.022, at=(0.19, 0.47, 0.78), plane='XY', mat_=M['oak2'], bevel=0.004, uv=0.8)
     lathe('KeyTray', [(0.0, 0.0), (0.06, 0.0), (0.066, 0.004), (0.068, 0.013), (0.064, 0.0145), (0.057, 0.006), (0.0, 0.005)], (0.18, 0.3, 0.802), mat('CeramicSpeckle', (0.85, 0.82, 0.76), 0.35), steps=48)
-    pillow('Genkan_Mat', 0.6, 0.42, 0.03, dome(0.006, 6, 0.3), dome(-0.001, 6, 0.3), (0.62, 0.52, -0.12 + 0.002), mat('DoorMat', (0.35, 0.3, 0.26), 0.95), rings=6, wrinkle=0.0015)
-    pillow('Kitchen_Mat', 0.9, 0.5, 0.05, dome(0.005, 8, 0.3), dome(-0.001, 8, 0.3), (0.75, 2.31, 0.002), M['matpink'], rings=6, wrinkle=0.002, wscale=0.08)
+    pillow('Genkan_Mat', 0.6, 0.42, 0.03, dome(0.006, 6, 0.3), dome(-0.001, 6, 0.3), (0.62, 0.52, -0.12 + 0.002), mat('DoorMat', tex='rough_linen', tint=(0.50, 0.40, 0.29), normal=1.4), rings=6, wrinkle=0.0015)
+    rag_rug('Kitchen_Mat', 0.9, 0.5, (0.93, 2.31, 0.0), rot=math.radians(-1.6))
 
 
 # ------------------------------------------------------------------ main room
@@ -412,7 +462,7 @@ def main_room():
         k += 1
     join(books, 'LowShelf_Books')
     # gallery wall: framed cork + photo slots
-    box('Gallery_Cork', (1.6, 0.012, 0.8), (3.75, 3.178, 1.0), M['cork'], bevel=0.002)
+    box('Gallery_Cork', (1.6, 0.012, 0.8), (3.75, 3.178, 1.0), M['cork'], bevel=0.002, uv=0.42)
     gp = [(3.75, 3.17, 1.0), (5.35, 3.17, 1.0), (5.35, 3.17, 1.8), (3.75, 3.17, 1.8)]
     sweep('Gallery_Frame', gp, [(-0.02, 0.0), (0.0, 0.0), (0.002, 0.012), (-0.018, 0.016), (-0.022, 0.012)][::-1], M['oak2'], closed=True, up=(0, -1, 0))
     for k in range(12):

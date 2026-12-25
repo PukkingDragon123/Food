@@ -48,7 +48,7 @@ M = dict(
     mustard=mat('CushionMustard', tex='jersey_mustard', normal=1.0),
     indigo=mat('CushionIndigo', tex='jersey_indigo', normal=1.0),
     door=mat('DoorSteel', (0.42, 0.4, 0.37), 0.45, 0.6),
-    cork=mat('Cork', (0.62, 0.45, 0.3), 0.85),
+    cork=mat('Cork', tex='cork_board', tint=(1.0, 0.94, 0.84), normal=1.0),
     concrete=mat('Concrete', tex='concrete_floor_02', normal=0.6),
     ac=mat('ACWhite', (0.93, 0.93, 0.91), 0.3),
     lampshade=mat('Washi', (0.97, 0.93, 0.84), 0.8, emission=(1.0, 0.82, 0.55), emit_strength=0.0),
@@ -57,6 +57,35 @@ M = dict(
     lcd=mat('LCD', (0.05, 0.06, 0.05), 0.2),
     paper=mat('Paper', (0.95, 0.93, 0.88), 0.9),
 )
+
+
+def framed_print(root, file):
+    """Put a real print behind the frame's (empty) glass: the artwork faces get the scan, the opaque glass pane goes."""
+    from craft import decal_mat
+    m = decal_mat('FramedPrint', file, rough=0.62); bpy.context.view_layer.update()
+    for o in list(root.children_recursive):
+        if o.type != 'MESH': continue
+        me = o.data; names = [(s.material.name if s.material else '') for s in o.material_slots]
+        art = {i for i, n in enumerate(names) if 'artwork' in n}
+        keep = {i for i, n in enumerate(names) if n.startswith('hanging_picture_frame_01') and 'artwork' not in n and 'glass' not in n.lower()}
+        print('FRAME', o.name, names)
+        for i in art: me.materials[i] = m
+        vs = [me.vertices[v].co for f in me.polygons if f.material_index in art for v in f.vertices]
+        if vs:
+            lo = [min(v[k] for v in vs) for k in range(3)]; hi = [max(v[k] for v in vs) for k in range(3)]
+            ext = [hi[k] - lo[k] for k in range(3)]; thin = ext.index(min(ext)); up = ext.index(max(ext)); ac = ({0, 1, 2} - {thin, up}).pop()
+            uv = me.uv_layers.active.data; R3 = o.matrix_world.to_3x3()
+            sgn = 1 if (R3 @ Vector([1 if k == ac else 0 for k in range(3)])).y > 0 else -1          # reads left to right from the room
+            upz = 1 if (R3 @ Vector([1 if k == up else 0 for k in range(3)])).z > 0 else -1
+            for f in me.polygons:
+                if f.material_index in art:
+                    for li in f.loop_indices:
+                        c = me.vertices[me.loops[li].vertex_index].co
+                        u, v = (c[ac] - lo[ac]) / ext[ac], (c[up] - lo[up]) / ext[up]
+                        uv[li].uv = (u if sgn > 0 else 1 - u, v if upz > 0 else 1 - v)
+        bm = bmesh.new(); bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in art | keep], context='FACES')
+        bm.to_mesh(me); bm.free()
 
 
 def floorplate():
@@ -654,7 +683,7 @@ def props():
     import_ph('lemon', (2.75, 0.23, 0.9), 1.0)
     import_ph('food_pears_asian_01', (2.68, 0.25, 0.9), 2.0)
     import_ph('mantel_clock_01', (4.0, 2.98, 0.438), 0.0)
-    import_ph('hanging_picture_frame_01', (0.01, 0.55, 1.45), -1.5708)
+    framed_print(import_ph('hanging_picture_frame_01', (0.012, 0.55, 1.372), 1.5708), 'print_hiroshige_cat.jpg')
     # --- dish rack standing in the sink basin, the way small Japanese kitchens use it (Sketchfab, CC-BY: see CREDITS_sketchfab.tsv)
     import_glb('sketchfab/dish_rack/dish_rack.glb', (0.70, 2.90, 0.664), 0.0, 0.8, drop=('Cube',))
     # sink side: dish soap + sponge
