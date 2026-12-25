@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { foodTex, foodGLSL, foodVertGLSL, LAYER } from './foodTextures.js';
 
 /**
  * One physically-based material for all sculptable food.
@@ -45,7 +46,7 @@ vec3 bumpN(vec3 pos, vec3 n, float hgt) {
 export function createDoughMaterial(opts = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, roughness: 0.6, metalness: 0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(1, 0.92, 0.8),
-    clearcoat: 1, clearcoatRoughness: 0.18, specularIntensity: 0.6,
+    clearcoat: 1, clearcoatRoughness: 0.18, specularIntensity: 0.5,
   });
   const u = m.userData.uniforms = {
     uBake: { value: 0 },        // live browning amount
@@ -64,6 +65,11 @@ export function createDoughMaterial(opts = {}) {
     uLemon: { value: 0 },       // 1: lemon flesh drawn per pixel (segments, membranes, juice vesicles)
     uLemonAx: { value: new THREE.Vector4(0, 0, 0, 0.04) },  // axis y, axis z, centre x, half length (volume-local)
     uLemonR: { value: 0.026 },
+    ...foodTex,                 // the scanned surfaces, shared by every piece of food
+    uSkin: { value: LAYER[opts.skin] ?? LAYER.cookie },       // what the oven turns the outside into
+    uInner: { value: LAYER[opts.inner] ?? LAYER.sponge },     // what a bite or a cut shows
+    uSkinK: { value: 1 },       // how strongly the scan reads (smooth-topped shortbread < rustic cookie)
+    uSeed: { value: new THREE.Vector3(Math.random(), Math.random(), Math.random()) },    // no two pieces share a patch
     uSubK: { value: 1 },        // light carried through the body: pale paste and cheesecake glow in their shadows       // 0: a dense set filling (cheesecake, pudding) shows a smooth, creamy cut
   };
   m.onBeforeCompile = (sh) => {
@@ -71,18 +77,25 @@ export function createDoughMaterial(opts = {}) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aCol; attribute vec4 aPaint; attribute vec4 aExt;
-        varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj;
-        uniform float uSpread, uSink; uniform vec3 uCenter;`)
+        varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
+        uniform float uSpread, uSink, uBake, uSkin, uSkinK; uniform vec3 uCenter, uSeed;
+        ${foodVertGLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vCol = aCol; vPaint = aPaint; vExt = aExt; vObj = position;
         transformed.xz = uCenter.xz + (transformed.xz - uCenter.xz) * (1. + uSpread);
-        transformed.y = transformed.y * (1. - uSink * 0.5);`);
+        transformed.y = transformed.y * (1. - uSink * 0.5);
+        vNo = normal;
+        // the crust lifts and splits as it bakes: real relief on the silhouette, not just shading (never on the base)
+        float rise = smoothstep(0.1, 0.6, uBake) * uSkinK * (1. - aExt.y) * (1. - smoothstep(0.2, 0.7, aPaint.a)) * smoothstep(0.0004, 0.002, position.y) * step(aExt.w, 0.4);
+        if (rise > 0.01) transformed += normal * (skinH(uSkin, position + uSeed, normal, 19.) - 0.56) * 0.0011 * rise;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj;
+        varying vec4 vCol; varying vec4 vPaint; varying vec4 vExt; varying vec3 vObj; varying vec3 vNo;
+        uniform mat3 normalMatrix; uniform vec3 uSeed; uniform float uSkin, uInner, uSkinK;
         uniform float uBake, uDone, uSpecks, uWet, uGloss, uSelect, uCrumbStyle, uCrack, uGrain, uPores, uSubK, uLemon, uLemonR; uniform vec4 uLemonAx;
-        float gRough; float gCoat; float gSub; float gHeight; float gChoc;
-        ${noiseGLSL}`)
+        float gRough; float gCoat; float gSub; float gHeight; float gChoc; vec3 gDn;
+        ${noiseGLSL}
+        ${foodGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         {
           vec3 p = vObj;
@@ -94,43 +107,53 @@ export function createDoughMaterial(opts = {}) {
           #define AAF(f) (1. - smoothstep(0.22, 0.55, fw * (f)))
           float n1 = fbm3(p * 700.);
           float n2 = mix(0.5, vn3(p * 2600.), AAF(2600.));
-          // ---- raw dough: soft mottling, tiny vanilla specks, flour dust
-          vec3 alb = raw * (0.94 + 0.12 * (n1 - 0.5));
+          vec3 No = normalize(vNo), ps = p + uSeed;
+          gDn = vec3(0.);
+          float bakeMix = smoothstep(0.0, 0.25, uBake);
+          // ---- raw dough: butter-soft, uneven, sugar grains under the surface, a few vanilla specks
+          Skin sm = skinAt(${LAYER.cream}., ps, No, 21.);
+          vec3 alb = raw * mix(vec3(1.), sm.col, 0.8) * (0.95 + 0.10 * (n1 - 0.5));
           float speck = smoothstep(0.91, 0.97, vn3(p * 1500. + 3.1)) * uSpecks * AAF(1500.);
           alb *= 1. - 0.55 * speck;
-          float rough = mix(0.56 - 0.06 * uGrain, 0.56 + 0.06 * uGrain, n2) - uWet * 0.12;
-          float hgt = ((n1 - 0.5) * 0.00018 + (n2 - 0.5) * 0.00004) * uGrain;
-          // ---- baking: exposure-weighted browning + crackle
-          float b = clamp(uBake * (0.35 + expo * 1.25) + (n1 - 0.5) * 0.08 * uBake, 0., 2.2);
-          vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));
-          vec3 baked = alb * mult;
-          // crackle: few, broad fissures; lines thinner than a pixel fade out instead of aliasing into a grid
-          vec2 cr = cell3(p * 260.);
-          float cw = 0.05 + fw * 260. * 1.5;
-          float crack = (1. - smoothstep(0.0, cw, cr.y)) * (0.05 / cw) * smoothstep(0.15, 0.6, uBake) * uCrack;
-          float bakeMix = smoothstep(0.0, 0.25, uBake);
-          alb = mix(alb, baked * (1. - crack * 0.18), bakeMix);
-          rough = mix(rough, 0.84 + n2 * 0.08, bakeMix);
-          hgt += bakeMix * (crack * -0.00012 + (cr.x - 0.5) * 0.00006);
-          // sugar glints on baked surface
-          float glint = smoothstep(0.975, 0.995, vn3(p * 2200.)) * bakeMix * AAF(2200.) * 0.6;
-          rough = mix(rough, 0.35, glint);
-          // ---- crumb interior revealed by bites
-          if (crumb > 0.01) {
-            float pf = uCrumbStyle > 0.5 ? 480. : 1100.;
-            vec2 pc = cell3(p * pf);
-            float pore = smoothstep(0.45, 0.2, pc.x) * AAF(pf) * uPores;
-            vec3 inner = mix(raw * 0.985, raw * srgb2lin(maillard(0.12 + uDone * 0.18)) / srgb2lin(vec3(.93, .82, .60)) * 1.04, uPores);
-            inner *= 1. - pore * 0.28;
-            inner *= 0.92 + 0.16 * mix(0.5, vn3(p * 2400.), AAF(2400.));
-            alb = mix(alb, inner, crumb);
-            rough = mix(rough, mix(0.42, 0.96, uPores), crumb);
-            hgt = mix(hgt, -pore * 0.0003 + (vn3(p * 2200.) - 0.5) * 0.00022 * AAF(2200.) * mix(0.25, 1., uPores), crumb);
+          float rough = 0.70 + (sm.h - 0.5) * 0.18 + (n2 - 0.5) * 0.10 * uGrain - uWet * 0.16;
+          float hgt = (n1 - 0.5) * 0.00010 * uGrain;
+          gDn = sm.dn * (0.30 + 0.45 * uGrain);
+          // ---- baking: the scanned crust comes up through the dough. Crowns toast first, fissures stay pale and deep
+          if (bakeMix > 0.) {
+            Skin sk = skinAt(uSkin, ps, No, 19.);
+            float cut = smoothstep(0.34, 0.08, sk.h);                               // the splits between the plates
+            float b = clamp(uBake * (0.35 + expo * 1.25) + ((n1 - 0.5) * 0.10 + (sk.h - 0.55) * 0.34 * uSkinK) * uBake, 0., 2.2);
+            vec3 mult = srgb2lin(maillard(b)) / srgb2lin(vec3(.93, .82, .60));
+            vec3 baked = raw * mult * pow(max(sk.col, vec3(0.02)), vec3(1.12 * uSkinK));
+            baked *= mix(vec3(1.), vec3(0.62, 0.47, 0.36), cut * uSkinK * min(uCrack, 1.) * smoothstep(0.15, 0.6, uBake));
+            baked *= 1. - 0.5 * speck;
+            alb = mix(alb, baked, bakeMix);
+            // dry and sandy; buttery patches keep a faint satin
+            rough = mix(rough, 0.93 - (1. - sk.h) * 0.05 - smoothstep(0.5, 0.75, n1) * 0.10, bakeMix);
+            gDn = mix(gDn, sk.dn * (0.75 + 0.55 * uGrain) * uSkinK, bakeMix);
+            hgt *= 1. - bakeMix * 0.6;
           }
-          // ---- flour dust (raw dough only)
-          float fl = flour * smoothstep(0.35, 0.75, mix(0.5, vn3(p * 1800.), AAF(1800.)) * 0.6 + n1 * 0.6) * (1. - bakeMix * 0.85);
-          alb = mix(alb, vec3(0.93, 0.91, 0.86), fl * 0.85);
-          rough = mix(rough, 0.97, fl);
+          // ---- interior revealed by bites and knives: the real cut face, pores shaded, torn webs catching light
+          if (crumb > 0.01) {
+            Skin sc = skinAt(uInner, ps, No, uCrumbStyle > 0.5 ? 17. : 30.);
+            vec3 ratio = mix(vec3(dot(sc.col, vec3(.3333))), sc.col, uInner > 4.5 ? 0.12 : 0.6);   // the sponge scan is cocoa: keep its structure, not its colour
+            float pore = smoothstep(0.42, 0.10, sc.h) * uPores;
+            vec3 inner = mix(raw * 0.985, raw * srgb2lin(maillard(0.12 + uDone * 0.18)) / srgb2lin(vec3(.93, .82, .60)) * 1.06, uPores);
+            inner *= mix(vec3(1.), pow(clamp(ratio, 0.25, 2.2), vec3(0.62)), uPores) * mix(vec3(1.), sm.col, (1. - uPores) * 0.7);
+            inner *= mix(vec3(1.), vec3(0.66, 0.54, 0.43), pore);
+            alb = mix(alb, inner, crumb);
+            rough = mix(rough, mix(0.55, 0.97, uPores), crumb);
+            hgt *= 1. - crumb;
+            gDn = mix(gDn, mix(sm.dn * 0.35, sc.dn * 1.15, uPores), crumb);
+          }
+          // ---- flour: it lies where the surface holds it, in drifts with bare dough between
+          if (flour > 0.004) {
+            Skin pw = skinAt(${LAYER.powder}., ps, No, 34.);
+            float fl = smoothstep(0.62, 0.30, pw.h + 0.5 - flour * 0.95 + (n1 - .5) * 0.5) * smoothstep(0.0, 0.12, flour) * (1. - bakeMix * 0.85);
+            alb = mix(alb, vec3(0.92, 0.89, 0.83) * (0.86 + 0.24 * pw.h), fl * 0.9);
+            rough = mix(rough, 0.98, fl);
+            gDn = mix(gDn, pw.dn * 0.8, fl * 0.8);
+          }
           // ---- lemon flesh: too fine for the voxel colours, so it is drawn here from the fruit's own geometry
           float gLemon = 0.;
           if (uLemon > 0.5 && matId < 0.5) {
@@ -169,10 +192,14 @@ export function createDoughMaterial(opts = {}) {
           // powder (blush, cocoa dust) keeps its soft airbrushed falloff
           float pa = mix(smoothstep(0.32, 0.62, vPaint.a + (n2 - 0.5) * 0.06), vPaint.a, isPowder);
           alb = mix(alb, pc, pa);
-          rough = mix(rough, 0.13 + n2 * 0.05, isChoc * pa);   // tempered chocolate pearls: glassy, a sharp window highlight, black in between
-          rough = mix(rough, 0.48, isIcing * pa);
+          rough = mix(rough, 0.30 + n2 * 0.08, isChoc * pa);   // tempered chocolate: satin, one soft window highlight
+          rough = mix(rough, 0.62 + (sm.h - .5) * 0.12, isIcing * pa);
+          alb *= mix(vec3(1.), sm.col, isIcing * pa * 0.6);
           rough = mix(rough, 0.92, isPowder * pa);
           hgt = mix(hgt, (n2 - 0.5) * 0.00002, (isChoc + isIcing) * pa);
+          gDn = mix(gDn, sm.dn * 0.16, (isChoc + isIcing + isCaramel) * pa);
+          gDn = mix(gDn, vec3(0.), isHoney * pa);
+          gDn *= 1. - gLemon;
           gCoat = isChoc * pa * 0.12 + uGloss * (1. - isChoc * pa);
           gChoc = isChoc * pa;
           // caramel: syrupy amber before the oven, sets darker and glassy after
@@ -190,8 +217,8 @@ export function createDoughMaterial(opts = {}) {
           // it and it breaks into crisp plates, the pale shell showing in the fissures between them
           if (isCraq > 0.01) {
             // the crumble: sugared butter-flour granules in clumps, two sizes, each a little dome with shade between
-            vec2 g1 = cell3(p * 1150. + 7.1), g2 = cell3(p * 2300. + 1.3);
-            float gr = mix(0.5, 1. - g1.x, AAF(1150.)) * 0.62 + mix(0.5, 1. - g2.x, AAF(2300.)) * 0.38;
+            Skin cs = skinAt(0., ps, No, 24.); Skin cg = skinAt(1., ps, No, 34.);
+            float gr = clamp(cs.h * 0.72 + (cg.h - .5) * 0.75 + 0.14, 0., 1.);
             float clump = fbm3(p * 480.);
             // it breaks as the puff grows: small wandering cracks, mostly closed, dark with shade; a few gape onto
             // the paler shell
@@ -212,7 +239,9 @@ export function createDoughMaterial(opts = {}) {
             alb = mix(alb, cq, isCraq);
             float glit = smoothstep(0.86, 0.96, gr) * smoothstep(0.6, 0.9, vn3(p * 1700.)) * AAF(1700.) * bakeMix;   // sugar crystals
             rough = mix(rough, mix(0.9, 0.84 - glit * 0.35, bakeMix), isCraq);
-            hgt = mix(hgt, (gr - 0.5) * 0.00032 + (clump - 0.5) * 0.00018 - fis * 0.0003, isCraq);
+            hgt = mix(hgt, (clump - 0.5) * 0.00016 - fis * 0.0003, isCraq);
+            gDn = mix(gDn, cs.dn * 1.1 + cg.dn * 0.8, isCraq);
+            alb = mix(alb, alb * mix(vec3(1.), cs.col, 0.6), isCraq);
           }
           // cavity darkening (soft, dough scatters light so never pitch black)
           alb *= 1. - cav * 0.45;
@@ -223,6 +252,7 @@ export function createDoughMaterial(opts = {}) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = gRough;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal + normalMatrix * gDn);
         normal = bumpN(-vViewPosition, normal, gHeight);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * 0.035 * gSub * uSubK + vec3(1.0, 0.75, 0.35) * uSelect * 0.06;`)
@@ -238,6 +268,6 @@ export function createDoughMaterial(opts = {}) {
         material.clearcoatRoughness = 0.18;
         #endif`);
   };
-  m.customProgramCacheKey = () => 'dough-v4';
+  m.customProgramCacheKey = () => 'dough-v5';
   return m;
 }

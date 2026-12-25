@@ -73,16 +73,15 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     col *= 1.0 + (paper - 0.5) * uPaperAmt * (0.55 + 0.9 * (1.0 - l));
   }
 
-  // split tone grade (input is linear, post tone-map): cool shadows, warm creamy highlights, no lift
+  // grade: shade leans violet, light leans cream, both by hue rather than by lifting blacks
   float lc = luma(col);
-  col = mix(col, col * uShadowTint, (1.0 - smoothstep(0.0, 0.16, lc)) * 0.3);
-  col = mix(col, col * uHighTint, smoothstep(0.22, 0.9, lc) * 0.3);
-  // gentle filmic S-curve in display space
+  col = mix(col, col * uShadowTint, 1.0 - smoothstep(0.0, 0.22, lc));
+  col = mix(col, col * uHighTint, smoothstep(0.18, 0.85, lc));
+  // a gentle S-curve in display space
   vec3 pc = pow(max(col, 0.0), vec3(1.0 / 2.2));
-  pc = mix(pc, pc * pc * (3.0 - 2.0 * pc), 0.08);
+  pc = mix(pc, pc * pc * (3.0 - 2.0 * pc), 0.2);
   col = pow(pc, vec3(2.2));
   lc = luma(col);
-  col = max(mix(vec3(lc), col, 1.04), 0.0);
 
   // memory mode: faded film, warm, soft
   if (uMemory > 0.001) {
@@ -115,12 +114,12 @@ export class PainterlyEffect extends Effect {
         ['uInk', new Uniform(0)],
         ['uPaperAmt', new Uniform(0)],
         ['uGrain', new Uniform(0.008)],
-        ['uVignette', new Uniform(0.22)],
+        ['uVignette', new Uniform(0.16)],
         ['uTime', new Uniform(0)],
         ['uMemory', new Uniform(0)],
         ['uExposure', new Uniform(1)],
-        ['uShadowTint', new Uniform(new Vector3(0.88, 0.92, 1.05))],
-        ['uHighTint', new Uniform(new Vector3(1.04, 1.0, 0.92))],
+        ['uShadowTint', new Uniform(new Vector3(0.97, 0.93, 1.12))],
+        ['uHighTint', new Uniform(new Vector3(1.02, 1.0, 0.95))],
         ['uPaper', new Uniform(paperTex)],
         ['uRes', new Uniform(new Vector2(1, 1))],
       ]),

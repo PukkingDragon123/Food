@@ -4,6 +4,8 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { RainMaps } from './rainglass.js';
 import { clothWave } from './cloth.js';
+import { SunMotes } from '../fx/motes.js';
+import { finishAll, loadSurfaces } from './surfaces.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 // sun: 24° above the horizon, coming in from the balcony (+x) and a little from the front (-y)
@@ -53,10 +55,10 @@ export class Apartment {
 
   async load() {
     RectAreaLightUniformsLib.init();
-    const [g, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr')]);
+    const [g, bg] = await Promise.all([loadGLTF('/assets/models/apartment.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr'), loadSurfaces(this.engine.renderer)]);
     this.root.add(g.scene);
     this.scene.background = bg;
-    this.scene.backgroundIntensity = 0.6;
+    this.scene.backgroundIntensity = 2.1;            // a bright summer garden: overexposed the way an interior drawing leaves it
     this.scene.backgroundBlurriness = 0.0;
     // the garden's sun sits at 36° in the panorama; this turns it to the balcony side so the
     // window view, the reflection probe and the key light all agree
@@ -105,6 +107,11 @@ export class Apartment {
         this.curtains.push(o);
       }
     });
+    // the flat's palette: painted sage joinery, warm earth-plaster walls, butter enamel, handmade cream tile
+    const PALETTE = { CabinetCream: 0x8fa58c, CabinetCreamShadow: 0x5d6f5e, TileGlaze: 0xe9e6d6, FridgeChampagne: 0xe8d9b8, Wall: 0xe6d8bd, SkirtingWhite: 0x9a7650 };
+    const tinted = new Set();
+    g.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (PALETTE[m.name] && !tinted.has(m)) { tinted.add(m); m.color.set(PALETTE[m.name]); } });
+    finishAll(g.scene);
     this.baked = new URLSearchParams(location.search).has('lm') ? await this._lightmaps(g.scene) : false;
     this._lights();
     if (this.baked) {
@@ -184,46 +191,58 @@ export class Apartment {
 
   _lights() {
     const s = this.scene;
-    // low golden afternoon sun through the balcony door: long warm patches across the floor and
-    // up the back wall, window-frame shadows included. Direction matches the panorama's sun.
-    const sun = this.sun = new THREE.DirectionalLight(0xffd3a0, 3.4);
+    // the key: low golden sun through the balcony door, long patches over floor, table and back wall. Direction
+    // matches the panorama's sun.
+    const sun = this.sun = new THREE.DirectionalLight(0xffcb8c, 4.2);
     const tgt = B(3.6, 1.6, 0.8);
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 12); sun.target.position.copy(tgt);
     sun.castShadow = true;
     Object.assign(sun.shadow.camera, { left: -4.6, right: 4.6, top: 3.4, bottom: -3.4, near: 4, far: 22 });
-    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.015; sun.shadow.radius = 1.6;
+    sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.012; sun.shadow.radius = 1.8;
     s.add(sun, sun.target);
-    // window area lights: the blue sky panels the sun doesn't cover
-    const bal = this.balconyLight = new THREE.RectAreaLight(0xc9d9ee, 3.2, 2.3, 1.95);
+    // the kitchen window behind the table: this is the light food is photographed in, low, warm and from behind, so
+    // crumb, cream and steam glow at their edges
+    const key = this.windowKey = new THREE.SpotLight(0xffe0b4, 17, 0, 0.36, 0.75, 2);
+    key.position.copy(B(0.78, 3.55, 2.02)); key.target.position.copy(B(1.58, 1.32, 0.76)); key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.004; key.shadow.radius = 3.2;
+    Object.assign(key.shadow.camera, { near: 0.6, far: 4 });
+    s.add(key, key.target);
+    // sky through both openings, clearly blue: this is what colours the shade
+    const bal = this.balconyLight = new THREE.RectAreaLight(0xa3c0ff, 3.5, 2.3, 1.95);
     bal.position.copy(B(6.98, 1.6, 1.03)); bal.lookAt(B(3, 1.6, 0.9)); s.add(bal);
-    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xd4e1f0, 6.5, 0.68, 0.62);
+    const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xb8d0ff, 7, 0.68, 0.62);
     kw.position.copy(B(0.7, 3.17, 1.57)); kw.lookAt(B(0.7, 1.5, 1.2)); s.add(kw);
-    // warm pendant over the table (the heart of the room). The shade points down, so its light is a
-    // wide spot: one shadow render a frame instead of a point light's six cube faces.
-    this.pendantBase = 6.4;
-    const pend = this.pendant = new THREE.SpotLight(0xffc98a, this.pendantBase, 0, 1.25, 0.85, 2);
-    pend.position.copy(B(1.6, 1.3, 1.33)); pend.target.position.copy(B(1.6, 1.3, 0.72)); pend.castShadow = true;
-    pend.shadow.mapSize.set(1024, 1024); pend.shadow.bias = -0.0008; pend.shadow.radius = 5;
-    Object.assign(pend.shadow.camera, { near: 0.05, far: 3 });
+    // the pendant: by day a paper lantern with a warm heart, a soft pool on the table (the evening light is lampOn(true, true))
+    this.pendantBase = 1.5;
+    const pend = this.pendant = new THREE.SpotLight(0xffb871, this.pendantBase, 0, 1.25, 1, 2);
+    pend.position.copy(B(1.6, 1.3, 1.33)); pend.target.position.copy(B(1.6, 1.3, 0.72));
     s.add(pend, pend.target);
-    // the shade's spill onto the walls and ceiling (no shadow)
-    const pendFill = this.pendantFill = new THREE.PointLight(0xffd7a8, 0.85, 4, 2);
+    const pendFill = this.pendantFill = new THREE.PointLight(0xffc48a, 0.5, 4, 2);
     pendFill.position.copy(B(1.6, 1.3, 1.45)); s.add(pendFill);
     // one appliance light, moved to whichever interior glows (fridge opened, oven baking)
     const app = this.applianceLight = new THREE.PointLight(0xeaf4ff, 0, 1.2, 2);
     s.add(app);
     this.ovenHeat = 0;
-    // gentle bounce fill so shadows are never dead
-    const hemi = this.hemi = new THREE.HemisphereLight(0xeef0f2, 0x9a7454, 0.14); s.add(hemi);
+    // air: violet-blue from above, honey bounced off the sunlit floor
+    const hemi = this.hemi = new THREE.HemisphereLight(0x9cb0f2, 0xd79a62, 0.45); s.add(hemi);
     this.lampOn(true);
+    // visible sunbeams through the two openings, and dust turning in them
+    const kdir = key.position.clone().sub(key.target.position).normalize();
+    s.userData.shafts = [[
+      { dir: SUN_DIR, axis: 'x', at: 6.95, across: [-2.78, -0.42], y: [0.1, 2.04], color: new THREE.Color(1.0, 0.72, 0.42).multiplyScalar(1.5), bar: [-1.6, 0.035] },
+      { dir: kdir, axis: 'z', at: -3.18, across: [0.38, 1.02], y: [1.27, 1.88], color: new THREE.Color(1.0, 0.86, 0.66).multiplyScalar(1.1), bar: [0.7, 0.016] },
+    ], 0.085];
+    this.motes = new SunMotes(s.userData.shafts[0], this.engine.lite ? 200 : 900);
+    s.add(this.motes.points);
   }
 
-  lampOn(on) {
+  lampOn(on, evening = false) {
     this.lamp = on;
+    this.pendantBase = evening ? 6.4 : 1.5;
     this.pendant.intensity = on ? this.pendantBase : 0;
-    this.pendantFill.intensity = on ? 0.85 : 0;
+    this.pendantFill.intensity = on ? (evening ? 0.85 : 0.5) : 0;
     if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
-    if (this.washi) this.washi.emissiveIntensity = on ? 0.55 : 0;
+    if (this.washi) this.washi.emissiveIntensity = on ? 0.9 : 0;
   }
 
   _hinges() {
@@ -314,6 +333,7 @@ export class Apartment {
     if (this.clockHands) this._clockUpdate();
     this.rainMaps?.update(dt, this.rain);
     this.curtainUniforms.uTime.value = this.time;
+    this.motes?.update(dt, this.engine);
     for (const h of Object.values(this.hinges)) h.update(dt);
     const fd = this.hinges.Fridge_Door, app = this.applianceLight;
     const fridge = fd && (fd.open || fd.angle > 0.01);

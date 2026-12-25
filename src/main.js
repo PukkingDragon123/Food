@@ -12,6 +12,7 @@ import { runLab } from './dev/lab.js';
 import { Hedgehog } from './world/hedgehog.js';
 import { Cafe } from './world/cafe.js';
 import { Menu } from './ui/menu.js';
+import { loadFoodTextures } from './food/foodTextures.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
@@ -37,7 +38,7 @@ const veil = document.createElement('div'); veil.id = 'veil'; document.getElemen
 const fadeVeil = (on, secs) => new Promise((res) => { veil.style.setProperty('--veil', `${secs}s`); veil.classList.toggle('on', on); setTimeout(res, secs * 1000); });
 
 async function boot() {
-  await Promise.all([audio.init(), profile.load(), document.fonts.ready]);
+  await Promise.all([audio.init(), profile.load(), document.fonts.ready, loadFoodTextures(engine.renderer)]);
   const apt = game.apartment = new Apartment(engine, audio, input);
   // Hana stays off set until she is good enough to be seen (dev: ?hana)
   const hh = game.hedgehog = params.has('hana') ? await new Hedgehog(engine).load() : null;

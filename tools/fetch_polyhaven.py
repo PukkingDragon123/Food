@@ -6,7 +6,7 @@ HDRIs    -> outdir/hdri/<name>_<res>.hdr
 """
 import json, os, sys, urllib.request
 
-UA = {'User-Agent': 'CrumbcraftAssetFetcher/1.0'}
+UA = {'User-Agent': 'GameAssetResearch/1.0 (generic client)'}
 
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=180) as r:

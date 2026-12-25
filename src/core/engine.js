@@ -1,10 +1,12 @@
+import './shading.js';
 import * as THREE from 'three';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode,
+  EffectComposer, RenderPass, EffectPass, BloomEffect,
   SMAAEffect, SMAAPreset, DepthOfFieldEffect,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { PainterlyEffect } from './painterly.js';
+import { FilmCurve, SunShafts } from './grade.js';
 import { isAwake } from './activity.js';
 
 /** Renderer + post stack + main loop. Single shared engine for every scene. */
@@ -39,15 +41,16 @@ export class Engine {
 
     const ao = this.ao = new N8AOPostPass(this.scene, this.camera, 2, 2);
     Object.assign(ao.configuration, {
-      aoRadius: 0.22, distanceFalloff: 0.35, intensity: 2.2, color: new THREE.Color(0x1a0f08),
+      aoRadius: 0.22, distanceFalloff: 0.35, intensity: 2.2, color: new THREE.Color(0x3a1f1c),   // creases go plum-brown, never black
       halfRes: true, depthAwareUpsampling: true, aoSamples: 12, denoiseSamples: 8, denoiseRadius: 10, gammaCorrection: false,
     });
     if (!this.lite) comp.addPass(ao);
 
     this.dof = new DepthOfFieldEffect(this.camera, { focusDistance: 1.0, focusRange: 0.6, bokehScale: 0.0, resolutionScale: 0.75 });
-    this.bloom = new BloomEffect({ intensity: 0.1, luminanceThreshold: 0.92, luminanceSmoothing: 0.15, mipmapBlur: true, radius: 0.5 });   // only true highlights glow
-    this.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-    comp.addPass(this.lite ? new EffectPass(this.camera, this.tone) : new EffectPass(this.camera, this.dof, this.bloom, this.tone));
+    this.bloom = new BloomEffect({ intensity: 0.32, luminanceThreshold: 1.0, luminanceSmoothing: 0.5, mipmapBlur: true, radius: 0.62 });   // windows and sunlit edges breathe; nothing in shade ever blurs
+    this.shafts = new SunShafts(this.camera);
+    this.tone = new FilmCurve();
+    comp.addPass(this.lite ? new EffectPass(this.camera, this.tone) : new EffectPass(this.camera, this.shafts, this.dof, this.bloom, this.tone));
 
     const paper = new THREE.TextureLoader().load('/assets/ui/paper_grain.png');
     this.painterly = new PainterlyEffect(paper);
@@ -73,6 +76,8 @@ export class Engine {
     this.renderPass.mainCamera = camera;
     this.ao.scene = scene;
     this.ao.camera = camera;
+    this.shafts.camera = camera;
+    this.shafts.set(...(scene.userData.shafts || [[], 0]));
     if (this.ao.configuration) this.ao.configuration.screenSpaceRadius = false;
   }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { clothWave } from './cloth.js';
+import { finishAll, loadSurfaces } from './surfaces.js';
 
 /**
  * The title screen: a sunlit window seat in a small kissaten (tools/blender/build_cafe.py).
@@ -120,7 +121,7 @@ export class Cafe {
 
   async load() {
     RectAreaLightUniformsLib.init();
-    const [g, bg] = await Promise.all([loadGLTF('/assets/models/cafe.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr')]);
+    const [g, bg] = await Promise.all([loadGLTF('/assets/models/cafe.glb'), loadHDR('/assets/hdri/chinese_garden_2k.hdr'), loadSurfaces(this.engine.renderer)]);
     const s = this.scene;
     s.add(g.scene);
     s.background = bg;
@@ -152,6 +153,7 @@ export class Cafe {
         m.envMapIntensity = 1.3;
       }
     });
+    finishAll(g.scene);
     const P = (n) => (this.nodes[n] ? this.nodes[n].getWorldPosition(new THREE.Vector3()) : new THREE.Vector3());
     this.cam = { pos: CAFE_VIEW.pos.clone(), target: CAFE_VIEW.target.clone(), fov: CAFE_VIEW.fov, push: CAFE_VIEW.push.clone(), pushTarget: CAFE_VIEW.pushTarget.clone() };
     this.hanaSpot = P('Cafe_HanaSpot');
