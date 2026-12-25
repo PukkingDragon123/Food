@@ -10,14 +10,17 @@ import { yaw, TABLE_Y } from './kitchen.js';
 /**
  * Seal nerikiri (あざらし練り切り). Sweet white bean paste comes out of its jar onto the board, is kneaded
  * smooth, pinched into 25 g pieces, and each piece is rolled into a round mochi of a seal with a tiny
- * pinched muzzle. Cocoa-tinted paste draws the sleepy eyes and the nose. Nothing is baked: the paste
+ * pinched muzzle. A spoon of black sesame turns the rest grey, and that becomes penguin chicks: a pear of paste
+ * with a dark cap, a white heart of a face, a beak and two flippers. Cocoa-tinted paste draws the sleepy eyes and the nose. Nothing is baked: the paste
  * stays soft, matte and a little satiny, which is exactly how the real thing looks.
  */
 const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const PASTE = [252, 250, 246];
 const PASTE_DENSITY = 1.3;            // g/cm3, shiro-an kneaded with a little gyuhi
-const SCOOP_G = 100, PIECE_G = 25, PIECES = 3;
+const SCOOP_G = 150, PIECE_G = 25, PIECES = 3;
+const CHICK_G = 19, CHICKS = 3, CNY = 72;      // penguin chicks: lighter, taller
+const GREY = [172, 170, 177], CAP = [66, 64, 73], FACE_WHITE = [250, 248, 245];
 const PH = 0.00058, PN = 72, PNY = 58, PHALF = ((PN - 1) * PH) / 2;   // one piece: 4 cm square, 3.3 cm tall
 
 /** Bean paste is not cookie dough: no vanilla specks, no flour, a satin skin instead of a wet one. */
@@ -53,7 +56,7 @@ export async function phaseScoop(s) {
     s.audio.play('wood_tap', { vol: 0.25, rate: 1.3 });
   }
   const paste = jar.parts.ShiroAn_Paste;
-  s.say('Scoop out about a hundred grams.', '100gくらいすくって');
+  s.say('Scoop out about a hundred and fifty grams.', '150gくらいすくって');
   h = s.hint('scoop', 'すくう', () => jar.getWorldPosition(new V3()).add(new V3(0, 0.09, 0)), { circle: 40 });
   await clickOn(s, () => rayHit(s, paste ? [paste] : [jar.body]));
   h.remove();
@@ -91,18 +94,18 @@ export async function phaseScoop(s) {
 }
 
 // ------------------------------------------------------------------ divide
-async function spawnPiece(s, at, slot, g = PIECE_G, seed = 1) {
+async function spawnPiece(s, at, slot, g = PIECE_G, seed = 1, kind = 'seal') {
   const tray = s.k.p.Tray;
-  const ck = new DoughVolume([PN, PNY, PN], PH);
+  const ck = new DoughVolume([PN, kind === 'penguin' ? CNY : PNY, PN], PH);
   const holder = new THREE.Group();
   holder.position.copy(at);
   s.k.scene.add(holder);
   holder.add(ck.group);
   ck.group.position.set(-PHALF, 0, -PHALF);
   const r = ballR(g);
-  await ck.create([{ op: 'ball', c: [PHALF, r * 0.62, PHALF], r: [r * 1.05, r * 0.66, r], color: s.state.dough?.color || PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed }]);
+  await ck.create([{ op: 'ball', c: [PHALF, r * 0.62, PHALF], r: [r * 1.05, r * 0.66, r], color: kind === 'penguin' ? GREY : s.state.dough?.color || PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed }]);
   pasteLook(ck);
-  const cookie = { vol: ck, holder, shape: 'seal' };
+  const cookie = { vol: ck, holder, shape: kind };
   slot.used = true;
   const tq = tray.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw((Math.random() - 0.5) * 30));
   await arc(holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq }), { dur: 0.7, height: 0.1, squash: 0.12 });
@@ -113,6 +116,7 @@ async function spawnPiece(s, at, slot, g = PIECE_G, seed = 1) {
 }
 
 const SLOTS = [3, 4, 5];   // the middle row of the tray
+const CHICK_SLOTS = [6, 7, 8];
 
 export async function phaseDivide(s) {
   const k = s.k, v = s.sheet;
@@ -138,6 +142,44 @@ export async function phaseDivide(s) {
     const c = await piece;
     if (i === 0) s.say('Like that. A bit of a stretch as it lets go.', 'そう。ちぎるとき少しのびるでしょ');
     c.weight = PIECE_G;
+  }
+  // black sesame through the rest: a dab, then fold and press until the streaks are gone
+  const kg = k.p.KuroGoma;
+  s.say('Now the penguins. A dab of black sesame in what is left.', 'つぎはペンギン。残りに黒ごまを少し');
+  if (kg) {
+    h = s.hint('black sesame paste', '黒ごまペースト', () => kg.getWorldPosition(new V3()).add(new V3(0, 0.12, 0)), { circle: 40 });
+    await s.click(kg, 'black sesame paste', '黒ごまペースト');
+    h.remove();
+    const home = { pos: kg.position.clone(), quat: kg.quaternion.clone() };
+    const over = s.sheetPivot.position.clone().add(new V3(0.03, 0.10, -0.01)), tip = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 1.15);
+    const lid = kg.parts?.KuroGoma_Lid || kg.parts?.ShiroAn_Lid;
+    if (lid) lid.visible = false;
+    await arc(kg, { pos: over, quat: tip }, { dur: 0.8, height: 0.06, squash: 0 });
+    s.audio.play('squeeze', { vol: 0.4, rate: 0.8 });
+    const top = v.top || 0.03;
+    await v.ops([{ op: 'ball', c: [SHALF - 0.006, Math.max(0.02, top - 0.001), SHALF], r: [0.0105, 0.005, 0.009], color: [44, 41, 40], k: 0.004, lump: 0.0008, seed: 4 }]);
+    squash(s.sheetPivot, 0.08, 0.35);
+    await arc(kg, home, { dur: 0.8, height: 0.06, squash: 0.02 });
+    if (lid) lid.visible = true;
+  }
+  s.say('Fold it through. Streaky is fine. Then it is not.', 'まぜこんで。しましまが消えるまで');
+  h = s.hint('fold and press', 'たたんで押す', () => s.sheetPivot.position.clone().add(new V3(0.03, 0.035, 0.02)), { offset: [20, -30] });
+  for (const t of [0.28, 0.5, 0.76, 1]) {
+    await clickOn(s, () => rayHit(s, [v.mesh]));
+    h?.remove(); h = null;
+    s.audio.play('knead', { vol: 0.55, rate: 0.9 + t * 0.2 });
+    await v.ops([{ op: 'tint', color: GREY, t, seed: 3 }, { op: 'press', c: [SHALF + (Math.random() - 0.5) * 0.02, 0, SHALF], r: 0.04, amt: 0.25, floor: 0 }, { op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0009 }]);
+    squash(s.sheetPivot, 0.16, 0.45);
+  }
+  s.say('Penguin grey. Three little pieces.', 'ペンギン色。小さく3つ');
+  for (let i = 0; i < CHICKS; i++) {
+    const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
+    s.audio.play('squeeze', { vol: 0.4, rate: 1.3 + i * 0.08 });
+    const pL = boardLocal(v, hit.point), piece = spawnPiece(s, hit.point.clone(), slots[CHICK_SLOTS[i]], CHICK_G, i * 11 + 60, 'penguin');
+    await v.ops([{ op: 'carve', a: [pL.x, pL.y - 0.006, pL.z], b: [pL.x, pL.y + 0.006, pL.z], r: 0.015, k: 0.005 }]);
+    await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0007 }, { op: 'smooth', c: [SHALF, 0.008, SHALF], r: 0.06, s: 0.3 }]);
+    squash(s.sheetPivot, 0.12, 0.45);
+    (await piece).weight = CHICK_G;
   }
   // what is left goes back in the jar for another day
   const g = s.sheetPivot;
@@ -177,7 +219,34 @@ function sealParts(c, { muzzle = false } = {}) {
   }
   return { op: 'morph', parts: ps, base: [o.x, 0, o.z], floor: 0.0004, lump: 0.00018, seed: w.seed };
 }
-const morphTo = (c, opts, t) => c.vol.ops([{ ...sealParts(c, opts), t }]);
+const morphTo = (c, opts, t) => c.vol.ops([{ ...(c.shape === 'penguin' ? chickParts(c) : sealParts(c, opts)), t }]);
+
+/** a penguin chick's form: a low pear with a round head sunk into its shoulders. Everything on it is measured from here */
+const chickP = (c, a, b, y) => {
+  const f = c.face || new V3(0, 0, 1), l = new V3().crossVectors(UP, f).normalize(), q = MM * c.var.s;
+  return c.base.clone().addScaledVector(f, a * q).addScaledVector(l, b * q).setY(y * q);
+};
+function chickParts(c) {
+  const f = c.face || new V3(0, 0, 1), q = c.var.s;
+  const part = (a, y, r, k) => ({ c: chickP(c, a, 0, y).toArray(), r: r.map((x) => x * MM * q), ax: axes(f), k: k * MM });
+  return { op: 'morph', keep: false, parts: [part(0, 11.6, [12.3, 11.7, 12.7], 0), part(0, 4.2, [10.4, 4.2, 10.8], 3), part(1.6, 12.4, [11.4, 9, 10.4], 4), part(0.9, 25.6, [7.8, 7.3, 8.0], 5)],
+    base: [c.base.x, 0, c.base.z], floor: 0.0004, lump: 0.00016, seed: c.var.seed };
+}
+/** the chick's pieces, thin sheets and crumbs of coloured paste pressed on in order: cap, face, peak, flippers, beak, eyes */
+async function dressChick(s, c, animate) {
+  const f = c.face, l = new V3().crossVectors(UP, f).normalize(), q = MM * c.var.s, P = (a, b, y) => chickP(c, a, b, y).toArray();
+  const R = (...r) => r.map((x) => x * q), dark = CAP, wh = FACE_WHITE;
+  const steps = [
+    [{ op: 'ball', c: P(-0.15, 0, 27.2), r: R(8.15, 7.1, 8.3), ax: axes(f), color: dark, k: 0.0005, lump: 0.0001, seed: 5 }],
+    [-1, 1].map((b) => ({ op: 'ball', c: P(4.2, b * 2.95, 24.9), r: R(4.95, 4.5, 4.4), ax: axes(f.clone().addScaledVector(l, b * 0.35)), color: wh, k: 0.0005, lump: 0.0001, seed: 7 + b }))
+      .concat([{ op: 'add', a: P(5.7, 0, 31.5), b: P(7.7, 0, 28.3), r: 0.8 * q, paint: [96, 93, 103, 255], mat: 3, k: 0.0004 }]),
+    [-1, 1].map((b) => ({ op: 'ball', c: P(-0.4, b * 12.5, 14.4), r: R(6.9, 1.5, 3.7), ax: axes(new V3(0, -0.9, 0).addScaledVector(l, b * (0.42 + c.var.wing)).addScaledVector(f, -0.12)), color: [158, 156, 164], k: 0.0009, lump: 0.0001, seed: 12 + b })),
+    [{ op: 'add', a: P(8.4, 0, 24.6), b: P(10.2, 0, 24.0), r: 0.68 * q, color: [44, 42, 46], paint: [40, 38, 42, 255], mat: 3, k: 0.0004 }],
+  ];
+  for (const ops of steps) { await c.vol.ops(ops); if (animate) { s.audio.play('squeeze', { vol: 0.16, rate: 2 + Math.random() * 0.3 }); await wait(0.16); } }
+  const eyes = [-1, 1].map((b) => side(c, f.clone().applyAxisAngle(UP, b * 0.40), 26.0 * q, chickP(c, 0.9, 0, 26))).filter(Boolean);
+  await c.vol.ops(eyes.map((h) => ({ op: 'ball', c: h.p.clone().addScaledVector(h.n, -0.0002).toArray(), r: R(0.74, 0.78, 0.74), color: [20, 18, 18], paint: [12, 10, 10, 255], mat: 1, k: 0.0002, lump: 0 })));
+}
 
 /** Roll it between the palms into a ball, set it down: it settles into a round mochi. */
 async function rollSeal(s, c, rng = Math.random) {
@@ -190,7 +259,7 @@ async function rollSeal(s, c, rng = Math.random) {
   }, ease.inOut);
   await c.vol.ops([{ op: 'regather', c: [PHALF, 0, PHALF], lump: 0.0002 }]);
   c.base = new V3(PHALF, 0, PHALF);
-  c.var = { h: 0.96 + rng() * 0.07, len: 0.97 + rng() * 0.07, seed: rng() * 50 };
+  c.var = { h: 0.96 + rng() * 0.07, len: 0.97 + rng() * 0.07, seed: rng() * 50, s: 1.0 + rng() * 0.05, wing: rng() * 0.25 };
   await morphTo(c, {}, 0.55);
   await lift;
   h.position.y = y0; h.quaternion.copy(q0);
@@ -220,6 +289,7 @@ async function pinchMuzzle(s, c, face) {
   await morphTo(c, { muzzle: true }, 0.45);
   s.audio.play('squeeze', { vol: 0.18, rate: 2.1 });
   await morphTo(c, { muzzle: true }, 1);
+  if (c.shape === 'penguin') await dressChick(s, c, !s.skipping);
   c.muzzled = true; c.busy = false;
 }
 
@@ -242,7 +312,7 @@ export async function phaseSealShape(s) {
   const of = (m) => cs.find((c) => c.vol.mesh === m);
   const above = (c) => () => c.holder.getWorldPosition(new V3()).add(new V3(0, 0.032, 0));
   let h = s.hint('click: roll it round', 'クリックで丸める', above(cs[0]), { offset: [30, -36], life: 6 });
-  let hFace = null, finished = false, told = false;
+  let hFace = null, finished = false;
   const offIn = s.input.on((t) => {
     if (t !== 'down') return;
     const hit = rayHit(s, meshes());
@@ -258,7 +328,8 @@ export async function phaseSealShape(s) {
       hFace?.remove(); hFace = null;
       const f = toLocal(c.vol, hit.point).sub(c.base).setY(0);
       pinchMuzzle(s, c, f.lengthSq() > 1e-8 ? f : new V3(0, 0, 1)).then(() => {
-        if (!told) { told = true; s.say('There. A seal. Do the others.', 'あざらしだ。ほかのもね'); }
+        const first = c.shape === 'penguin' ? 'toldP' : 'told';
+        if (!s.state[first]) { s.state[first] = true; if (first === 'told') s.say('There. A seal. Do the others.', 'あざらしだ。ほかのもね'); else s.say('Cap, face, beak, flippers. It is judging you already.', 'ぼうし、かお、くちばし、はね。もう見られてる'); }
       });
     }
   });
@@ -334,24 +405,28 @@ export async function skipSeal(s, ph) {
   tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
   k.scene.attach(tray);
   const slots = traySlots(s);
-  for (let i = 0; i < PIECES; i++) {
-    const ck = new DoughVolume([PN, PNY, PN], PH);
+  const ALL = [...SLOTS, ...CHICK_SLOTS];
+  for (let i = 0; i < PIECES + CHICKS; i++) {
+    const chick = i >= PIECES, g = chick ? CHICK_G : PIECE_G;
+    const ck = new DoughVolume([PN, chick ? CNY : PNY, PN], PH);
     const holder = new THREE.Group();
     holder.add(ck.group); ck.group.position.set(-PHALF, 0, -PHALF);
-    tray.add(holder); holder.position.copy(slots[SLOTS[i]].local); holder.quaternion.copy(yaw(i * 23 - 20));
-    slots[SLOTS[i]].used = true;
-    const rr = ballR(PIECE_G);
-    await ck.create([{ op: 'ball', c: [PHALF, rr * 0.62, PHALF], r: [rr * 1.05, rr * 0.66, rr], color: PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: i * 13 + 5 }]);
+    tray.add(holder); holder.position.copy(slots[ALL[i]].local); holder.quaternion.copy(yaw(i * 23 - 20));
+    slots[ALL[i]].used = true;
+    const rr = ballR(g);
+    await ck.create([{ op: 'ball', c: [PHALF, rr * 0.62, PHALF], r: [rr * 1.05, rr * 0.66, rr], color: chick ? GREY : PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: i * 13 + 5 }]);
     pasteLook(ck);
-    s.state.cookies.push({ vol: ck, holder, shape: 'seal', weight: PIECE_G });
+    s.state.cookies.push({ vol: ck, holder, shape: chick ? 'penguin' : 'seal', weight: g });
   }
   s.sheetPivot.visible = false;
   if (idx <= order.indexOf('shape')) return;
   let seed = 21;
   const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  s.skipping = true;
   for (const c of s.state.cookies) await autoSeal(s, c, rng);
+  s.skipping = false;
   if (idx <= order.indexOf('decorate')) return;
-  for (const c of s.state.cookies) await sealFace(s, c);
+  for (const c of s.state.cookies) if (c.shape === 'seal') await sealFace(s, c);
 }
 
 export { pasteLook };

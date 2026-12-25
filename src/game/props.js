@@ -112,14 +112,14 @@ export class PropKit {
     if (!g) return;
     const glass = new THREE.MeshPhysicalMaterial({
       // opal-blue pressed glass: mostly milky, a little light comes through the thin centre
-      color: new THREE.Color().setRGB(0.47, 0.7, 0.9, THREE.SRGBColorSpace), roughness: 0.22, metalness: 0,
-      transmission: 0.3, thickness: 0.003, ior: 1.5, attenuationColor: new THREE.Color().setRGB(0.55, 0.78, 0.94, THREE.SRGBColorSpace),
+      color: new THREE.Color().setRGB(0.27, 0.58, 0.74, THREE.SRGBColorSpace), roughness: 0.22, metalness: 0,
+      transmission: 0.3, thickness: 0.003, ior: 1.5, attenuationColor: new THREE.Color().setRGB(0.36, 0.68, 0.82, THREE.SRGBColorSpace),
       attenuationDistance: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.2,
     });
     // sugar-crusted jelly: a frosted skin over a clear, faintly aqua body
     // (drawn without transmission: seen through each other, the glass plate would vanish behind them)
-    const kohaku = [[0.62, 0.88, 0.90], [0.80, 0.94, 0.95], [0.66, 0.80, 0.93], [0.72, 0.92, 0.86]].map((c, i) => {
-      const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...c, THREE.SRGBColorSpace), roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.35, transparent: true, opacity: 0.93, envMapIntensity: 1.2 });
+    const kohaku = [[0.55, 0.85, 0.85], [0.80, 0.94, 0.94], [0.62, 0.84, 0.90], [0.62, 0.90, 0.84]].map((c, i) => {
+      const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...c, THREE.SRGBColorSpace), roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.4, transparent: true, opacity: 0.86, envMapIntensity: 1.2 });
       m.onBeforeCompile = (sh) => {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKo = position;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
@@ -128,14 +128,14 @@ export class PropKit {
           float kn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
             return mix(mix(mix(kh(i), kh(i + vec3(1,0,0)), f.x), mix(kh(i + vec3(0,1,0)), kh(i + vec3(1,1,0)), f.x), f.y), mix(mix(kh(i + vec3(0,0,1)), kh(i + vec3(1,0,1)), f.x), mix(kh(i + vec3(0,1,1)), kh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
           .replace('#include <color_fragment>', `#include <color_fragment>
-          gCr = smoothstep(0.35, 0.8, kn(vKo * 420.) * .6 + kn(vKo * 2100.) * .4);                      // the dried sugar crust, thick here, thin there
+          gCr = smoothstep(0.25, 0.95, kn(vKo * 240.) * .5 + kn(vKo * 1100.) * .2 + kn(vKo * 3600.) * .3);                      // the dried sugar crust, thick here, thin there
           float deep = kn(vKo * 190. + 4.);
-          diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.72, 1.0, deep), vec3(0.90, 0.95, 0.95), gCr * 0.55);`)
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.22, 0.8, gCr);')
+          diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.84, 1.04, deep), vec3(0.86, 0.95, 0.94), gCr * 0.34);`)
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.38, 0.72, gCr);')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance += diffuseColor.rgb * (0.16 + 0.22 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.));   // light held inside the jelly, brightest along the edges`);
+          totalEmissiveRadiance += diffuseColor.rgb * (0.17 + 0.42 * pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.));   // light held inside the jelly, brightest along the edges`);
       };
-      m.customProgramCacheKey = () => 'kohaku-v2'; return m;
+      m.customProgramCacheKey = () => 'kohaku-v4'; return m;
     });
     let nk = 0;
     g.scene.traverse((o) => {

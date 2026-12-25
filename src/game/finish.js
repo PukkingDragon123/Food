@@ -56,7 +56,8 @@ function arrange(s, plate, P, from) {
     spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
   } else if (cookies.some((c) => c.face)) {
     spots.length = 0;
-    if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
+    if (s.recipe === 'seal' && cookies.length > 3) for (const [x, z] of [[-0.047, 0.004], [-0.024, 0.030], [-0.017, -0.010], [0.018, 0.019], [0.047, 0.002], [0.020, -0.024]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
+    else if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
     else {
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3; spots.push({ x: Math.cos(a) * R, z: Math.sin(a) * R, lift: 0, tilt: 0, yaw: 0 }); }
       spots.push({ x: 0.003, z: 0.002, lift: 0, tilt: 0, yaw: 0 });
@@ -120,8 +121,8 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', tartgrape: 'マスカットのくまタルト', tartmango: 'マンゴーひよこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
-        const sp = spots[n++];
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', penguin: 'ペンギン', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', tartgrape: 'マスカットのくまタルト', tartmango: 'マンゴーひよこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+        const sp = spots[s.recipe === 'seal' ? (n++, cookies.indexOf(c)) : n++];      // seals on their side of the ice, penguins on theirs
         if (!sp) return;
         k.lifts.delete(c.holder);
         const goal = seat(c, sp);
@@ -175,11 +176,11 @@ async function scatterKohaku(s, plate, auto = false) {
   const rc = new THREE.Raycaster();
   const seals = s.state.plated.map((c) => plate.worldToLocal(c.holder.getWorldPosition(new THREE.Vector3())));
   const spots = [];
-  for (let tries = 0; spots.length < Math.min(10, shards.length) && tries < 400; tries++) {
-    const a = Math.random() * Math.PI * 2, r = 0.03 + Math.random() * 0.042;
+  for (let tries = 0; spots.length < Math.min(14, shards.length) && tries < 900; tries++) {
+    const a = Math.random() * Math.PI * 2, r = 0.012 + Math.sqrt(Math.random()) * 0.068;
     const p = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r);
-    if (seals.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.026)) continue;
-    if (spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.012)) continue;
+    if (seals.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < (spots.length < 9 ? 0.0235 : 0.019))) continue;
+    if (spots.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < (spots.length < 9 ? 0.0165 : 0.010))) continue;
     spots.push(p);
   }
   body.updateWorldMatrix(true, false);

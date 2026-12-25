@@ -72,7 +72,7 @@ wall_out = [(-2.1, 0.0), (2.1, 0.0), (2.1, H), (-2.1, H)]
 hole = [(WX0, WZ0), (WX1, WZ0), (WX1, WZ1), (WX0, WZ1)][::-1]
 slab('Cafe_WallBack', wall_out, 0.14, at=(0.0, WY, 0.0), plane='XZ', mat_=M['plaster'], holes=[hole], uv=1.4)
 # side wall (left) and a short return on the right so the corner reads as a room
-slab('Cafe_WallLeft', [(-2.4, 0.0), (WY, 0.0), (WY, H), (-2.4, H)], 0.14, at=(-2.1, 0.0, 0.0), plane='YZ', mat_=M['plaster'], uv=1.4)
+slab('Cafe_WallLeft', [(-2.4, 0.0), (WY, 0.0), (WY, H), (-2.4, H)], 0.14, at=(-2.24, 0.0, 0.0), plane='YZ', mat_=M['plaster'], uv=1.4)
 # wainscot: vertical boards with a capping rail, below the sill and along the left wall
 WZ = 0.86
 import random
@@ -193,7 +193,6 @@ import_ph('jug_01', (-1.98, -0.42, 1.49), rot=1.2, scale=(0.75,) * 3)
 import_ph('wooden_bowl_01', (-1.97, 0.02, 1.49), rot=0.3, scale=(0.6,) * 3)
 import_ph('ceramic_vase_01', (-1.98, 0.3, 1.49), rot=0.0, scale=(0.42,) * 3)
 import_ph('potted_plant_02', (1.55, 0.55, 0.0), rot=2.4, scale=(1.0,) * 3)
-import_ph('ceramic_vase_01', (-0.62, WY + 0.0, WZ0), rot=0.7, scale=(0.3,) * 3)    # a little vase on the sill
 for nm, x, sc, ro in (('potted_plant_01', 0.03, 0.24, 0.4), ('potted_plant_04', 0.5, 0.16, 1.9)):     # greenery against the light
     pr = import_ph(nm, (0.0, 0.0, 0.0), rot=ro)
     if pr:

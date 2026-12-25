@@ -125,9 +125,10 @@ const OPS = {
   ball(v, o) { // {c:[x,y,z], r:[rx,ry,rz], color:[r,g,b], lump, k, seed, flatBottom, grit, ruffle}
     const [cx, cy, cz] = o.c, [rx, ry, rz] = o.r, k = o.k ?? 0.004, lump = o.lump ?? 0.002, sd = o.seed ?? 1;
     const m = Math.max(rx, ry, rz) + k + lump * 2 + (o.ruffle ?? 0);
-    const fb = o.flatBottom ?? null;
+    const fb = o.flatBottom ?? null, a = o.ax;                       // ax: nine numbers, the ellipsoid's own axes
     v.each(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (n, x, y, z) => {
-      let d = sdEllipsoid(x - cx, y - cy, z - cz, rx, ry, rz) + fbm(x * 90 + sd, y * 90, z * 90) * lump + vnoise(x * 400, y * 400 + sd, z * 400) * lump * 0.18;
+      const ex = x - cx, ey = y - cy, ez = z - cz;
+      let d = (a ? sdEllipsoid(ex * a[0] + ey * a[1] + ez * a[2], ex * a[3] + ey * a[4] + ez * a[5], ex * a[6] + ey * a[7] + ez * a[8], rx, ry, rz) : sdEllipsoid(ex, ey, ez, rx, ry, rz)) + fbm(x * 90 + sd, y * 90, z * 90) * lump + vnoise(x * 400, y * 400 + sd, z * 400) * lump * 0.18;
       if (o.grit) d += (fbm(x * 420 + sd, y * 420, z * 420 - sd) + Math.max(0, vnoise(x * 760 - sd, y * 760, z * 760)) * 0.8) * o.grit;   // crumbly clumps
       if (o.ruffle) d += (Math.abs(vnoise(x * 260 + sd, y * 260 - sd, z * 260)) * 1.6 - 0.6) * o.ruffle;   // whipped cream: ridged curls bulge, creases sink
       if (fb !== null) d = smax(d, fb - y, 0.006);
@@ -146,6 +147,15 @@ const OPS = {
         }
       }
       v.d[n] = nd;
+    });
+  },
+  /** A colour kneaded through the whole lump: streaks first, even at the end. {color, t 0..1, seed} */
+  tint(v, o) {
+    const sd = o.seed ?? 1, C = o.color;
+    v.each(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (n, x, y, z) => {
+      const w0 = fbm(x * 45 + sd, y * 45, z * 45) * 2.4, m = 0.5 + 0.5 * Math.sin((x * 0.7 + z) * 330 + y * 260 + w0 * 3.1);
+      const w = clamp((o.t * 1.7 - m) / 0.6, 0, 1) * 0.85;
+      for (let c = 0; c < 3; c++) v.col[n * 3 + c] += (C[c] - v.col[n * 3 + c]) * w;
     });
   },
   /** Ease the whole piece toward a target form: a smooth union of oriented ellipsoids, resting on the floor.

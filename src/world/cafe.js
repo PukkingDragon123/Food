@@ -23,15 +23,17 @@ const named = (o, prefix) => { for (let p = o; p; p = p.parent) if (p.name?.star
 
 // title framing: low across the table toward the window, the cake in the light (Blender coords)
 export const CAFE_VIEW = {
-  pos: B(0.5, -0.5, 1.0), target: B(-0.04, 0.52, 0.84), fov: 36,
+  pos: B(0.47, -0.36, 1.03), target: B(-0.115, 0.50, 0.855), fov: 35,
   push: B(0.16, 0.02, 0.92), pushTarget: B(-0.12, 0.5, 0.79),
 };
 
 // what is on the table, and where (Blender coords)
 const DISHES = [
-  { file: 'tart', at: B(-0.06, 0.30, 0.72), turn: 0.35 },
-  { file: 'honey', at: B(-0.20, 0.56, 0.72), turn: 0.2 },
-  { file: 'puff', at: B(0.04, 0.62, 0.72), turn: 0.1 },
+  { file: 'tart', at: B(0.075, 0.175, 0.72), turn: 0.42 },
+  { file: 'tartmango', at: B(0.295, 0.35, 0.72), turn: 0.3 },
+  { file: 'tartgrape', at: B(-0.175, 0.31, 0.72), turn: 0.62 },
+  { file: 'puff', at: B(0.034, 0.485, 0.72), turn: 0.45 },
+  { file: 'honey', at: B(-0.228, 0.585, 0.72), turn: 0.5 },
 ];
 
 /** Dust turning in the sunbeam: only motes the sun can reach through the window glow. */
@@ -122,6 +124,7 @@ export class Cafe {
     this.engine = engine;
     this.scene = new THREE.Scene();
     this.scene.name = 'Cafe';
+    this.scene.userData.bloom = 0.16;       // white china in full sun: keep its edges
     this.t = 0;
     this.nodes = {};
     this.cloth = { uTime: { value: 0 }, uWind: { value: 0.016 } };
@@ -133,7 +136,7 @@ export class Cafe {
     const s = this.scene;
     s.add(g.scene);
     s.background = bg;
-    s.backgroundIntensity = 9;              // a garden in full sun: luminous greens, the way a painted background glows
+    s.backgroundIntensity = 7.5;              // a garden in full sun: luminous greens, the way a painted background glows
     s.backgroundBlurriness = 0.02;
     s.backgroundRotation.set(0, YAW, 0);
     g.scene.traverse((o) => {
@@ -165,11 +168,15 @@ export class Cafe {
     finishAll(g.scene);
     const P = (n) => (this.nodes[n] ? this.nodes[n].getWorldPosition(new THREE.Vector3()) : new THREE.Vector3());
     this.cam = { pos: CAFE_VIEW.pos.clone(), target: CAFE_VIEW.target.clone(), fov: CAFE_VIEW.fov, push: CAFE_VIEW.push.clone(), pushTarget: CAFE_VIEW.pushTarget.clone() };
+    // the table is laid with the game's own desserts: the scan's croissant makes room, the cup sits by the pot
+    for (const n of ['PH_croissant', 'PH_tea_set_01002']) if (this.nodes[n]) this.nodes[n].visible = false;
+    const cup = this.nodes.PH_tea_set_01001, shift = B(0.105, 0.29, 0);
+    if (cup) cup.position.add(shift);
     this.hanaSpot = P('Cafe_HanaSpot');
     this.hanaLook = P('Cafe_HanaLook');
 
     // key: the afternoon sun through the window, tight shadow frustum around the table for crisp mullions
-    const sun = this.sun = new THREE.DirectionalLight(0xffe2b8, 15);
+    const sun = this.sun = new THREE.DirectionalLight(0xffe4bf, 5.6);
     const tgt = P('Cafe_SunTarget');
     sun.position.copy(tgt).addScaledVector(SUN_DIR, 6); sun.target.position.copy(tgt);
     sun.castShadow = true;
@@ -178,16 +185,16 @@ export class Cafe {
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.012; sun.shadow.radius = 2.5;
     s.add(sun, sun.target);
     // skylight through the window, and the pendant's warm pool on the table
-    const sky = new THREE.RectAreaLight(0xcfe4ff, 16, 1.7, 1.25);
+    const sky = new THREE.RectAreaLight(0xcfe4ff, 10, 1.7, 1.25);
     sky.position.copy(P('Cafe_WinGlass')); sky.position.z += 0.05; sky.lookAt(sky.position.x, sky.position.y - 0.2, sky.position.z + 2);
     s.add(sky);
     const bulb = this.bulb = new THREE.PointLight(0xffc68a, 1.1, 3.0, 2);
     bulb.position.copy(P('Cafe_PendantBulb')).add(new THREE.Vector3(0, -0.04, 0));
     s.add(bulb);
-    s.add(new THREE.HemisphereLight(0xeaf0ff, 0xa87c58, 1.1));
+    s.add(new THREE.HemisphereLight(0xeaf0ff, 0xa87c58, 0.72));
     this.dust = makeDust(this.engine.lite ? 160 : 420);
     s.add(this.dust);
-    this.steam = makeSteam(B(0.22, 0.27, 0.785));
+    this.steam = makeSteam(B(0.22, 0.27, 0.785).add(shift));
     s.add(this.steam);
     return this;
   }
@@ -215,7 +222,7 @@ export class Cafe {
     cc.update(r, this.scene);
     const pm = new THREE.PMREMGenerator(r);
     this.scene.environment = pm.fromCubemap(rt.texture).texture;
-    this.scene.environmentIntensity = 0.9;
+    this.scene.environmentIntensity = 0.7;
     rt.dispose(); pm.dispose(); this.scene.remove(cc);
   }
 

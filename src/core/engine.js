@@ -84,6 +84,7 @@ export class Engine {
     this.ao.camera = camera;
     this.shafts.camera = camera;
     this.shafts.set(...(scene.userData.shafts || [[], 0]));
+    this.bloom.intensity = scene.userData.bloom ?? 0.24;
     if (this.ao.configuration) this.ao.configuration.screenSpaceRadius = false;
   }
 

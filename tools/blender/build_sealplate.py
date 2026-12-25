@@ -65,16 +65,21 @@ kroot = bpy.data.objects.new('Prop_Kohaku', None); sc.collection.objects.link(kr
 kroot['kind'] = 'garnish'
 TINTS = [(0.80, 0.93, 0.95), (0.90, 0.96, 0.97), (0.70, 0.88, 0.94), (0.95, 0.97, 0.97), (0.76, 0.90, 0.96)]
 shards = []
-for i in range(14):
-    a, b, c = random.uniform(5, 8.5), random.uniform(3.5, 6), random.uniform(2.6, 4.6)
-    pts = []
-    for _ in range(random.randint(9, 13)):
-        d = Vector((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))).normalized()
-        f = random.uniform(0.75, 1.0)
-        pts.append(Vector((d.x * a * f, d.y * b * f, d.z * c * f)) * 0.001)
-    # a broken slab often has one flat face it lies on
-    if random.random() < 0.6:
-        pts = [Vector((p.x, p.y, max(p.z, -c * 0.00045))) for p in pts]
+for i in range(16):
+    # a sheet of set jelly snapped by hand: an uneven polygon with straight breaks, both faces flat, the edges leaning.
+    # nine good pieces, then the small ones that always break off
+    big = i < 9
+    n = random.choice([4, 5, 5, 6]) if big else random.choice([3, 4, 4])
+    L, W = (random.uniform(9.0, 12.5), random.uniform(6.2, 8.8)) if big else (random.uniform(3.6, 5.4), random.uniform(2.6, 3.8))
+    H = random.uniform(3.0, 4.2) if big else random.uniform(2.2, 3.2)
+    a0 = random.uniform(0, 6.28); pts = []
+    for q in range(n):
+        a = a0 + (q + random.uniform(-0.28, 0.28)) / n * 2 * math.pi
+        f = random.uniform(0.82, 1.08)
+        x, y = math.cos(a) * L * f, math.sin(a) * W * f
+        lean = random.uniform(0.80, 1.0)
+        pts.append(Vector((x, y, random.uniform(-0.12, 0.12))) * 0.001)
+        pts.append(Vector((x * lean + random.uniform(-0.4, 0.4), y * lean + random.uniform(-0.4, 0.4), H + random.uniform(-0.45, 0.45))) * 0.001)
     bm = bmesh.new()
     for p in pts: bm.verts.new(p)
     bmesh.ops.convex_hull(bm, input=bm.verts)
@@ -95,8 +100,8 @@ for i in range(14):
         col.data[v.index].color = (min(1, t[0] * k), min(1, t[1] * k), min(1, t[2] * k), 1)
     me.materials.append(km)
     # loose pile around the root
-    ang = i * 2.39996; rr = 0.0046 * math.sqrt(i)
-    o.location = (math.cos(ang) * rr, math.sin(ang) * rr, 0)
+    ang = i * 2.39996; rr = 0.0105 * math.sqrt(i % 8)
+    o.location = (math.cos(ang) * rr, math.sin(ang) * rr, 0.0052 * (i // 8))
     o.rotation_euler = (0, 0, random.uniform(0, 6.28))
     o.parent = kroot
     shards.append(o)

@@ -398,7 +398,7 @@ export async function phaseTartBerries(s) {
   const turnToGap = async () => {
     if (!c.berries.length) return;
     const { best, gap } = widestGap();
-    if (gap < NEAR * 2.1) { done = true; turning = false; s.say('That is the skirt. Full.', 'スカートのできあがり'); return; }   // nowhere left for another
+    if (gap < NEAR * 2.1) { done = true; turning = false; if (c.kind === 'bear') s.say('That is the skirt. Full.', 'スカートのできあがり'); else s.say('All the way round. Good.', 'ぐるっと一周、いいね'); return; }   // nowhere left for another
     const r0 = tin.rotation.y;
     let goal = best - Math.PI / 2;                         // local angle best faces the camera (+z) when rotation = best - pi/2
     goal = r0 + Math.atan2(Math.sin(goal - r0), Math.cos(goal - r0));

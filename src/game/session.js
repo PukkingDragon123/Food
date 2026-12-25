@@ -52,7 +52,7 @@ export const HOME = {
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
   hedgehog: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Almonds', 'ChocoChips'], extra: [], line: ['Flour, sugar, the caramel almonds, chocolate.', '粉と砂糖、キャラメルアーモンド、チョコ'] },
-  seal: { fridge: ['ShiroAn'], pantry: ['Cocoa'], extra: [], line: ['The bean paste is in the fridge. A pinch of cocoa from the pantry.', '白あんは冷蔵庫。ココアは棚'], fline: ['The jar of bean paste. Middle shelf.', '白あんの瓶。まんなかの段'] },
+  seal: { fridge: ['ShiroAn'], pantry: ['Cocoa', 'KuroGoma'], extra: [], line: ['The bean paste is in the fridge. Cocoa and my black sesame from the pantry.', '白あんは冷蔵庫。ココアと黒ごまは棚'], fline: ['The jar of bean paste. Middle shelf.', '白あんの瓶。まんなかの段'] },
   puff: { fridge: ['Butter', 'Eggs', 'CreamJug', 'Cherries'], pantry: ['Flour', 'Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Flour, sugar, chocolate and the sesame paste.', '粉、砂糖、チョコ、黒ごまペースト'], fline: ['Butter, eggs, the cream jug and the cherries.', 'バター、たまご、生クリーム、さくらんぼ'] },
   tart: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshStrawberries'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the strawberries up top.', 'バター、たまご、生クリーム、上の段のいちご'] },
   tartcat: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshBlueberries'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the blueberries on the bottom shelf.', 'バター、たまご、生クリーム、下の段のブルーベリー'] },

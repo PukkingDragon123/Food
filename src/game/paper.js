@@ -82,11 +82,11 @@ export const RECIPE_HEDGEHOG = {
     ['背中にアーモンドをさす', 'almond spines on the back'], ['耳と目をつけて170℃で14分', 'ears + eyes, bake 170°C 14 min']],
 };
 export const RECIPE_SEAL = {
-  title: 'あざらし練り切り', en: 'seal nerikiri', foot: 'こねすぎると、べたべたになるよ',
-  items: [['白あん', 'white bean paste', '100g'], ['ココア', 'cocoa (eyes)', 'ひとつまみ']],
+  title: 'あざらしとペンギンの練り切り', en: 'seal & penguin nerikiri', foot: 'こねすぎると、べたべたになるよ',
+  items: [['白あん', 'white bean paste', '150g'], ['ココア', 'cocoa (eyes)', 'ひとつまみ'], ['黒ごまペースト', 'black sesame', '少し']],
   steps: [['白あんを台にとりだす', 'scoop the paste onto the board'], ['なめらかになるまでこねる', 'knead until smooth'],
-    ['ひとつ25gにちぎる', 'pinch off 25 g pieces'], ['まんまるに丸める', 'roll each one round'],
-    ['前をつまんで口もと', 'pinch a tiny muzzle at the front'], ['ココアで、ねむい目と鼻', 'cocoa paste: sleepy eyes, a nose']],
+    ['25gを3つ、残りに黒ごまで3つ', 'three 25 g pieces; sesame for three more'], ['まんまるに丸める', 'roll each one round'],
+    ['あざらしは口もと、ペンギンはぼうしと羽', 'pinch a muzzle; penguins get a cap and wings'], ['ココアで、ねむい目と鼻', 'cocoa paste: sleepy eyes, a nose']],
 };
 export const RECIPE_LEMON = {
   title: 'レモンのあざらしチーズケーキ', en: 'lemon seal cheesecake', foot: '冷やすと、しっかり固まるよ',
