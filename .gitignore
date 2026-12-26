@@ -16,3 +16,5 @@ release/
 assets_src/sketchfab/
 assets_src/hires/
 assets_src/CREDITS_polyhaven.tsv
+# side-by-side shots with reference photos that are not ours to publish
+docs/shots/
