@@ -112,6 +112,7 @@ export class Engine {
     if (this.camera.aspect !== this.width / this.height) { this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix(); }
     if (isAwake() || this._frame % (this.adaptive ? 3 : 24) === 0) this.renderer.shadowMap.needsUpdate = true;
     this._frame++;
+    if (this.behindVeil) return;                 // nobody can see it: let the next place load instead
     this.composer.render(dt);
     if (this.adaptive) this._adapt(this.timer.getDelta() || 0, raw);
   }

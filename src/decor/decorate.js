@@ -18,7 +18,7 @@ export async function decorate(game, { start = 'plan', kit = game.kit } = {}) {
       const r = await openBlueprint(game); if (r.next !== 'back' || !atHome) await drift(true, 0.6); else await wait(1700); r.close(); at = r.next;
     } else {
       if (!veil.classList.contains('on')) await drift(true, 0.6); const { openShelf } = await import('./shelf.js'), { openStall } = await import('./stall.js');
-      at = await (at === 'shelf' ? openShelf : openStall)(game, kit, drift); await drift(true, 0.6);
+      try { at = await (at === 'shelf' ? openShelf : openStall)(game, kit, drift); } catch (e) { console.error('decor set', e); at = 'back'; } finally { engine.behindVeil = false; } await drift(true, 0.6);
     }
     first = false;
   }

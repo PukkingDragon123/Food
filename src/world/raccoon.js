@@ -64,7 +64,7 @@ function furry(sh, U, h) {
         if (vFur < .003) discard;
         const mat3 R1 = mat3(.6124, -.3536, .7071, .7803, .4886, -.3904, -.1074, .7976, .5934);
         vec3 q = R1 * vRest; float tuft = vn3(q * 34.), tuft2 = vn3(q * 78. + 9.);
-        vec3 cp = q * 300.; cp.xy += (tuft2 - .5) * vH * 2.6; vec3 cell = floor(cp); float rnd = fh(cell);
+        vec3 cp = q * 235.; cp.xy += (tuft2 - .5) * vH * 2.6; vec3 cell = floor(cp); float rnd = fh(cell);
         vec3 f = fract(cp) - .5 - (vec3(fh(cell + 3.1), fh(cell + 7.7), fh(cell + 1.3)) - .5) * .5;
         float len = (.42 + .58 * rnd) * (.60 + .55 * tuft) * (.78 + .34 * tuft2), k = vH / len; if (k > 1.) discard;
         float r = mix(.36, .50, fh(cell + 5.5)) * (1. - .75 * k * k), a = 1. - smoothstep(r * .45, r, length(f)); if (a < .03) discard;

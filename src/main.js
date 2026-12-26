@@ -18,6 +18,7 @@ import { openSky } from './sky/open.js';
 import { opening } from './world/opening.js';
 import { ready } from './sky/skills.js';
 import { decorate } from './decor/decorate.js';
+import { restyle } from './decor/finishes.js';
 import { layoutOf } from './decor/layout.js';
 
 const params = new URLSearchParams(location.search);
@@ -97,7 +98,9 @@ function enterApartment(apt, hh) {
 async function startSession() {
   await layoutOf(game).catch((e) => console.error(e));
   const { CookieSession } = await import('./game/session.js');
-  return (game.session = await new CookieSession(game).init());
+  const ses = (game.session = await new CookieSession(game).init());
+  restyle(ses.k?.kit || game.kit, profile.data.tools?.use, [game.apartment.scene]);       // cook with the tools as you left them on the wall
+  return ses;
 }
 
 /** One updater for whichever world is on screen. */

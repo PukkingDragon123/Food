@@ -13,6 +13,7 @@ export class DecorSet {
     this.game = game; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.05, 40); this.eye = eye; this.at = at; this.lean = lean; this.e = eye.clone(); this.a = at.clone(); this.ndc = new THREE.Vector2(); this.t = 0; this.off = []; this.ticks = []; this.ray = new THREE.Raycaster(); this.mouse = { x: innerWidth / 2, y: innerHeight / 2 };
   }
   async load(url, hdr) {
+    this.game.engine.behindVeil = true;
     const [g, h] = await Promise.all([loadGLTF(url), hdr ? loadHDR(hdr) : null, loadSurfaces(this.game.engine.renderer)]); this.set = g.scene; this.nodes = {}; const an = this.game.engine.renderer.capabilities.getMaxAnisotropy();
     g.scene.traverse((o) => { if (o.name) this.nodes[o.name] ||= o; if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) { if (m.map) m.map.anisotropy = an; if (m.normalMap) m.normalMap.anisotropy = an; if (/Bulb/.test(m.name)) { m.emissiveIntensity = 7; o.castShadow = false; } } });
     finishAll(g.scene); this.scene.add(g.scene); if (h) this.scene.background = h; g.scene.updateMatrixWorld(true); return this;
@@ -25,7 +26,7 @@ export class DecorSet {
   }
   listen(t, k, f, o) { t.addEventListener(k, f, o); this.off.push(() => t.removeEventListener(k, f, o)); }
   enter(focus = [2.4, 1.2, 0.8]) {
-    const g = this.game, e = g.engine; g.engine.setScene(this.scene, this.cam); this.world = g.world; g.world = this; e.resize(); e.focus(...focus); const cursor = document.getElementById('cursor');
+    const g = this.game, e = g.engine; e.behindVeil = false; g.engine.setScene(this.scene, this.cam); this.world = g.world; g.world = this; e.resize(); e.focus(...focus); const cursor = document.getElementById('cursor');
     this.listen(window, 'pointermove', (ev) => { this.mouse.x = ev.clientX; this.mouse.y = ev.clientY; cursor.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`; this.ndc.set(ev.clientX / innerWidth * 2 - 1, 1 - ev.clientY / innerHeight * 2); });
     document.getElementById('world-ui').style.visibility = 'hidden'; g.overlay.clearHints(); g.overlay.hideSteps(true); g.overlay.showYen(g.profile.data.yen); g.overlay.purse.classList.add('solo');
   }

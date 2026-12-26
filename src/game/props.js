@@ -1,3 +1,4 @@
+import { tagTools } from '../decor/finishes.js';
 import * as THREE from 'three';
 import { loadGLTF } from '../core/assets.js';
 import { finish } from '../world/surfaces.js';
@@ -64,6 +65,7 @@ export class PropKit {
       if (m.name === 'Recipe_Card') faceUp(m.geometry);
       for (const t of [m.material].flat()) { const k = WARE.find(([r]) => r.test(t.name || ''))?.[1]; if (k) finish(t, k); if (t.name === 'P_Parchment') { m.castShadow = false; faceUp(m.geometry); } if (t.name === 'P_TrayAlu') t.shadowSide = THREE.BackSide; }
     });
+    tagTools(this);                               // so a finish chosen on the tool wall can always find its tool
     return this;
   }
 
