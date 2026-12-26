@@ -65,7 +65,7 @@ export class Walker {
   }
 
   /** Learn the floor again: after furniture moved. */
-  scan() { const cards = new Set(this.game.session?.k?.cards?.keys() || []); this.D = readFloor(this.game.apartment.scene, (o) => { for (let p = o; p; p = p.parent) if (p === this.game.engine.camera || cards.has(p) || this.game.room?.yields(p)) return true; return false; }); }
+  scan() { const cards = new Set(this.game.session?.k?.cards?.keys() || []); this.D = readFloor(this.game.apartment.scene, (o) => { for (let p = o; p; p = p.parent) if (p === this.game.engine.camera || p.name.startsWith('Prop_') || cards.has(p) || this.game.room?.yields(p)) return true; return false; }); }
 
   dist(x, y) {
     const fx = (x - X0) / CELL - 0.5, fy = (y - Y0) / CELL - 0.5, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return 0;

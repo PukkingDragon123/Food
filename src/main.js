@@ -78,7 +78,7 @@ async function boot() {
     if (params.get('play') === 'sky') return openSky(game, game.kit);
     if (/^(plan|shelf|shop)$/.test(params.get('play'))) return decorate(game, { start: params.get('play') });
     if (params.get('play') === '1') return life.live({ first: { cut: true, look: [1.9, 2.9, 1.0] } });
-    return ses.run(params.get('play'));
+    await ses.run(params.get('play')).catch((e) => console.error('step', e)); await life.clear(); return life.live();   // one step, then back on your feet
   }
   loaderDone();
 }
