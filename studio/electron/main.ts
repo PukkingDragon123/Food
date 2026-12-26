@@ -29,7 +29,7 @@ const page = (a: { url: string; look?: boolean; scroll?: number }) => visit(a.ur
 
 // ------------------------------------------------------------ the engine
 /** Claude Code itself travels with the studio as one program file. */
-function cli() { const exe = process.platform === 'win32' ? 'claude.exe' : 'claude'; for (const f of [path.join(process.resourcesPath || '', 'claude', exe), path.join(HERE, '..', 'node_modules', '@anthropic-ai', `claude-agent-sdk-${process.platform}-${process.arch}`, exe)]) if (fs.existsSync(f)) return f; return ''; }
+function cli() { const exe = process.platform === 'win32' ? 'claude.exe' : 'claude'; for (const f of [path.join(process.resourcesPath || '', 'claude', exe), path.join(HERE, '../..', 'node_modules', '@anthropic-ai', `claude-agent-sdk-${process.platform}-${process.arch}`, exe)]) if (fs.existsSync(f)) return f; return ''; }
 class Engine {
   child: UtilityProcess | null = null; private seq = 0; private wait = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>(); private falls: number[] = []; private born = false; private queue: any[] = []; private ended: (() => void) | null = null;
   start() {

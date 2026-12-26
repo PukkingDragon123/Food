@@ -1,0 +1,45 @@
+# Tests Crumbcraft Studio on real Windows and makes its installer.
+# Runs when the studio's version changes, or by hand from the Actions tab. The game is not touched.
+name: Studio installer
+on:
+  push:
+    paths: ['studio/package.json', '.github/workflows/studio.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: studio-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: studio
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm test -- --test-reporter=spec
+      - run: npm run dist
+      - name: Open the packaged studio and use it
+        run: node test/ui.mjs --packaged
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: studio-pictures
+          path: studio/test/.build/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Crumbcraft-Studio-Setup
+          path: studio/release/Crumbcraft-Studio-Setup.exe
+          compression-level: 0
+          retention-days: 30

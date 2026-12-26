@@ -1,1 +1,47 @@
-{"name":"crumbcraft-studio","version":"1.0.0","private":true,"type":"module","dependencies":{"@anthropic-ai/claude-agent-sdk":"^0.3.358","@anthropic-ai/sdk":"^1.25.0","@modelcontextprotocol/sdk":"^1.32.3","diff":"^10.0.1","highlight.js":"^11.13.0","marked":"^18.4.4","react":"^19.3.1","react-dom":"^19.3.1","three":"^0.187.0","yauzl":"^3.4.0","zod":"^4.6.7"},"devDependencies":{"@types/node":"^26.6.12","@types/react":"^19.3.4","@types/react-dom":"^19.3.0","@types/three":"^0.188.0","@types/yauzl":"^3.4.0","@vitejs/plugin-react":"^6.4.0","electron":"^45.7.0","electron-builder":"^26.18.0","esbuild":"^0.28.2","typescript":"^7.1.2","vite":"^8.4.6"}}
+{
+  "name": "crumbcraft-studio",
+  "version": "1.0.0",
+  "description": "A workshop for making games with Claude, built from the Crumbcraft bakery",
+  "author": "Crumbcraft",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "electron dist/app",
+    "dev": "node scripts/build.mjs --dev && electron dist/app",
+    "check": "tsc -p .",
+    "test": "node scripts/test.mjs",
+    "test:window": "node test/ui.mjs",
+    "dist": "node scripts/dist.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "diff": "^10.0.1",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "yauzl": "^3.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@types/yauzl": "^3.4.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
