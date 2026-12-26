@@ -9,7 +9,7 @@ export interface Limits { message: number; session: number; project: number; dai
 export interface Project {
   id: string; name: string; path: string; kind: string; art: string | null; vision: string; brief: string; briefAt: number;
   mode: Mode; model: string; limits: Partial<Limits>; mcpOff: string[]; rules: { allow: string[]; deny: string[] }; checklist: { id: string; text: string; done: boolean }[];
-  created: number; opened: number; archived: boolean; missing?: boolean;
+  created: number; opened: number; archived: boolean; missing?: boolean; account: string;
   profile: Profile | null; spent?: number; convs?: number; running?: number; queued?: number; ideas?: number;
 }
 export interface Profile {
@@ -18,7 +18,7 @@ export interface Profile {
 }
 export interface Conv {
   id: string; projectId: string; role: Role; title: string; sdk: string | null; model: string; effort: Effort | 'auto'; mode: Mode | ''; status: ConvStatus; draft: string;
-  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean;
+  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean; account: string; lastAccount: string; wakeAt: number; handover: string;
 }
 export type ConvStatus = 'idle' | 'starting' | 'running' | 'waiting' | 'paused' | 'error';
 export interface Tokens { input: number; output: number; read: number; write: number }
@@ -52,10 +52,12 @@ export interface McpServer {
   id: string; name: string; config: any; origin: string; originPath: string; enabled: boolean; projectPath: string | null; editable: boolean; secrets: string[];
   status: 'unknown' | 'checking' | 'connected' | 'failed' | 'needs-auth' | 'off'; error?: string; tools: { name: string; description: string; tokens: number }[]; ms?: number; checked?: number; version?: string;
 }
-export interface HistoryRow { id: string; source: string; ext: string; projectId: string | null; title: string; path: string; cwd: string; created: number; updated: number; msgs: number; unfinished: string; }
+export interface HistoryRow { id: string; source: string; ext: string; projectId: string | null; title: string; path: string; cwd: string; created: number; updated: number; msgs: number; unfinished: string; halt: { at: number; until: number; text: string } | null; plan: { text: string; status: string }[]; touched: string[]; ctx: number; cloud: string }
+export interface CloudProject { id: string; name: string; about: string; docs: { name: string; file: string }[]; projectId: string | null; source: string; at: number; chats: number }
+export interface Account { id: string; name: string; kind: 'env' | 'login' | 'key'; ready: boolean; from: string; variable: string; tail: string; who: string; plan: string; note: string; ok: boolean | null; checked: number; limitAt: number; limitText: string; signing: { url: string } | null; own: boolean; used: Record<string, { pct: number; resets: number }> }
 export interface Checkpoint { id: string; projectId: string; convId: string | null; ts: number; label: string; commit: string; files: number }
-export interface Estimate { model: string; tier: Tier; effort: Effort; low: number; high: number; ctx: number; reasons: string[]; blocked?: string; warn?: string; switching?: string }
+export interface Estimate { model: string; tier: Tier; effort: Effort; low: number; high: number; ctx: number; reasons: string[]; blocked?: string; warn?: string; plan?: boolean; switching?: string }
 export interface Settings {
-  setup: boolean; auth: 'key' | 'account'; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string };
+  setup: boolean; account: string; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string; account: string };
   background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; notify: boolean; utility: string; roots: string[];
 }

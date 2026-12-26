@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
-import { S, boot, call, drop, enter, flip, go, host, listen, newConv, project, set, setSettings, toast, use, type Room } from './store';
+import { S, heard, boot, call, drop, enter, flip, go, host, listen, newConv, openProject, project, set, setSettings, toast, use, type Room } from './store';
 import { Shop, addFolder } from './rooms/shop';
 import { Bench } from './rooms/bench';
 import { BoardRoom } from './rooms/board';
@@ -14,7 +14,6 @@ import { SettingsRoom } from './rooms/settings';
 import { Dialogs, Palette, ROOMS } from './ui/dialogs';
 import { Ink, Menu, Quiet, Tag, cx, plural, ui, usd } from './ui/kit';
 import { sound, soundInit } from './ui/sound';
-import { heard } from './store';
 
 const BUSY = ['starting', 'running', 'waiting', 'paused'];
 const stopOne = () => { const all = Object.values(S.convs).flat(), c = all.find((x) => x.id === S.open[S.room === 'muse' ? 'creative' : 'dev'] && BUSY.includes(x.status)) || all.find((x) => BUSY.includes(x.status)); if (!c) return; sound('stop'); go(() => call('conv.stop', { id: c.id })); };
@@ -27,6 +26,8 @@ const acts = () => [
   { id: 'stop', label: 'Stop the work', icon: 'stop', off: !Object.values(S.convs).flat().some((c) => BUSY.includes(c.status)), go: stopOne },
   { id: 'cp', label: 'Make a checkpoint now', icon: 'flag', off: !S.pid, go: () => go(async () => { await call('checkpoint.make', { id: S.pid }); toast('good', 'Checkpoint made.'); }) },
   { id: 'page', label: 'Photograph a web page', sub: 'As a reference', icon: 'globe', go: () => set({ dialog: { kind: 'page' } }) },
+  { id: 'rescue', label: 'Carry on work from another Claude window', sub: 'What ran out of usage or was left half-way', icon: 'play', go: () => set({ dialog: { kind: 'rescue' } }) },
+  { id: 'account', label: 'Add an account or key', icon: 'plus', go: () => set({ dialog: { kind: 'account' } }) },
   { id: 'add', label: 'Add a project folder', icon: 'folder', go: addFolder },
   { id: 'found', label: 'Look for projects on this computer', icon: 'search', go: () => set({ dialog: { kind: 'found' } }) },
   { id: 'split', label: S.split ? 'One sheet at a time' : 'Workbench and brainstorm side by side', icon: 'split', off: !S.pid, go: () => { if (!['bench', 'muse'].includes(S.room)) enter('bench'); flip('split'); } },
@@ -37,8 +38,8 @@ const acts = () => [
 
 function Bar() {
   const p = use((s) => project(s)), ps = use((s) => s.projects), today = use((s) => s.today), daily = use((s) => s.settings.limits.daily), warn = use((s) => s.settings.limits.warnAt), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', near = daily > 0 && today / daily >= warn;
-  return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="To the shop" onClick={() => { sound('page'); enter('shop'); }}><img src={ui('title')} alt="Crumbcraft Studio" /></button>
-    {p && room !== 'shop' && <Menu className="where" width={280} value={p.id} title="Change project" options={ps.filter((x) => !x.archived).slice(0, 14).map((x) => ({ id: x.id, label: x.name, sub: x.running ? 'Working' : undefined }))} onPick={(k) => import('./store').then((m) => m.openProject(k, S.room))}>{p.name}<Ink n="down" s={11} /></Menu>}
+  return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="To the shop" onClick={() => { sound('page'); enter('shop'); }}><img src="/assets/logo.webp" alt="Home" /></button>
+    {p && room !== 'shop' && <Menu className="where" width={280} value={p.id} title="Change project" options={ps.filter((x) => !x.archived).slice(0, 14).map((x) => ({ id: x.id, label: x.name, sub: x.running ? 'Working' : undefined }))} onPick={(k) => openProject(k, S.room)}>{p.name}<Ink n="down" s={11} /></Menu>}
     <button type="button" className="finder" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button>
     <button type="button" className={cx('coinbox', near && 'near')} title={`Spent today${daily ? ` of your ${usd(daily)} limit` : ''}`} onClick={() => { sound('pick'); enter('spending'); }}><img src={ui('coin')} alt="" /><b>{usd(today)}</b>{daily > 0 && <small>of {usd(daily)}</small>}</button></header>;
 }
@@ -53,7 +54,7 @@ class Safe extends Component<{ children: ReactNode; k: string }, { e: Error | nu
 
 function App() {
   const ready = use((s) => s.ready), room = use((s) => s.room), pal = use((s) => s.palette), eng = use((s) => s.engine), w = use((s) => s.words), setup = use((s) => s.settings?.setup), pid = use((s) => s.pid);
-  useEffect(() => { const off = listen(); boot().then(() => { const b = document.getElementById('boot')!; setTimeout(() => { b.classList.add('done'); setTimeout(() => b.remove(), 800); }, 350); if (S.settings.setup) call('discover').catch(() => {}); }, (e) => { document.getElementById('boot')?.remove(); set({ engine: { up: false, detail: e.message } }); });
+  useEffect(() => { const off = listen(); boot().then(() => { if (S.settings.setup) call('discover').catch(() => {}); }, (e) => { set({ engine: { up: false, detail: e.message } }); });
     const first = () => soundInit(); addEventListener('pointerdown', first, { once: true }); addEventListener('keydown', first, { once: true });
     const h = (ev: string, p: any) => { if (ev === 'ask') sound('ask'); if (ev === 'notify') { if (p.done) sound(p.title === 'Work stopped' ? 'bad' : 'done'); if (!p.done && !p.ask && p.text) toast('info', `${p.title}. ${p.text}`); } if (ev === 'memories' && p?.heard?.length) toast('good', `Noted: ${p.heard[0].slice(0, 90)}`, { label: 'Memory', go: () => enter('memory') }); }; heard.add(h);
     const k = (e: KeyboardEvent) => { if (!S.ready) return; const c = e.ctrlKey || e.metaKey, typing = !!(e.target as HTMLElement).closest('input,textarea'), key = e.key.toLowerCase(), act = (f: () => void) => { e.preventDefault(); f(); }; if (c && key === 'k') return act(() => set((s) => ({ palette: !s.palette }))); if (!S.settings.setup) return; if (c && /^[1-9]$/.test(key)) { const r = ROOMS[+key - 1]; if (S.pid || !['bench', 'muse', 'board', 'book'].includes(r.id)) act(() => enter(r.id)); return; } if (c && e.shiftKey && key === 'i' && S.pid) return act(() => set({ dialog: { kind: 'idea' } })); if (c && key === 'n' && S.pid) return act(() => go(() => newConv(S.room === 'muse' ? 'creative' : 'dev'))); if (c && key === '.') return act(stopOne); if (c && key === 'b') return act(() => flip('side')); if (c && key === 'j') return act(() => flip('live')); if (c && key === '\\') return act(() => flip('split')); if (key === '?' && !typing) return act(() => set({ dialog: { kind: 'keys' } })); if (key === 'escape' && S.file && !S.dialog && !typing) act(() => set({ file: null })); }; addEventListener('keydown', k); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => e.preventDefault());

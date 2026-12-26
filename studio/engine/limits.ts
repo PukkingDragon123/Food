@@ -1,0 +1,14 @@
+const now = () => Date.now();
+// ------------------------------------------------------------ words about limits, and when they end
+export const LIMIT = /hit your (?:[\w-]+ ){0,2}limit|usage limit reached|limit reached.{0,40}reset|out of (?:extra )?usage|spend limit|usage credits? (?:ran out|exhausted)|credit balance is too low/i;
+/** "resets 3pm", "resets 3:30pm (Asia/Bangkok)", "resets Dec 28, 9am", or the older "|1751500800". 0 when it does not say. */
+export function resetTime(s: string, from = now()): number {
+  const u = /\|(\d{10})\b/.exec(s); if (u) return +u[1] * 1000; const m = /reset\w*\s+(?:at\s+|on\s+)?(?:([A-Z][a-z]{2})[a-z]*\s+(\d{1,2}),?\s*(?:at\s+)?)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s*\(([\w/+-]+)\))?/i.exec(s); if (!m) return 0;
+  const h = (+m[3] % 12) + (/pm/i.test(m[5] || '') ? 12 : 0), min = +(m[4] || 0), zone = m[6]; let shift = 0; const d = new Date(from); if (zone) try { const p = (z?: string) => { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: z, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(d).map((x) => [x.type, +x.value])); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute); }; shift = p() - p(zone); } catch { /* a zone this computer does not know */ }
+  const at = new Date(from - shift); if (m[1]) { const mo = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[1].toLowerCase()) / 3; if (mo < 0) return 0; at.setMonth(mo, +m[2]); } at.setHours(h, min, 0, 0); let t = at.getTime() + shift; if (t < from) t = m[1] ? new Date(at.setFullYear(at.getFullYear() + 1)).getTime() + shift : t + 864e5; return t;
+}
+/** What a colleague would write down before going home. Made from records alone, so it costs nothing to make and little to read. */
+export function handover(o: { title: string; from: string; asks: string[]; said: string[]; plan: { text: string; status: string }[]; files: string[]; why: string }) {
+  const cut = (s: string, n: number) => { const t = s.replace(/\n{3,}/g, '\n\n').trim(); return t.length > n ? `${t.slice(0, n)} …` : t; }, out = [`Handover: this work was begun in ${o.from} as "${o.title}". ${o.why} You did not take part in it, so check the real files before relying on anything below, and do not redo what is finished.`];
+  if (o.asks.length) out.push(`What the user asked for, oldest first:\n${o.asks.slice(-8).map((a, i, l) => `${i + 1}. ${cut(a, i === l.length - 1 ? 1600 : 420)}`).join('\n')}`); if (o.plan.length) out.push(`Steps:\n${o.plan.slice(0, 24).map((p) => `- [${p.status === 'completed' ? 'done' : p.status === 'in_progress' ? 'was in the middle of this' : 'open'}] ${p.text}`).join('\n')}`); if (o.files.length) out.push(`Files it changed: ${o.files.slice(0, 30).join(', ')}`); if (o.said.length) out.push(`What was last reported:\n${o.said.slice(-2).map((s) => cut(s, 1500)).join('\n---\n')}`); return out.join('\n\n');
+}

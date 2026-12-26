@@ -37,9 +37,15 @@ create table templates(id text primary key, name text, category text, body text,
 create table errors(sig text primary key, projectId text, sample text, seen integer, lastAt integer, fix text default '');
 create table procs(pid integer primary key, started integer, what text);
 create table locks(path text primary key, convId text, ts integer);
+`, /* 2: several accounts, and work rescued from elsewhere */ `
+create table accounts(id text primary key, name text, kind text, ref text default '', plan text default '', who text default '', ok integer, note text default '', limitAt integer default 0, limitText text default '', created integer, checked integer default 0, used text default '{}');
+alter table convs add column account text default ''; alter table convs add column lastAccount text default ''; alter table projects add column account text default ''; alter table usage add column account text default '';
+alter table history add column halt text default 'null'; alter table history add column plan text default '[]'; alter table history add column touched text default '[]'; alter table history add column cloud text default ''; alter table history add column ctx integer default 0;
+alter table convs add column handover text default ''; alter table convs add column wakeAt integer default 0;
+create table cloud(id text primary key, name text, about text default '', docs text default '[]', projectId text, source text default '', at integer);
 `];
 
-const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected']);
+const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used']);
 const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled']);
 export const id = () => randomUUID();
 export const now = () => Date.now();
