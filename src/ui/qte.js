@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import { url } from './icons.js';
+
+/**
+ * Timing games played on a biscuit dial. They never replace the real thing: the dial only decides how hard the egg
+ * meets the rim or how well the whisk keeps its rhythm, and the kitchen's own physics does the rest.
+ */
+const R_MID = 215, R_IN = 184;                 // the dial picture is 520 wide: groove centre and inner edge
+const el = (cls, parent, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; parent?.appendChild(e); return e; };
+const v4 = new THREE.Vector4(), m4 = new THREE.Matrix4();
+
+class Dial {
+  constructor(ov, { art = true } = {}) {
+    this.ov = ov; this.root = el('qte', ov.world); this.in = el('in', this.root); el('l base', this.in);
+    this.zones = el('', this.in); if (art) this.artEl = el('art idle', this.in); this.pinEl = el('pin', this.in); this.pin(-135);
+  }
+  /** zones: [{ kind: good|best|bad, a: from, w: width }] in degrees, 0 at the top, clockwise */
+  setZones(list) {
+    if (this.zones.childElementCount !== list.length) this.zones.innerHTML = list.map((z) => `<div class="l ${z.kind}"></div>`).join('');
+    list.forEach((z, i) => { const s = this.zones.children[i].style; s.setProperty('--a', z.a.toFixed(1)); s.setProperty('--w', z.w.toFixed(1)); });
+  }
+  pin(deg, k = 1) { const a = deg * Math.PI / 180; this.pinEl.style.transform = `translate(${Math.sin(a) * R_MID}px, ${-Math.cos(a) * R_MID}px) rotate(${deg}deg) scale(${k})`; }
+  art(name, hit = false) { this.artEl.style.backgroundImage = `url(${url(name)})`; if (hit) { this.artEl.classList.remove('idle', 'hit'); void this.artEl.offsetWidth; this.artEl.classList.add('hit'); setTimeout(() => this.artEl.classList.add('idle'), 330); } }
+  at(x, y, k) { this.x = x; this.y = y; this.root.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k})`; }
+  /** Lay the dial flat in the world around c: the same perspective the kitchen is drawn with. */
+  lay(c, metresPerPx, cam) {
+    m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); const W = innerWidth, H = innerHeight;
+    const col = (x, y, z, w) => { v4.set(x, y, z, w).applyMatrix4(m4); return [(v4.x * 0.5 + v4.w * 0.5) * W, (-v4.y * 0.5 + v4.w * 0.5) * H, v4.w]; };
+    const u = col(metresPerPx, 0, 0, 0), v = col(0, 0, metresPerPx, 0), t = col(c.x, c.y, c.z, 1), n = 1 / t[2], f = (q) => (q * n).toFixed(8);
+    this.root.style.transform = `matrix3d(${f(u[0])},${f(u[1])},0,${f(u[2])},${f(v[0])},${f(v[1])},0,${f(v[2])},0,0,1,0,${f(t[0])},${f(t[1])},0,1)`;
+  }
+  remove() { this.root.classList.add('hide'); setTimeout(() => this.root.remove(), 320); }
+}
+
+/** How hard to hit the egg: the heart runs up and down the dial, press while it is on the honey. */
+export class EggDial extends Dial {
+  constructor(ov, engine, anchor) {
+    super(ov); this.t = 0; this.v = 0; this.perk = window.game?.profile.data.unlocked.sky_eggs ? 0.045 : 0; this.tries = 0; this.art('egg_0'); this._zones(); this.frozen = 0;
+    this.off = engine.add((dt) => {
+      const s = ov.project(anchor()), k = Math.min(0.68, innerHeight / 1080 * 0.72); this.at(s.x - 330 * k / 0.68, s.y + 20, k);
+      if (this.frozen > 0) { this.frozen -= dt; return; }
+      this.t += dt * (0.62 + 0.05 * this.tries); const p = this.t % 2, tri = p < 1 ? p : 2 - p; this.v = tri * tri * (3 - 2 * tri); this.pin(-135 + this.v * 270, 1 + Math.sin(this.t * 9) * 0.05);
+    });
+  }
+  _zones() { const g = Math.min(0.12, this.tries * 0.05); this.lo = 0.45 - g; this.hi = 0.79; this.b0 = 0.57 - g * 0.3 - this.perk; this.b1 = 0.69 + this.perk * 0.6; const A = (v) => -135 + v * 270; this.setZones([{ kind: 'good', a: A(this.lo), w: (this.hi - this.lo) * 270 }, { kind: 'best', a: A(this.b0), w: (this.b1 - this.b0) * 270 }, { kind: 'bad', a: A(this.hi), w: (1 - this.hi) * 270 }]); }
+  /** Where the heart is right now: soft | good | best | hard */
+  read() { const v = this.v; return v < this.lo ? 'soft' : v > this.hi ? 'hard' : v >= this.b0 && v <= this.b1 ? 'best' : 'good'; }
+  hold(s) { this.frozen = s; }
+  /** A real flick of the wrist moves the heart too, so both ways of cracking teach the same thing. */
+  flick(speed) { this.v = THREE.MathUtils.clamp(speed < 0.32 ? speed / 0.32 * 0.42 : 0.5 + (speed - 0.32) / 1.38 * 0.29, 0, 1); this.pin(-135 + this.v * 270, 1.2); this.frozen = 0.5; }
+  show(how) {
+    const y = this.y - 190 * 0.7;
+    if (how === 'soft') { this.tries++; this._zones(); this.art('egg_1', true); this.ov.word('soft', this.x, y, 70); }
+    else if (how === 'hard') { this.art('egg_x', true); this.ov.word('oops', this.x, y, 82); }
+    else { this.art('egg_2', true); this.ov.word(how === 'best' ? 'perfect' : 'nice', this.x, y, 84); this.ov.burst(this.x, this.y, how === 'best' ? 'star' : 'heart', how === 'best' ? 12 : 6, 150); }
+  }
+  open() { this.art('egg_3', true); }
+  remove() { this.off(); super.remove(); }
+}
+
+/** Keep the whisk inside the honey arc as it runs round the bowl: the closer you follow, the faster it comes together. */
+export class WhiskRing {
+  constructor(ov, engine, audio, { center, rim = 0.107, y = 0.088, bowl = true, speed = 4.4 }) {
+    this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
+    if (bowl) {
+      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url('bowl_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('whisk')})"></i></div><div class="bar"><span></span></div><div class="cap stick">Follow the honey</div><div class="combo stick"></div>`);
+      requestAnimationFrame(() => this.meter.classList.remove('off'));
+      this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.comboEl = this.meter.querySelector('.combo');
+    }
+  }
+  /** tip: world position of the whisk; returns how much the work is worth this frame (1 = just stirring, up to 1.9 in rhythm) */
+  update(dt, tip, holding, p) {
+    const w = 96 - 26 * p + (window.game?.profile.data.unlocked.sky_round ? 22 : 0), omega = this.base * (1 + 0.35 * p), dx = tip.x - this.c.x, dz = tip.z - this.c.z, r = Math.hypot(dx, dz), me = Math.atan2(dx, -dz);
+    let vel = 0; if (this.prev != null) { vel = Math.atan2(Math.sin(me - this.prev), Math.cos(me - this.prev)); } this.prev = me;
+    if (holding && Math.abs(vel) > 0.002 && this.sync < 0.3 && Math.sign(vel) !== this.dir) { this.back = (this.back || 0) + dt; if (this.back > 0.25) { this.dir = Math.sign(vel); this.back = 0; } } else this.back = 0;    // it runs whichever way you like to stir
+    this.a += this.dir * omega * dt * (holding ? 1 : 0.45);
+    let diff = Math.atan2(Math.sin(me - this.a), Math.cos(me - this.a)); const half = w / 2 * Math.PI / 180;
+    if (holding && Math.abs(diff) > half * 1.8 && this.lost > 0.55) { this.a = me; diff = 0; this.lost = 0; }         // lost it for good: it comes to you
+    const ok = holding && r > 0.014 && Math.abs(diff) < half; this.lost = ok ? 0 : this.lost + dt;
+    this.sync += ((ok ? 1 : 0) - this.sync) * (1 - Math.exp(-dt * (ok ? 5 : 9))); if (holding) { this.total += dt; if (ok) this.inside += dt; }
+    if (ok) { this.turn += Math.abs(vel); if (this.turn > 6.283) { this.turn -= 6.283; this._combo(this.combo + 1); } } else if (this.lost > 0.6 && this.combo) { this._combo(0); this.turn = 0; }
+    const deg = (x) => x * 180 / Math.PI; this.dial.setZones([{ kind: 'best', a: deg(this.a) - w / 2, w }]); this.dial.pin(deg(me), ok ? 1.12 : 0.92);
+    this.dial.lay(new THREE.Vector3(this.c.x, this.c.y + this.y, this.c.z), this.mpp, this.engine.camera);
+    if (this.meter) {
+      const f = p * 3; this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); this.barEl.style.setProperty('--p', (5 + p * 91) + '%');
+      this.wsk.style.transform = `translate(${Math.sin(me) * 17}px, ${-Math.cos(me) * 15 - 16}px)`;
+    }
+    return 1 + 0.9 * this.sync;
+  }
+  _combo(n) {
+    this.combo = n; if (!this.comboEl) return;
+    this.comboEl.textContent = n > 1 ? 'x' + n : ''; this.comboEl.classList.remove('hit'); void this.comboEl.offsetWidth; if (n) this.comboEl.classList.add('hit');
+    if (n) this.audio.play('ceramic_clink', { vol: 0.14, rate: 1 + Math.min(1, n * 0.09) });
+    if (n === 3 || n === 7) { const s = this.ov.project(this.c); this.ov.word(n === 7 ? 'perfect' : 'nice', s.x, s.y - innerHeight * 0.3, 84); }
+  }
+  /** 'best' | 'good' | 'ok' */
+  finish(x) {
+    const q = this.total > 0.4 ? this.inside / this.total : 0, how = q > 0.72 ? 'best' : q > 0.4 ? 'good' : 'ok'; this.dial.remove();
+    if (this.meter) { const m = this.meter; setTimeout(() => m.classList.add('off'), 500); setTimeout(() => m.remove(), 1200); }
+    const s = this.ov.project(this.c); this.ov.word(how === 'best' ? 'perfect' : 'done', s.x, s.y - innerHeight * 0.28, 96); if (how !== 'ok') this.ov.burst(s.x, s.y, 'star', how === 'best' ? 14 : 7, 200);
+    return how;
+  }
+}

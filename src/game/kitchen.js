@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { B } from '../core/assets.js';
 import { PropKit } from './props.js';
 import { spring } from './motion.js';
+import { loadMagnets, makeMagnet } from './magnets.js';
 
 export const TABLE_Y = 0.72;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -23,7 +24,7 @@ export class Kitchen {
   }
 
   async setup() {
-    await this.kit.load();
+    await Promise.all([this.kit.load(), loadMagnets()]);
     const { apt } = this;
     const place = (name, pos, rotDeg = 0, parent = this.scene) => {
       const o = this.kit.make(name);
@@ -62,25 +63,19 @@ export class Kitchen {
     if (this.kit.src.Kohaku) place('Kohaku', B(2.725, 0.405, 0.876), 0);
     // shopping basket waits by the fridge
     place('Basket', B(2.12, 2.25, 0.0), -24);
-    // recipe cards held on the freezer door by their magnets, one per recipe
+    // ten iced biscuits on the freezer door, one per recipe
     this.cards = new Map();
-    const pin = (card, id, pos, deg, en, jp) => {
-      card.position.copy(pos);
-      card.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2).premultiply(yaw(deg));
+    const pin = (id, col, row) => {
+      const card = makeMagnet(id); card.position.copy(B(2.475 + col * 0.165, 2.5535, 1.372 - row * 0.122)); card.rotation.z = ((id.charCodeAt(0) * 7 + id.length * 5) % 9 - 4) * 0.012;
       this.scene.add(card);
       const door = ['Fridge_FreezerDoor', 'Fridge_Door'].map((n) => apt.nodes[n]).find((d) => d && new THREE.Box3().setFromObject(d).expandByScalar(0.02).containsPoint(card.position));
       if (door) door.attach(card);
-      // the magnet grips the top-left corner, half over the edge, so the handwritten title stays readable
-      const mg = card.getObjectByName('Recipe_Magnet');
-      if (mg) mg.position.set(-0.0505, mg.position.y, -0.0775);
-      Object.assign(card.userData, { recipe: id, recipeEn: en, recipeJp: jp });
-      this.cards.set(card, id);
+      this.cards.set(card, id); this.magnets[id] = card;
       return card;
     };
-    const card = pin(place('RecipeCard', B(2.74, 2.552, 1.30), 0), 'bear', B(2.643, 2.552, 1.302), -3, 'bear cookies', 'くまさんクッキー');
-    pin(this.kit.make('RecipeCard'), 'hedgehog', B(2.465, 2.552, 1.3), 4, 'hedgehog cookies', 'はりねずみクッキー');
-    pin(this.kit.make('RecipeCard'), 'seal', B(2.822, 2.552, 1.297), 3, 'seal nerikiri', 'あざらし練り切り');
-    if (this.kit.src.Lemon) pin(this.kit.make('RecipeCard'), 'lemon', B(2.452, 2.552, 1.106), -2, 'lemon seal cheesecake', 'レモンのあざらし');
+    this.magnets = {};
+    const card = pin('bear', 0, 0); pin('hedgehog', 1, 0); pin('seal', 2, 0);
+    if (this.kit.src.Lemon) pin('lemon', 0, 1);
     this.card = card;
     // caramel almonds wait on the pantry's top shelf
     if (this.kit.src.Almonds) place('Almonds', B(0.22, 1.98, 1.318), 75);
@@ -106,22 +101,22 @@ export class Kitchen {
       bag.userData.home = { pos: bag.position.clone(), quat: bag.quaternion.clone(), bodyQ: bag.body.quaternion.clone(), bodyP: bag.body.position.clone() };
       const pc = bag.parts.PipingBag_Cream;
       if (pc) { pc.material = pc.material.clone(); pc.visible = false; }
-      pin(this.kit.make('RecipeCard'), 'puff', B(2.64, 2.552, 1.1), 3, 'seal cream puffs', 'あざらしシュークリーム');
+      pin('puff', 1, 1);
     }
     // strawberry bear tart: the tin on the counter, a bowl of strawberries on the fridge's top shelf
     if (this.kit.src.TartTin) {
       place('TartTin', B(1.42, 2.93, 0.89), 0);
       place('FreshStrawberries', B(2.62, 2.86, 0.785), -10);
-      pin(this.kit.make('RecipeCard'), 'tart', B(2.592, 2.552, 0.852), -3, 'strawberry bear tart', 'いちごのくまタルト');
+      pin('tart', 2, 1);
       if (this.kit.src.FreshBlueberries) {
         place('FreshBlueberries', B(2.478, 2.87, 0.306), 15);          // the bottom shelf: the top one is full
-        pin(this.kit.make('RecipeCard'), 'tartcat', B(2.772, 2.552, 0.846), 2, 'blueberry cat tart', 'ブルーベリーねこタルト');
+        pin('tartcat', 0, 2);
       }
       if (this.kit.src.FreshMuscat) {
         place('FreshMuscat', B(2.757, 2.88, 0.306), -20);
         place('FreshMango', B(2.612, 2.88, 0.306), 90);
-        pin(this.kit.make('RecipeCard'), 'tartgrape', B(2.745, 2.552, 0.658), 2, 'muscat bear tart', 'マスカットのくまタルト');
-        pin(this.kit.make('RecipeCard'), 'tartmango', B(2.56, 2.552, 0.652), -2, 'mango chick tart', 'マンゴーひよこタルト');
+        pin('tartgrape', 1, 2);
+        pin('tartmango', 2, 2);
       }
     }
     // honeycomb bee cakes: honey in the pantry, the mold and dipper on the counter, the square plate with the others
@@ -130,7 +125,7 @@ export class Kitchen {
       place('HexMold', B(2.77, 0.085, 0.876), 4);
       place('HoneyDipper', B(2.95, 0.075, 0.876), -4);
       place('SquarePlate', B(3.08, 0.285, 0.876), 4);
-      pin(this.kit.make('RecipeCard'), 'honey', B(2.83, 2.552, 1.108), 3, 'honeycomb bee cakes', 'はちの巣ケーキ');
+      pin('honey', 1, 3.05);
     }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste

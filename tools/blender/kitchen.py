@@ -331,7 +331,6 @@ def hood_and_upper():
          mat_=mat('HoodLens', (1, 0.98, 0.94), 0.4, emission=(1, 0.95, 0.85), emit_strength=0.0), bevel=0.001)
     pn = slab('Hood_Buttons', rrect(0.2, 0.0375, 0.004, 3), 0.003, at=((x0 + x1) / 2 + 0.16, 2.6985, 1.86), plane='XZ', mat_=M['p_hood'], bevel=0.0008)
     planar_uv(pn, ((x0 + x1) / 2 + 0.06, 0, 1.86 - 0.01875), (1, 0, 0), (0, 0, 1), (0.2, 0.0375))
-    text_mesh('Hood_Logo', 'mikazuki', 'Fraunces-VF.ttf', 0.016, 0.0006, ((x0 + x1) / 2 - 0.2, 2.6996, 1.865), mat_=M['steel_dark'])
     # upper cabinet over the hood: frame-and-panel oak doors with turned brass knobs
     box('Upper_Hood_Carcass', (0.8, 0.35, 0.27), (1.5, 2.85, 2.12), M['cream_dk'], bevel=0.001)
     for i, (xa, xb, hg) in enumerate([(1.5, 1.9, 'L'), (1.9, 2.3, 'R')]):
@@ -423,7 +422,7 @@ def fridge():
             parts.append(pn)
             tag(empty('Fridge_EggTray', (x0 + 0.28, yb + 0.045, 0.735), root), slot='eggs')
         else:
-            parts.append(text_mesh(nm + '_Logo', 'mikazuki', 'Fraunces-VF.ttf', 0.026, 0.0009, (cx, y0 - 0.0084, zb - 0.06), mat_=M['chrome']))
+            pass
         dm = join(parts, nm + '_Mesh')
         link_parent(dm, root)
         tag(root, hinge='R', interact='fridge')

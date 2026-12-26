@@ -1,0 +1,25 @@
+import * as THREE from 'three';
+import { loadGLTF } from '../core/assets.js';
+import { NAMES } from './paper.js';
+import { url } from '../ui/icons.js';
+
+/** Recipe magnets: the interface's own biscuit as a real thing on the fridge, iced with the finished dish and its name. */
+let geo = null, flat = null;
+const image = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+
+export async function loadMagnets() {
+  if (geo) return;
+  const [g, f] = await Promise.all([loadGLTF('/assets/models/magnet.glb'), image(url('card_flat'))]); flat = f;
+  g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh && !geo) { geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.rotateX(Math.PI / 2); } });
+}
+
+export function makeMagnet(id) {
+  const W = 680, H = 460, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const paint = async () => {
+    if (flat) x.drawImage(flat, 0, 0, W, H); const d = await image(url('dish_' + id));
+    if (d) { const k = Math.min(400 / d.width, 262 / d.height); x.save(); x.shadowColor = 'rgba(80,40,18,.45)'; x.shadowBlur = 16; x.shadowOffsetY = 9; x.drawImage(d, W / 2 - d.width * k / 2, 176 - d.height * k / 2, d.width * k, d.height * k); x.restore(); }
+    await document.fonts.load('50px Bomb'); let s = 58; do { x.font = `${--s}px Bomb`; } while (x.measureText(NAMES[id]).width > 540); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#b8323e'; x.fillText(NAMES[id], W / 2, 366); tex.needsUpdate = true;
+  };
+  paint();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 })), root = new THREE.Group(); m.scale.setScalar(0.45); m.castShadow = m.receiveShadow = true; root.add(m); root.name = 'Magnet_' + id; root.userData.recipe = id; return root;
+}

@@ -1,0 +1,111 @@
+import * as THREE from 'three';
+import { B, loadGLTF } from '../core/assets.js';
+import { tween, ease, arc } from '../game/motion.js';
+import { makeMagnet } from '../game/magnets.js';
+import { url } from '../ui/icons.js';
+
+const TOP = 0.7405, V3 = THREE.Vector3;
+const lerp = THREE.MathUtils.lerp;
+
+/** Every light in the flat between a wet blue evening (0) and the sunny kitchen it normally is (1). */
+class Weather {
+  constructor(apt) {
+    this.apt = apt; const s = apt.scene, L = (o, i, c) => ({ o, i: o.intensity, c: o.color.clone(), wi: i, wc: new THREE.Color(c) });
+    this.lights = [L(apt.sun, 0.10, 0x8fa6d8), L(apt.windowKey, 9, 0x9db8ea), L(apt.balconyLight, 1.5, 0x6f8fd0), L(apt.kitchenWinLight, 1.9, 0x7f9cd8), L(apt.hemi, 0.22, 0x6f86cc)];
+    this.bg = s.backgroundIntensity; this.env = s.environmentIntensity; this.shafts = s.userData.shafts; this.set(0);
+  }
+  set(k) {
+    const { apt } = this, s = apt.scene, e = k * k * (3 - 2 * k); this.k = k;
+    for (const l of this.lights) { l.o.intensity = lerp(l.wi, l.i, e); l.o.color.lerpColors(l.wc, l.c, e); }
+    s.backgroundIntensity = lerp(0.34, this.bg, e); s.backgroundBlurriness = (1 - e) * 0.22; s.environmentIntensity = lerp(0.17, this.env, e);
+    s.userData.shafts = k > 0.98 ? this.shafts : null; if (apt.motes) apt.motes.points.visible = k > 0.7; apt.rain = 1 - Math.min(1, k * 1.5);
+  }
+}
+
+/** Kraft paper: long fibres in the sheet, and it buckles and rustles when something inside moves. */
+function paper(m) {
+  const u = { uShake: { value: 0 }, uT: { value: 0 }, uLean: { value: new THREE.Vector2() } };
+  m.side = THREE.DoubleSide; m.roughness = 0.9; m.metalness = 0;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'uniform float uShake, uT; uniform vec2 uLean; varying vec3 vBag;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vBag = position; float hh = clamp(position.y / .30, 0., 1.);
+      float bz = sin(position.x * 46. + uT * 31.) * sin(position.y * 37. - uT * 23.) + .6 * sin(position.z * 71. + uT * 41. + position.y * 20.);
+      transformed += objectNormal * bz * uShake * .0055 * smoothstep(.03, .3, hh); transformed.xz += uLean * hh * hh; transformed.y -= dot(uLean, uLean) * hh * 2.;`);
+    sh.fragmentShader = 'varying vec3 vBag;\nfloat bh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float bn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + 1.), f.x), f.y); }\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 q = vec2(vBag.x + vBag.z, vBag.y); float fib = bn(q * vec2(2600., 210.)) * .5 + bn(q * vec2(900., 90.) + 7.) * .5, fleck = smoothstep(.80, .92, bn(q * vec2(700., 420.))); diffuseColor.rgb *= .84 + fib * .30; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24, .13, .06), fleck * .28); }`);
+  };
+  return u;
+}
+
+/** Moving day: rain, a dark flat, a grocery bag that is not as empty as it should be. Resolves when the kitchen is yours. */
+export async function opening(game, ses) {
+  const { apartment: apt, audio, overlay: ov, rig, profile, input } = game, scene = apt.scene, k = ses.k; let skipped = false, skipNow; const skip = new Promise((r) => { skipNow = () => { if (!skipped) { skipped = true; r('skip'); } }; });
+  const or = (p) => Promise.race([p, skip]), wait = (s) => or(new Promise((r) => setTimeout(r, s * 1000)));
+  const w = new Weather(apt), root = new THREE.Group(); scene.add(root); apt.lampOn(false); ov.hideSteps(true); ov.purse.classList.add('off');
+  // nothing is unpacked yet: the table is bare
+  const away = Object.values(k.p).filter((o) => o.visible && o.parent === scene && o.position.y > 0.6 && o.position.y < 1.0 && o.position.x > 0.85 && o.position.x < 2.25 && o.position.z < -0.75 && o.position.z > -1.8); for (const o of away) o.visible = false;
+  const bagG = await loadGLTF('/assets/models/bag.glb'), hh = await loadGLTF('/assets/models/hedgehog.glb').catch(() => null);
+  const bag = new THREE.Group(); bag.position.copy(B(1.63, 1.27, TOP)); bag.rotation.y = 0.24; root.add(bag); let u = null; bagG.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; u = paper(o.material); } }); bag.add(bagG.scene);
+  // what you bought, sticking out of the top
+  const put = (n, x, y, z, ry, rz, s = 1) => { if (!k.kit.src[n]) return null; const o = k.kit.make(n); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.scale.setScalar(s); bag.add(o); return o; };
+  const flour = put('Flour', -0.062, 0.135, -0.012, 0.3, 0.10), choc = put('ChocoChips', 0.058, 0.150, -0.022, -0.25, -0.13);
+  // the only part of her you get to see
+  const bow = new THREE.Group(); const parts = []; hh?.scene.updateMatrixWorld(true); hh?.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('HH_Bow')) parts.push(o); });
+  if (parts.length) {
+    const red = new THREE.MeshPhysicalMaterial({ color: 0x8e0f18, roughness: 0.5, sheen: 0.5, sheenRoughness: 0.35, sheenColor: new THREE.Color(1, 0.3, 0.28), side: THREE.DoubleSide }), g = new THREE.Group(); for (const p of parts) { const m = new THREE.Mesh(p.geometry, red); p.matrixWorld.decompose(m.position, m.quaternion, m.scale); m.castShadow = true; g.add(m); }
+    const bx = new THREE.Box3().setFromObject(g), c = bx.getCenter(new V3()), sz = bx.getSize(new V3()); g.position.sub(c); const h = new THREE.Group(); h.add(g); if (sz.z > sz.x) h.rotation.y = Math.PI / 2; h.scale.setScalar(0.105 / Math.max(sz.x, sz.z)); bow.add(h);
+  }
+  const bowIn = 0.215, bowOut = 0.330; bow.position.set(0.004, bowIn, 0.028); bag.add(bow);
+  let shake = 0, talk = 0, t = 0; const lean = new THREE.Vector2(), leanV = new THREE.Vector2(), poke = new THREE.Vector2(), rest = bow.rotation.clone();
+  const off = game.engine.add((dt) => {
+    t += dt; shake *= Math.exp(-dt * 2.6); talk *= Math.exp(-dt * 1.6); if (!u) return;
+    const f = lean.clone().multiplyScalar(-210).addScaledVector(leanV, -11); leanV.addScaledVector(f, Math.min(dt, 0.03)); if (poke.lengthSq()) { leanV.add(poke); poke.set(0, 0); } lean.addScaledVector(leanV, Math.min(dt, 0.03)); u.uLean.value.copy(lean); u.uShake.value = shake; u.uT.value = t;
+    for (const o of [flour, choc]) if (o) o.rotation.x = lean.y * 2 + Math.sin(t * 27) * shake * 0.03;
+    bow.rotation.set(rest.x + Math.sin(t * 13) * talk * 0.10 - 0.12, Math.sin(t * 2.1) * 0.12 + Math.sin(t * 9) * talk * 0.10, Math.sin(t * 17) * talk * 0.09 + lean.x * 6);
+  });
+  const rustle = (a, v = 0.5) => { shake = Math.max(shake, a); poke.set((Math.random() - 0.5) * 0.5 * a, (Math.random() - 0.5) * 0.3 * a); audio.play('paper_bag', { vol: v, rate: 0.95 + Math.random() * 0.25 }); };
+  const mouth = () => bag.localToWorld(new V3(0.05, 0.39, 0.02)), say = (en, jp) => { talk = 1; shake = Math.max(shake, 0.25); audio.play('squeak', { vol: 0.16, rate: 1.1 }); return ov.say(en, { jp, anchor: mouth, voice: 'squeak' }); };
+  const click = (obj, en, jp, o) => new Promise((res) => { let undo; const h = ov.hint(en, { jp, anchor: o.at, circle: o.circle, offset: o.offset }); undo = k.clickable(obj, { label: en, jp, lift: 0, onClick: () => { undo(); h.remove(); res(); } }); skip.then(() => { undo(); h.remove(); }); });
+
+  const btn = document.createElement('button'); btn.className = 'ice small berry skip'; btn.textContent = 'Skip'; btn.onclick = skipNow; document.getElementById('hud').appendChild(btn); const esc = (e) => { if (e.key === 'Escape') skipNow(); }; addEventListener('keydown', esc);
+  const rain = audio.loop('rain_ambience', { vol: 0.55, fadeIn: 0.6 }), veil = document.getElementById('veil'); const magnet = makeMagnet('bear'); magnet.visible = false; root.add(magnet); const bear = k.magnets.bear; bear.visible = false;
+  let done = false;
+  const play = async () => {
+    // 1 the door, the dark, the boxes
+    const S = apt.stations; rig.set(B(6.05, 0.72, 1.42), B(3.6, 1.35, 0.62), 46); rig.update(0); game.engine.focus(3, 2.5, 0.6);
+    veil.style.setProperty('--veil', '2.2s'); veil.classList.remove('on'); audio.play('door_open', { vol: 0.5 }); ov.caption('Moving day', '引っ越しの日', 3.2);
+    rig.goTo(B(3.95, 0.52, 1.46), B(1.9, 1.5, 0.86), { duration: 7.5, fov: 46, lift: 0 }); for (let i = 0; i < 6; i++) { audio.play('footsteps', { vol: 0.16, dur: 0.5, rate: 0.9 + Math.random() * 0.1 }); await wait(1.05); if (skipped) return; }
+    // 2 find the light
+    await or(rig.goTo(B(2.42, 0.42, 1.36), B(1.6, 1.3, 1.02), { duration: 2.4, fov: 44 })); if (skipped) return;
+    const lantern = apt.nodes.Light_Pendant; await or(click(lantern, 'turn on the lantern', '明かりをつける', { at: () => B(1.6, 1.3, 1.36), circle: 62, offset: [40, -30] })); if (skipped) return;
+    audio.play('lighter_click', { vol: 0.5, rate: 0.8 }); for (const on of [1, 0, 1]) { apt.lampOn(!!on, true); await wait(on ? 0.09 : 0.12); } apt.lampOn(true, true); game.engine.focus(1.1, 0.8, 0.8); await wait(0.9); if (skipped) return;
+    // 3 the bag
+    rustle(0.7, 0.45); await or(rig.goTo(B(1.86, 0.50, 1.10), B(1.62, 1.28, 0.905), { duration: 1.9, fov: 36 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
+    for (let i = 0; i < 3; i++) {
+      await wait(0.35); rustle(0.5 + i * 0.25, 0.4); await or(click(bag, N[i][0], N[i][1], { at: () => bag.localToWorld(new V3(0.02, 0.17, 0.08)), circle: 58, offset: [70, 10] })); if (skipped) return;
+      rustle(1.1 + i * 0.3, 0.65); const p = ov.project(bag.localToWorld(new V3(0, 0.3, 0))); ov.burst(p.x, p.y, 'star', 4 + i * 2, 90); await wait(0.55); if (skipped) return;
+    }
+    // 4 she has been in there since the shop
+    await wait(0.7); rustle(1.5, 0.6); await or(tween(0.55, (e) => { bow.position.y = lerp(bowIn, bowOut, e); }, ease.backOut || ease.out)); if (skipped) return;
+    await wait(0.4); await or(say("Oh. You're finally here.", 'あ。やっと来た')); if (skipped) return; await wait(0.9);
+    rig.goTo(B(1.79, 0.62, 1.09), B(1.625, 1.28, 0.985), { duration: 1.6, fov: 33 }); await or(say('What? Never seen a hedgehog before?', 'なに？ハリネズミ、見たことないの？')); if (skipped) return;
+    // 5 a recipe is pushed at you
+    rustle(1.2, 0.55); magnet.visible = true; magnet.position.copy(bag.localToWorld(new V3(0.0, 0.29, 0.03))); magnet.quaternion.setFromEuler(new THREE.Euler(-0.2, 0.2, 0.3)); magnet.scale.setScalar(0.6);
+    rig.goTo(B(1.80, 0.52, 1.09), B(1.62, 1.18, 0.83), { duration: 1.3, fov: 36 }); tween(0.6, (e) => magnet.scale.setScalar(0.6 + 0.4 * e)); await or(arc(magnet, { pos: B(1.66, 1.075, TOP + 0.004), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.10, 'YXZ')) }, { dur: 0.75, height: 0.12, squash: 0.1 })); if (skipped) return; audio.play('wood_tap', { vol: 0.5, rate: 1.2 });
+    await or(say("Anyway, I'm hungry.", 'とにかく、おなかすいた')); if (skipped) return;
+    await or(click(magnet, 'take the recipe', 'レシピを受けとる', { at: () => magnet.position.clone(), circle: 62, offset: [70, -30] })); if (skipped) return; audio.play('page_turn', { vol: 0.2 });
+    // 6 the rain stops for it
+    const cam = game.engine.camera; await or(arc(magnet, () => ({ pos: cam.localToWorld(new V3(0, -0.02, -0.30)), quat: cam.getWorldQuaternion(new THREE.Quaternion()) }), { dur: 0.7, height: 0.04, squash: 0.03 })); if (skipped) return;
+    const keep = game.engine.add(() => { if (magnet.visible) { magnet.position.copy(cam.localToWorld(new V3(Math.sin(t) * 0.004, -0.02 + Math.sin(t * 1.4) * 0.003, -0.30))); magnet.quaternion.copy(cam.quaternion); magnet.rotateY(Math.sin(t * 0.9) * 0.10); } });
+    rain.stop(3.5); const birds = audio.loop('birds', { vol: 0.16, fadeIn: 3, lowpass: 6000 }); setTimeout(() => birds.stop(4), 9000); rig.goTo(S.overview.pos, S.overview.target, { duration: 3.6, fov: S.overview.fov, lift: 0.06 });
+    await or(tween(3.6, (e) => w.set(e))); apt.lampOn(true); await wait(0.3); keep(); if (skipped) return; await or(rig.goTo(S.fridgeDoor.pos, S.fridgeDoor.target, { duration: 1.6, fov: S.fridgeDoor.fov })); if (skipped) return;
+    bear.updateWorldMatrix(true, false); await or(arc(magnet, { pos: bear.getWorldPosition(new V3()), quat: bear.getWorldQuaternion(new THREE.Quaternion()) }, { dur: 0.6, height: 0.02, squash: 0.06 })); audio.play('wood_tap', { vol: 0.45, rate: 1.5 }); done = true;
+  };
+  await play();
+  if (!done) { veil.style.setProperty('--veil', '.45s'); veil.classList.add('on'); await new Promise((r) => setTimeout(r, 480)); rig.set(apt.stations.overview.pos, apt.stations.overview.target, apt.stations.overview.fov); }
+  // hand the flat over exactly as the kitchen expects it
+  skipped = true; w.set(1); apt.rain = 0; apt.lampOn(true); ov.clearHints?.(); for (const o of away) o.visible = true; bear.visible = true; off(); scene.remove(root); bagG.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); rain.stop(1); btn.remove(); removeEventListener('keydown', esc);
+  profile.data.introDone = true; await profile.store(); if (!done) { veil.style.setProperty('--veil', '1s'); veil.classList.remove('on'); }
+}
+export { url };

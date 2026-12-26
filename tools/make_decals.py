@@ -86,9 +86,6 @@ def toaster_panel():
     c = Canvas(340, 800, (226, 222, 212, 255))
     ink = (58, 54, 50, 255)
     red = (196, 74, 52, 255)
-    c.text((170, 64), 'mikazuki', F(SERIF, 30), ink, spacing=2)
-    c.line([(110, 92), (230, 92)], ink, 1.4)
-    c.text((170, 112), 'オーブントースター', F(MARU_M, 15), ink)
     # temperature dial center at z+0.17 from bottom of 0.2 panel... panel spans z0+0.03..0.23 -> knob at 0.14 from bottom
     cy_t = 800 - 0.14 / 0.2 * 800 + 0
     dial_scale(c, 170, 300, 64, [(0, '80'), (0.25, '120'), (0.5, '160'), (0.75, '200'), (1, '250')], -135, 135, ink, F(MARU, 15), title='温度 ℃', tfont=F(MARU, 18))
@@ -115,7 +112,6 @@ def microwave_panel():
         y += 96
     c.rrect((32, y + 10, 248, y + 90), 16, fill=(214, 112, 82, 255))
     c.text((140, y + 50), 'あたため スタート', F(MARU, 18), (255, 250, 244, 255))
-    c.text((140, 720), 'ふわっと 600W', F(MARU_M, 15), (120, 118, 112, 255))
     c.save('microwave_panel.png', grain=0.03)
 
 
@@ -170,12 +166,6 @@ def fridge_panel():
     c.save('fridge_panel.png')
 
 
-def fridge_logo():
-    c = Canvas(400, 100, (205, 200, 190, 255))
-    c.text((200, 52), 'mikazuki', F(SERIF, 54), (120, 116, 108, 255), spacing=3)
-    c.save('fridge_logo.png')
-
-
 def rice_panel():
     c = Canvas(480, 240, (246, 244, 238, 255))
     ink = (76, 72, 66, 255)
@@ -204,4 +194,4 @@ def gas_glass_top():
 
 if __name__ == '__main__':
     toaster_panel(); microwave_panel(); microwave_door(); stove_panel(); hood_panel()
-    fridge_panel(); fridge_logo(); rice_panel(); gas_glass_top()
+    fridge_panel(); rice_panel(); gas_glass_top()

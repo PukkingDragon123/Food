@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EggDial, WhiskRing } from '../ui/qte.js';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { Bowl } from './bowl.js';
@@ -98,7 +99,8 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   };
   await arc(tool, () => { const q = holdQ(new THREE.Vector2(), 0); return { pos: tip.clone().sub(tipOff.clone().applyQuaternion(q)), quat: q }; }, { dur: 0.9, height: 0.15, squash: 0 });
   s.audio.play('wood_tap', { vol: 0.2, rate: 1.4 });
-  const h = s.hint(hintText || 'hold and stir', hintJp || '押したまま混ぜる', () => C.clone().add(new THREE.Vector3(0.09, 0.06, 0)), { offset: [10, -30] });
+  const h = s.hint(hintText || 'hold and stir', hintJp || '押したまま混ぜる', () => C.clone().add(new THREE.Vector3(0.17, 0.06, 0)), { offset: [10, -30] });
+  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, speed: isWhisk ? 4.6 : 3.4 });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new THREE.Vector3(0, 0.03, 0)), size: 46 });
   const loop = s.audio.loop(sound === 'whisk' ? 'whisk' : 'spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let flung = 0, done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
@@ -122,14 +124,14 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       place(lean, isWhisk ? spin : Math.atan2(vel.x, vel.z) * 0.15);
       const moved = tip.clone().sub(prevTip);
       prevTip.copy(tip);
-      const speed = vel.length();
+      const speed = vel.length(), worth = ring.update(dt, tip, holding, Math.min(1, done / travel));
       loop.set(holding ? Math.min(0.8, speed * 3.5) : 0, 0.05);
       loop.setRate(0.85 + Math.min(0.4, speed));
       if (holding && moved.length() > 1e-5) {
         if (!hintGone) { hintGone = true; g.remove(); }
         acc.add(moved);
         const wild = THREE.MathUtils.smoothstep(speed, 0.62, 0.95);                  // past a brisk stir it sloshes round instead of mixing
-        done += moved.length() * (0.6 + Math.min(1.2, speed * 2.5)) * (1 - 0.72 * wild);
+        done += moved.length() * (0.6 + Math.min(1.2, speed * 2.5)) * (1 - 0.72 * wild) * worth;
         if (Math.random() < speed * dt * 4) s.game.rig.shake(0.0012);
         if (Math.random() < wild * dt * 9) {       // too wild: it leaves the bowl
           const dir = vel.clone().setY(0).normalize(), rim = C.clone().addScaledVector(dir, 0.085).setY(C.y + 0.088);
@@ -149,6 +151,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
     });
   });
   loop.stop(0.3); h.remove(); g.remove();
+  const how = ring.finish(); s.game.profile.stat('whisked'); if (how === 'best') s.game.profile.stat('whisk_perfect');
   await arc(tool, home, { dur: 0.9, height: 0.15, squash: 0 });
   home.parent.attach(tool);
   tool.body.quaternion.copy(s.k.kit.src[name].quaternion);
@@ -224,6 +227,20 @@ export async function phaseCream(s) {
 }
 
 // ------------------------------------------------------------------ egg
+/** The crack is made; hold and draw the halves apart. */
+async function pullOpen(s, held, part) {
+  const h = s.hint('hold and pull it open', '押したまま、左右にひらく', () => held.position, { offset: [30, -40] }), g = s.ov.gesture('back-forth', { anchor: () => held.position, size: 44 });
+  let k = 0, last = null, snd = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const x = s.input.px.x; if (s.input.down) { if (last != null) k += Math.abs(x - last) / 210; last = x; } else { last = null; k = Math.max(0, k - dt * 0.5); }
+      if (k > 0.25 && !snd) { snd = 1; s.audio.play('egg_crack', { vol: 0.4, rate: 1.35, dur: 0.2 }); }
+      part(Math.min(1, k)); if (k >= 1) { off(); res(); }
+    });
+  });
+  h.remove(); g.remove();
+}
+
 export async function phaseEgg(s) {
   const pack = s.k.p.Eggs, lid = pack.parts.Eggs_Lid;
   if (s.game.engine.camera.position.distanceTo(s.bowl.center()) > 0.8) await s.view(bowlView(s), { duration: 1.2 });
@@ -246,12 +263,12 @@ export async function phaseEgg(s) {
     s.k.scene.add(held); egg.getWorldPosition(held.position);
     const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false;
     await arc(held, { pos: above, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)) }, { dur: 0.75, height: 0.08, squash: 0 });
-    h = s.hint('flick it down onto the rim', 'ふちにコンッ', () => held.position, { offset: [24, -40] });
-    const g = s.ov.gesture('drag-down', { anchor: () => held.position.clone().add(new THREE.Vector3(0, -0.02, 0)), size: 34 });
+    h = s.hint('click on the honey, or flick it down', 'はちみつ色で、コンッ', () => held.position, { offset: [30, -40] });
+    const dial = new EggDial(s.ov, s.game.engine, () => C.clone().add(new THREE.Vector3(-0.02, 0.09, 0)));
     const n = s.game.engine.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), pos = above.clone(), vel = new THREE.Vector3(), prev = pos.clone(), hitV = new THREE.Vector3(), up0 = held.quaternion.clone();
-    const out = { how: null, v: 0 }; let taps = 0, lock = 0, grace = 0.3, base = null;
+    const out = { how: null, v: 0, best: false }; let taps = 0, lock = 0, grace = 0.3, base = null, dip = null;
     await new Promise((res) => {
-      const offUp = s.input.on((t, d) => { if (t === 'up' && grace <= 0 && d.moved < 6) end('drop', 0); });
+      const offUp = s.input.on((t) => { if (t !== 'down' || grace > 0 || dip || lock > 0) return; if (Math.abs(pos.x - C.x) > 0.115) return end('drop', 0); dip = { t: 0, how: dial.read(), y: pos.y }; dial.hold(0.6); });
       const end = (how, v) => { if (out.how) return; out.how = how; out.v = v; off(); offUp(); res(); };
       const off = s.game.engine.add((dt) => {
         grace -= dt; lock -= dt;
@@ -262,27 +279,34 @@ export async function phaseEgg(s) {
         want.x = THREE.MathUtils.clamp(want.x, C.x - 0.19, C.x + 0.17); want.y = Math.min(want.y, C.y + 0.26); want.z = above.z;
         const floor = (Math.abs(pos.x - C.x) < 0.108 ? rimY : TABLE_Y) + RR * 0.9;
         prev.copy(pos); pos.lerp(want, 1 - Math.exp(-dt * (grace > 0 ? 6 : 24)));
+        if (dip) {                                       // the timed knock: down onto the rim, as hard as the dial said
+          dip.t += dt / 0.2; pos.y = dip.t < 1 ? THREE.MathUtils.lerp(dip.y, rimY + RR * 0.9, dip.t * dip.t) : rimY + RR * 0.9; held.position.copy(pos); if (dip.t < 1) return;
+          const how = dip.how; dip = null; lock = 0.35; dial.show(how); prev.copy(pos);
+          if (how === 'soft') { taps++; s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 }); return; }
+          out.best = how === 'best'; return end(how === 'hard' ? 'smash' : 'crack', how === 'hard' ? 2.4 : 1);
+        }
         vel.copy(pos).sub(prev).divideScalar(Math.max(dt, 1e-3));
         if (pos.y <= floor) {
           pos.y = floor; const v = -vel.y; hitV.copy(vel);
           if (lock <= 0 && v > 0.05) {
             lock = 0.28;
             if (floor < rimY) { if (v > 0.7) return end('table', v); s.audio.play('wood_tap', { vol: 0.15, rate: 1.5 }); }
-            else if (v > 1.7) return end('smash', v);
-            else if (v > 0.32 || taps >= 2) return end('crack', v);
-            else { taps++; s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 }); if (taps === 1) s.say('Harder. It is an egg, not a secret.', 'もっと強く'); }
+            else if (v > 1.7) { dial.flick(v); dial.show('hard'); return end('smash', v); }
+            else if (v > 0.32 || taps >= 3) { dial.flick(v); out.best = dial.read() === 'best'; dial.show(out.best ? 'best' : 'good'); return end('crack', v); }
+            else { taps++; dial.flick(v); dial.show('soft'); s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 }); if (taps === 1) s.say('Harder. It is an egg, not a secret.', 'もっと強く'); }
           }
         }
         held.position.copy(pos);
         held.quaternion.copy(up0).premultiply(new THREE.Quaternion().setFromAxisAngle(Z, THREE.MathUtils.clamp(-vel.x * 0.5, -0.5, 0.5)));
       });
     });
-    h.remove(); g.remove();
+    h.remove();
     if (out.how === 'drop' && Math.abs(held.position.x - C.x) > 0.1) {          // let go over the table: it has a second to regret it
       let v = 0; await new Promise((res) => { const off = s.game.engine.add((dt) => { v += 9.81 * dt; held.position.y -= v * dt; if (held.position.y < TABLE_Y + RR * 0.8) { off(); res(); } }); });
       out.how = 'table'; hitV.set(0, -v, 0);
     }
     if (out.how === 'table') {
+      dial.show('hard'); setTimeout(() => dial.remove(), 700);
       s.game.rig.shake(0.005); held.updateMatrixWorld(true);
       s.loose.smashEgg(em, held.position.clone(), TABLE_Y, hitV); held.removeFromParent();
       s.say(['The bowl is the round thing.', 'We have ' + Math.max(0, eggs.length - 1) + ' left. I am counting.', 'At this point just lick the table.'][Math.min(2, drops)], ['ボウルはあっちの丸いやつ', 'あと' + Math.max(0, eggs.length - 1) + '個だよ', 'もうテーブル舐めて'][Math.min(2, drops)]);
@@ -293,9 +317,13 @@ export async function phaseEgg(s) {
     s.audio.play('egg_crack', { vol: rough ? 1 : 0.8, rate: rough ? 0.9 : 1 }); s.game.rig.shake(rough ? 0.008 : 0.004);
     const [top, bot] = Bowl.shellHalves(em); if (rough) shards = Bowl.shards(em, 3 + Math.min(3, Math.floor(out.v)));
     held.remove(em); held.add(top, bot);
+    const part = (k) => { top.rotation.z = k * 0.9; top.position.set(-k * 0.012, k * 0.012, 0); bot.rotation.z = -k * 0.7; bot.position.set(k * 0.014, -k * 0.004, 0); };
+    if (!rough) await pullOpen(s, held, part);
+    dial.open(); setTimeout(() => dial.remove(), 900);
     const fall = s.bowl.dropEgg(held.position.clone().add(new THREE.Vector3(-0.02, -0.01, -0.01)));
     if (rough) for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; s.game.drops.spawn(held.position, new THREE.Vector3(Math.cos(a) * 0.7, 0.5 + Math.random() * 0.7, Math.sin(a) * 0.7), 0.0014 + Math.random() * 0.0016, [244, 226, 170]); }
-    await tween(0.4, (k) => { top.rotation.z = k * 0.9; top.position.set(-k * 0.012, k * 0.012, 0); bot.rotation.z = -k * 0.7; bot.position.set(k * 0.014, -k * 0.004, 0); }, ease.out);
+    if (rough) await tween(0.4, part, ease.out); else s.game.profile.stat('eggs_clean');
+    if (out.best) s.game.profile.stat('eggs_perfect');
     await fall;
     const L = s.bowl.eggBits.land;
     shards.forEach((f, i) => {

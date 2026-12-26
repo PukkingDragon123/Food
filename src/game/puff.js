@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WhiskRing } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { LAYER } from '../food/foodTextures.js';
 import { rayHit, squash, TRAY_HOME, traySlots, boardFrame } from './board.js';
@@ -507,6 +508,7 @@ async function panStir(s, sim, v) {
   await arc(tool, () => { const q = holdQ(0, 0); return { pos: tip.clone().sub(tipOff.clone().applyQuaternion(q)), quat: q }; }, { dur: 0.9, height: 0.15, squash: 0 });
   const h = s.hint('hold and beat · fast circles', '押したまま手早く', () => C.clone().add(new V3(0.1, 0.05, 0)), { offset: [10, -30] });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new V3(0, 0.02, 0)), size: 50 });
+  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, rim: 0.092, y: 0.045, bowl: false, speed: 5 });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let done = 0, acc = new V3(), t = 0, gone = false, pending = false;
   const TRAVEL = 2.0;
@@ -527,12 +529,12 @@ async function panStir(s, sim, v) {
       const q = holdQ(lean.x, lean.y);
       tool.quaternion.copy(q); tool.position.copy(tip).sub(tipOff.clone().applyQuaternion(q));
       const moved = tip.clone().sub(prev); prev.copy(tip);
-      const speed = vel.length();
+      const speed = vel.length(), worth = ring.update(dt, tip, holding, Math.min(1, done / TRAVEL));
       loop.set(holding ? Math.min(0.75, speed * 3) : 0, 0.05);
       if (holding && moved.length() > 1e-5) {
         if (!gone) { gone = true; g.remove(); }
         acc.add(moved);
-        done += moved.length() * (0.6 + Math.min(1.4, speed * 2.5)) * (0.5 + sim.heat * 0.5);
+        done += moved.length() * (0.6 + Math.min(1.4, speed * 2.5)) * (0.5 + sim.heat * 0.5) * worth;
       }
       if (holding && acc.length() > 0.003 && !pending) {
         pending = true;
@@ -552,7 +554,7 @@ async function panStir(s, sim, v) {
       if (done >= TRAVEL && !pending) { off(); res(); }
     });
   });
-  loop.stop(0.3); h.remove(); g.remove();
+  loop.stop(0.3); h.remove(); g.remove(); if (ring.finish() === 'best') s.game.profile.stat('whisk_perfect');
   sim.film.material.opacity = 0.85;
   await arc(tool, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 0.9, height: 0.15, squash: 0 });
   home.parent.attach(tool);

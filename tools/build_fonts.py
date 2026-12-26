@@ -9,7 +9,7 @@ for f in glob.glob(os.path.join(ROOT, 'src', '**', '*.*'), recursive=True) + [os
 cjk = sorted(set(c for c in text if ord(c) > 0x2E80))
 base = 'U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-205E,U+2190-21FF,U+3000-30FF,U+FF00-FFEF,U+00A5'
 uni = base + (',' + ','.join('U+%04X' % ord(c) for c in cjk) if cjk else '')
-jp = ['ZenMaruGothic-Medium', 'ZenMaruGothic-Bold', 'KleeOne-Regular', 'KleeOne-SemiBold', 'Yomogi-Regular', 'HachiMaruPop-Regular', 'ZenKurenaido-Regular', 'ShipporiMinchoB1-Bold', 'DarumadropOne-Regular', 'YuseiMagic-Regular', 'MochiyPopOne-Regular', 'DelaGothicOne-Regular', 'KaiseiDecol-Bold']
+jp = ['CherryBombOne-Regular', 'MochiyPopPOne-Regular', 'ZenMaruGothic-Medium', 'ZenMaruGothic-Bold', 'KleeOne-Regular', 'KleeOne-SemiBold', 'Yomogi-Regular', 'HachiMaruPop-Regular', 'ZenKurenaido-Regular', 'ShipporiMinchoB1-Bold', 'DarumadropOne-Regular', 'YuseiMagic-Regular', 'MochiyPopOne-Regular', 'DelaGothicOne-Regular', 'KaiseiDecol-Bold']
 latin = ['Fraunces-VF', 'Fraunces-Italic-VF', 'Caveat-VF', 'NanumPenScript-Regular', 'GochiHand-Regular', 'YoungSerif-Regular', 'DMSerifDisplay-Italic', 'BagelFatOne-Regular']
 for n in jp + latin:
     src = os.path.join(SRC, n + '.ttf')

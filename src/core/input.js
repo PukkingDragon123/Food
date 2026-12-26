@@ -42,15 +42,7 @@ export class Input {
   }
 
   _buildCursor() {
-    // wobbly hand-drawn ring
-    const pts = [];
-    for (let i = 0; i <= 26; i++) {
-      const a = (i / 24) * Math.PI * 2 + 0.3;
-      const r = 15 + Math.sin(a * 3 + 1) * 0.9 + Math.sin(a * 5) * 0.5 + (i > 24 ? 1.4 : 0);
-      pts.push(`${(22 + Math.cos(a) * r).toFixed(1)},${(22 + Math.sin(a) * r).toFixed(1)}`);
-    }
-    const d = 'M' + pts.join(' L');
-    this.cursorEl.innerHTML = `<svg viewBox="0 0 44 44"><g class="grp"><path class="ring" d="${d}"/><path class="ring-ink" d="${d}"/></g><circle class="dot" cx="22" cy="22" r="3.2"/></svg><div class="label"></div>`;
+    this.cursorEl.innerHTML = '<div class="paw"></div><div class="label"></div>';       // a cat's paw biscuit
     this.labelEl = this.cursorEl.querySelector('.label');
   }
 
@@ -180,7 +172,7 @@ export class Input {
     const label = item && (typeof item.label === 'function' ? item.label() : item.label);
     if (label) {
       const jp = item.jp ? `<small>${typeof item.jp === 'function' ? item.jp() : item.jp}</small>` : '';
-      this.labelEl.innerHTML = `${label}${jp}`;
+      this.labelEl.innerHTML = `<span class="t">${label}</span>${jp}`;
       this.labelEl.classList.add('on');
     } else this.labelEl.classList.remove('on');
   }

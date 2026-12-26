@@ -502,8 +502,7 @@ def air_conditioner(x0, y0, z0):
     leds = [lathe(f'AC_LED{k}', [(0, 0), (0.0022, 0), (0.0018, 0.0012), (0, 0.0014)], (0, 0, 0), mat('ACLed', (0.3, 0.8, 0.5), 0.3, emission=(0.4, 1.0, 0.6), emit_strength=2.0 if k == 0 else 0.0), steps=10) for k in range(2)]
     for k, l in enumerate(leds):
         l.matrix_world = Matrix.Translation((x0 + 0.2395, y0 + L - 0.08 - k * 0.012, z0 + 0.13)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
-    logo = text_mesh('AC_Logo', 'kaze', 'Fraunces-VF.ttf', 0.018, 0.0006, (x0 + 0.2405, y0 + 0.1, z0 + 0.17), rot=(math.pi / 2, 0, math.pi / 2), mat_=M['plastic_g'])
-    join([body, seam, lv, logo] + grille + leds, 'AC_Unit')
+    join([body, seam, lv] + grille + leds, 'AC_Unit')
 
 
 # ------------------------------------------------------------------ hedgehog's cabin

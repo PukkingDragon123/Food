@@ -14,6 +14,9 @@ import { Hedgehog } from './world/hedgehog.js';
 import { Cafe } from './world/cafe.js';
 import { Menu } from './ui/menu.js';
 import { loadFoodTextures } from './food/foodTextures.js';
+import { openSky } from './sky/open.js';
+import { opening } from './world/opening.js';
+import { ready } from './sky/skills.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
@@ -32,7 +35,7 @@ if (import.meta.env.DEV) {
 }
 
 const bar = document.querySelector('.loader-bar span');
-onProgress((p) => { bar.style.width = `${Math.round(p * 100)}%`; });
+onProgress((p) => { bar.style.setProperty('--p', `${Math.round(p * 100)}%`); });
 
 // QA and dev entry points go straight into the apartment; everyone else starts at the café menu
 const DIRECT = ['play', 'station', 'cam', 'lab', 'nomenu'].some((k) => params.has(k));
@@ -41,6 +44,10 @@ const liteLights = (scene) => { if (engine.lite) scene.traverse((o) => { if (o.i
 const loaderDone = () => { document.getElementById('loader').classList.add('done'); window.__ready = true; };
 const veil = document.createElement('div'); veil.id = 'veil'; document.getElementById('ui').appendChild(veil);
 const fadeVeil = (on, secs) => new Promise((res) => { veil.style.setProperty('--veil', `${secs}s`); veil.classList.toggle('on', on); setTimeout(res, secs * 1000); });
+
+// how many golden bubbles are waiting in the skill sky, shown on both ways up to it
+game.skyNews = () => { const n = ready(profile.data); overlay.skyNews(n); game.menu?.news(n); };
+overlay.skyBtn.onclick = () => openSky(game, game.kit);
 
 async function boot() {
   await Promise.all([audio.init(), profile.load(), document.fonts.ready, loadFoodTextures(engine.renderer)]);
@@ -63,7 +70,9 @@ async function boot() {
   if (params.get('lab')) await runLab(game);
   if (params.get('play')) {
     const ses = await startSession();
-    loaderDone();
+    loaderDone(); game.skyNews();
+    if (params.get('play') === 'opening') { document.getElementById('veil').classList.add('on'); await opening(game, ses); return ses.run('recipe'); }
+    if (params.get('play') === 'sky') return openSky(game, game.kit);
     await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
     return;
   }
@@ -158,7 +167,7 @@ async function bootMenu(apt, hh) {
   const amb = [audio.loop('birds', { vol: 0.2, lowpass: 6000 }), audio.loop('city_jp', { vol: 0.05, lowpass: 1600 }),
     audio.loop('clock_tick', { vol: 0.045 }), audio.loop('piano', { variant: 2, vol: 0.55, bus: 'music', fadeIn: 4 })];
   const aptReady = apt.load();               // the apartment streams in while you sit here
-  const menu = new Menu(game);
+  const menu = game.menu = new Menu(game); game.skyNews();
   menu.show({
     start: async (b) => {
       menu.busy(b, true);
@@ -178,11 +187,12 @@ async function bootMenu(apt, hh) {
       engine.composer.render(0.016);
       apt.captureEnvironment();
       const ses = await startSession();
-      cafe.dispose();                       // the menu set is done with; let the GPU have its memory back
+      game.menu = null; cafe.dispose();                       // the menu set is done with; let the GPU have its memory back
       game.cafe = null; game.leaving = false;
-      fadeVeil(false, 1.6);
-      await ses.run('recipe');
+      if (!profile.data.introDone) await opening(game, ses); else fadeVeil(false, 1.6);
+      game.skyNews(); await ses.run('recipe');
     },
+    sky: () => openSky(game, kit),
     decorate: () => menu.say('The blueprint table is still being built. Soon you can move every chair in the flat.', '模様替えモードは制作中です'),
     community: () => menu.say("The recipe magazine needs its real server first. It isn't online yet, and I won't fake it.", 'みんなのレシピは準備中です'),
   });

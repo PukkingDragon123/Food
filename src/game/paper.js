@@ -1,71 +1,4 @@
-/**
- * Printed and handwritten surfaces drawn onto canvases that texture the 3D props:
- * the fridge recipe card (on a real paper scan), the memo pad, and the kitchen scale's LCD.
- */
-const INK = '#26303f', RED = '#b8483c', PENCIL = '#55504a';
-let paperImg = null;
-const loadPaper = () => paperImg || (paperImg = new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = '/assets/ui/paper.jpg'; }));
-
-function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909), (s ^= s >>> 16) >>> 0) / 4294967296); }
-
-/** Handwriting: each glyph gets its own small baseline drift, tilt and pressure. */
-export function hand(ctx, text, x, y, { font = 'Klee', size = 40, weight = 400, color = INK, seed = 1, jitter = 1, spacing = 0, align = 'left', alpha = 0.92, fit = 0 } = {}) {
-  const r = rnd(seed);
-  ctx.save();
-  ctx.font = `${weight} ${size}px ${font}`;
-  ctx.textBaseline = 'alphabetic';
-  const glyphs = [...text];
-  // a long title is written smaller, never off the paper
-  if (fit) { const w = ctx.measureText(text).width; if (w > fit) { size *= fit / w; ctx.font = `${weight} ${size}px ${font}`; } }
-  const widths = glyphs.map((g) => ctx.measureText(g).width + spacing);
-  const total = widths.reduce((a, b) => a + b, 0);
-  let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
-  const drift = (r() - 0.5) * size * 0.04;
-  glyphs.forEach((g, i) => {
-    const dy = Math.sin(i * 0.7 + r() * 2) * size * 0.025 * jitter + drift * i * 0.05;
-    const rot = (r() - 0.5) * 0.06 * jitter;
-    ctx.globalAlpha = alpha * (0.86 + r() * 0.14);
-    ctx.fillStyle = color;
-    ctx.translate(cx, y + dy); ctx.rotate(rot);
-    ctx.fillText(g, 0, 0);
-    ctx.rotate(-rot); ctx.translate(-cx, -(y + dy));
-    cx += widths[i];
-  });
-  ctx.restore();
-  return total;
-}
-
-/** Pencil-ish stroke through points with a little wobble (check marks, underlines). */
-export function stroke(ctx, pts, { color = RED, width = 5, seed = 3, upto = 1 } = {}) {
-  const r = rnd(seed);
-  ctx.save();
-  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.globalAlpha = 0.85;
-  ctx.beginPath();
-  const n = Math.max(2, Math.floor(pts.length * upto));
-  for (let i = 0; i < n; i++) {
-    const [x, y] = pts[i];
-    const jx = (r() - 0.5) * width * 0.25, jy = (r() - 0.5) * width * 0.25;
-    if (i === 0) ctx.moveTo(x + jx, y + jy); else ctx.lineTo(x + jx, y + jy);
-  }
-  ctx.stroke();
-  ctx.restore();
-}
-
-function fibers(ctx, w, h, seed, a = 0.035) {
-  const r = rnd(seed);
-  ctx.save();
-  for (let i = 0; i < 900; i++) {
-    ctx.globalAlpha = a * r();
-    ctx.strokeStyle = r() < 0.5 ? '#8a7a60' : '#ffffff';
-    ctx.lineWidth = 0.6 + r();
-    const x = r() * w, y = r() * h, l = 4 + r() * 16, t = r() * Math.PI;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(t) * l, y + Math.sin(t) * l); ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// ------------------------------------------------------------------ recipe card
+/** Recipe data, and the kitchen scale's liquid-crystal figures. */
 export const RECIPE = {
   title: 'くまさんクッキー', en: 'little bear butter cookies',
   items: [['無塩バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['卵', 'egg', '1こ'], ['薄力粉', 'flour', '110g'], ['ココア', 'cocoa', 'ひとふり']],
@@ -141,58 +74,10 @@ export const RECIPE_HONEY = {
 };
 export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY };
 
-export async function drawRecipeCard(ctx, W, H, R = RECIPE) {
-  const img = await loadPaper();
-  ctx.fillStyle = '#f3ead8'; ctx.fillRect(0, 0, W, H);
-  if (img) { ctx.globalAlpha = 0.9; ctx.drawImage(img, 0, 0, img.width, img.height, 0, 0, W, H); ctx.globalAlpha = 1; }
-  fibers(ctx, W, H, 7);
-  // faint ruled lines like a recipe index card
-  ctx.strokeStyle = 'rgba(120,150,190,0.28)'; ctx.lineWidth = 2;
-  for (let y = 300; y < H - 40; y += 62) { ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(190,90,80,0.35)'; ctx.beginPath(); ctx.moveTo(96, 230); ctx.lineTo(96, H - 30); ctx.stroke();
-  hand(ctx, R.title, W / 2, 150, { size: 92, weight: 600, align: 'center', seed: 11, fit: W * 0.76 });
-  hand(ctx, R.en, W / 2, 212, { font: 'Caveat', size: 50, color: PENCIL, align: 'center', seed: 12 });
-  stroke(ctx, [[W * 0.22, 236], [W * 0.5, 230], [W * 0.78, 238]], { color: RED, width: 4, seed: 4 });
-  let y = 290;
-  R.items.forEach(([jp, en, q], i) => {
-    const js = jp.length > 6 ? 36 : 44;
-    hand(ctx, jp, 120, y, { size: js, seed: 20 + i });
-    const w = hand(ctx, en, 120 + js * jp.length + 18, y, { font: 'Caveat', size: 36, color: PENCIL, seed: 30 + i });
-    ctx.fillStyle = 'rgba(38,48,63,0.5)';
-    for (let x = 120 + js * jp.length + w + 34; x < W - 210; x += 14) ctx.fillRect(x, y - 8, 4, 4);
-    hand(ctx, q, W - 70, y, { size: 44, align: 'right', seed: 40 + i });
-    y += 62;
-  });
-  y += 30;
-  const circ = '①②③④⑤⑥⑦⑧';
-  R.steps.forEach(([jp, en], i) => {
-    hand(ctx, circ[i], 104, y, { size: 44, color: RED, seed: 50 + i });
-    hand(ctx, jp, 162, y, { size: 40, seed: 60 + i });
-    hand(ctx, en, 166, y + 40, { font: 'Caveat', size: 34, color: PENCIL, seed: 70 + i });
-    y += 92;
-  });
-  hand(ctx, R.foot || 'あまさ ひかえめでも おいしい', W - 70, H - 46, { size: 34, color: RED, align: 'right', seed: 90 });
-}
-
-// ------------------------------------------------------------------ memo pad
-export function drawNotepad(ctx, W, H, { title, steps, now, done = [], progress = 1 } = {}) {
-  ctx.fillStyle = '#fbf8f1'; ctx.fillRect(0, 0, W, H);
-  fibers(ctx, W, H, 3, 0.03);
-  ctx.strokeStyle = 'rgba(110,160,200,0.30)'; ctx.lineWidth = 1.5;
-  for (let x = 24; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
-  for (let y = 24; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
-  hand(ctx, title || 'メモ', 54, 104, { size: 58, weight: 600, seed: 5 });
-  (steps || []).forEach((s, i) => {
-    const y = 210 + i * 104;
-    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.globalAlpha = 0.8;
-    ctx.strokeRect(54, y - 34, 36, 36); ctx.globalAlpha = 1;
-    const isNow = i === now;
-    hand(ctx, s[0], 112, y, { size: 42, weight: isNow ? 600 : 400, seed: 100 + i, color: i < now ? 'rgba(38,48,63,0.55)' : INK });
-    if (s[1]) hand(ctx, s[1], 114, y + 40, { font: 'Caveat', size: 32, color: PENCIL, seed: 120 + i });
-    if (done[i]) stroke(ctx, [[58, y - 18], [70, y - 4], [96, y - 46]], { width: 6, seed: 7 + i, upto: i === now - 1 ? progress : 1 });
-    if (isNow) stroke(ctx, [[36, y - 14], [44, y - 14]], { color: RED, width: 8, seed: 9 });
-  });
-}
+export const NAMES = { bear: 'Little Bear Cookies', hedgehog: 'Hedgehog Cookies', seal: 'Seal Nerikiri', lemon: 'Lemon Seal Cake', puff: 'Seal Cream Puffs', tart: 'Strawberry Bear', tartcat: 'Blueberry Cat', tartgrape: 'Muscat Bear', tartmango: 'Mango Chick', honey: 'Honeycomb Bees' };
+const QTY = { 'すこし': 'a little', '少し': 'a little', 'ひとふり': 'a dusting', 'ひとつまみ': 'a pinch', 'ひとつかみ': 'a handful', '1パック': '1 punnet' };
+/** A recipe as the board shows it: playful name, amounts anyone can read. */
+export const boardOf = (id) => { const R = RECIPES[id]; return { ...R, name: NAMES[id], items: R.items.map(([jp, en, q]) => [jp, en, QTY[q] || q.replace(/^(\d+)(こ|つぶ|個)$/, 'x$1')]) }; };
 
 // ------------------------------------------------------------------ scale LCD
 const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };

@@ -18,3 +18,6 @@ assets_src/hires/
 assets_src/CREDITS_polyhaven.tsv
 # side-by-side shots with reference photos that are not ours to publish
 docs/shots/
+
+# generated relief data for the interface renders (tools/ui/cookies.py rebuilds it)
+assets_src/ui/*.npz

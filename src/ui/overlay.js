@@ -1,48 +1,26 @@
 import * as THREE from 'three';
-import { brush, center, arrow, scribbleCircle, rng } from './ink.js';
+import { url, icon, itemIcon } from './icons.js';
 
-const NS = 'http://www.w3.org/2000/svg';
 const v3 = new THREE.Vector3();
+const div = (cls, parent, html = '') => { const e = document.createElement('div'); e.className = cls; if (html) e.innerHTML = html; parent?.appendChild(e); return e; };
+const esc = (c) => c.replace('&', '&amp;').replace('<', '&lt;');
+const at = (a) => (typeof a === 'function' ? a() : a);
 
-/** Handwritten, physical-feeling overlay: speech scraps, ink hints, arrows, notepad, purse, captions. */
+/** Everything on screen that is not the world: iced biscuits that speak, point, count and celebrate. */
 export class Overlay {
   constructor(engine, audio) {
-    this.engine = engine;
-    this.audio = audio;
-    this.world = document.getElementById('world-ui');
-    this.hud = document.getElementById('hud');
+    this.engine = engine; this.audio = audio;
+    this.world = document.getElementById('world-ui'); this.hud = document.getElementById('hud');
     this.items = new Set();
-    this.svg = document.createElementNS(NS, 'svg');
-    this.svg.setAttribute('class', 'stroke-layer');
-    this.world.appendChild(this.svg);
-    this._defs();
-    this.fader = document.createElement('div'); this.fader.id = 'fader'; document.body.appendChild(this.fader);
-    this._buildNotepad();
-    this._buildPurse();
+    this.fader = div('', document.body); this.fader.id = 'fader';
+    this.stepsEl = div('steps off', this.hud);
+    this.purse = div('purse off', this.hud, '<div class="money"><span>0</span></div><div class="plus"></div><button class="skybtn" aria-label="Skill sky"><b></b></button>');
+    this.skyBtn = this.purse.querySelector('.skybtn');
     engine.add((dt) => this.update(dt));
   }
 
-  _defs() {
-    // torn paper clip path (objectBoundingBox)
-    const r = rng(11);
-    const pts = [];
-    const edge = (x0, y0, x1, y1, n, amp) => {
-      for (let i = 0; i < n; i++) {
-        const t = i / n;
-        const jx = (y0 === y1) ? 0 : (r() - 0.5) * amp; const jy = (x0 === x1) ? 0 : (r() - 0.5) * amp;
-        pts.push(`${(x0 + (x1 - x0) * t + jx).toFixed(4)},${(y0 + (y1 - y0) * t + jy).toFixed(4)}`);
-      }
-    };
-    edge(0.01, 0.02, 0.99, 0.0, 26, 0.03); edge(0.99, 0.0, 1.0, 0.98, 10, 0.012);
-    edge(1.0, 0.98, 0.0, 1.0, 30, 0.045); edge(0.0, 1.0, 0.01, 0.02, 10, 0.012);
-    const defs = document.createElementNS(NS, 'svg');
-    defs.setAttribute('width', 0); defs.setAttribute('height', 0); defs.style.position = 'absolute';
-    defs.innerHTML = `<defs><clipPath id="tornClip" clipPathUnits="objectBoundingBox"><polygon points="${pts.join(' ')}"/></clipPath></defs>`;
-    document.body.appendChild(defs);
-  }
-
-  project(p) {
-    v3.copy(p).project(this.engine.camera);
+  project(p, cam = this.engine.camera) {
+    v3.copy(p).project(cam);
     return { x: (v3.x * 0.5 + 0.5) * innerWidth, y: (-v3.y * 0.5 + 0.5) * innerHeight, behind: v3.z > 1 };
   }
 
@@ -50,42 +28,30 @@ export class Overlay {
   /** text: english; jp: small japanese line; anchor: () => Vector3 */
   say(text, { jp = '', anchor, alt = null, duration, voice = 'squeak', side = 1 } = {}) {
     for (const it of this.items) if (it.kind === 'speech') this._remove(it, true);
-    const el = document.createElement('div');
-    el.className = 'speech';
-    const sc = document.createElement('div'); sc.className = 'scrap';
-    // characters stay separate spans for the typewriter reveal, but each word is kept whole when the note wraps
-    const esc = (c) => c.replace('&', '&amp;').replace('<', '&lt;');
+    const el = div('speech', this.world);
+    // letters stay separate for the reveal, but each word is kept whole when the line wraps
     const chars = text.split(' ').map((w) => `<span class="w">${[...w].map((c) => `<span class="ch">${esc(c)}</span>`).join('')}</span>`).join('<span class="ch"> </span>');
-    sc.innerHTML = chars + (jp ? `<span class="jp">${jp}</span>` : '');
-    el.appendChild(sc);
-    const tail = document.createElementNS(NS, 'svg'); tail.setAttribute('class', 'tail'); tail.setAttribute('viewBox', '0 0 40 30');
-    tail.innerHTML = `<path d="M6 2 C 10 12, 4 18, 14 27"/>`;
-    sc.appendChild(tail);
-    this.world.appendChild(el);
-    const spans = sc.querySelectorAll('.ch');
-    const it = { kind: 'speech', el, anchor, alt, t: 0, side, life: duration ?? Math.max(2.6, text.length * 0.075 + 1.6), revealed: 0, spans, voice, rot: (Math.random() - 0.5) * 3 };
+    el.innerHTML = `<div class="in"><div class="bun"><div>${chars}${jp ? `<span class="jp">${jp}</span>` : ''}</div><div class="tail"></div></div></div>`;
+    const it = { kind: 'speech', el, box: el.querySelector('.bun'), anchor, alt, t: 0, side, life: duration ?? Math.max(2.6, text.length * 0.075 + 1.6), revealed: 0, spans: el.querySelectorAll('.ch'), voice, rot: (Math.random() - 0.5) * 2.4 };
     this.items.add(it);
     return new Promise((res) => { it.done = res; });
   }
 
   // ------------------------------------------------------------ hints
+  /** A small biscuit label at a place in the world; `circle` rings the thing itself with piped rosettes, `arrowTo` lays a trail of icing beads. */
   hint(text, { jp = '', anchor, offset = [24, -34], life = Infinity, arrowTo = null, circle = 0 } = {}) {
-    const el = document.createElement('div');
-    el.className = 'hint';
-    el.innerHTML = `${text}${jp ? `<small>${jp}</small>` : ''}`;
-    this.world.appendChild(el);
-    const g = document.createElementNS(NS, 'g');
-    this.svg.appendChild(g);
-    const it = { kind: 'hint', el, g, anchor, offset, life, t: 0, arrowTo, circle, seed: Math.floor(Math.random() * 1e6), draw: 0 };
+    const el = div('hint' + (text ? '' : ' bare'), this.world, text ? `<span class="t">${text}</span>${jp ? `<small>${jp}</small>` : ''}` : '');
+    const it = { kind: 'hint', el, anchor, offset, life, t: Math.random() * 3, t0: 0, arrowTo, circle };
+    if (circle) it.spot = div('spot', this.world);
+    if (arrowTo) it.beads = Array.from({ length: 9 }, () => div('bead', this.world));
     this.items.add(it);
     return { remove: () => this._remove(it), el };
   }
 
-  /** Animated motion guide: looping ink path with a moving fingertip (e.g. whisk circles). */
+  /** Animated motion guide: a paw going through the movement along a dotted line of icing. */
   gesture(kind, { anchor, size = 70, life = Infinity } = {}) {
-    const g = document.createElementNS(NS, 'g');
-    this.svg.appendChild(g);
-    const it = { kind: 'gesture', g, anchor, size, life, t: 0, type: kind, seed: Math.floor(Math.random() * 1e6) };
+    const n = kind === 'tap' ? 0 : kind === 'circle' ? 16 : 7;
+    const it = { kind: 'gesture', anchor, size, life, t: 0, type: kind, beads: Array.from({ length: n }, () => div('bead', this.world)), paw: div('guide', this.world) };
     this.items.add(it);
     return { remove: () => this._remove(it) };
   }
@@ -93,13 +59,12 @@ export class Overlay {
   _remove(it, fast = false) {
     if (!this.items.has(it)) return;
     this.items.delete(it);
-    const kill = () => { it.el?.remove(); it.g?.remove(); it.done?.(); };
-    if (it.el) { it.el.classList.add(it.kind === 'speech' ? 'out' : 'hide'); }
-    if (it.g) it.g.style.transition = 'opacity .4s', it.g.style.opacity = 0;
-    setTimeout(kill, fast ? 250 : 520);
+    const all = [it.el, it.spot, it.paw, ...(it.beads || [])].filter(Boolean);
+    if (it.kind === 'speech') it.el.classList.add('out'); else for (const e of all) e.classList.add('hide');
+    setTimeout(() => { for (const e of all) e.remove(); it.done?.(); }, fast ? 200 : 360);
   }
 
-  /** World points the speech note must not cover (the tray pieces land on, a pan...). */
+  /** World points the speech bubble must not cover (the tray pieces land on, a pan...). */
   keepClear(pts) { this.clear = pts || []; }
 
   _placeSpeech(it, s, w, h) {
@@ -109,11 +74,10 @@ export class Overlay {
       return [x - 24, y - 24, x + w + 24, y + h + 24];
     };
     const pts = [];
-    for (const o of this.items) if (o.kind !== 'speech' && o.anchor) pts.push(this.project(typeof o.anchor === 'function' ? o.anchor() : o.anchor));
-    for (const c of this.clear || []) pts.push(this.project(typeof c === 'function' ? c() : c));
+    for (const o of this.items) if (o.kind !== 'speech' && o.anchor) pts.push(this.project(at(o.anchor)));
+    for (const c of this.clear || []) pts.push(this.project(at(c)));
     const hits = (r) => pts.filter((p) => !p.behind && p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]).length;
-    const a = hits(rect(s, it.side)), b = hits(rect(this.project(it.alt()), -1));
-    it.flip = b < a;
+    it.flip = hits(rect(this.project(it.alt()), -1)) < hits(rect(s, it.side));
     return true;
   }
 
@@ -122,131 +86,145 @@ export class Overlay {
   update(dt) {
     for (const it of [...this.items]) {
       it.t += dt;
-      const a = it.anchor ? (typeof it.anchor === 'function' ? it.anchor() : it.anchor) : null;
-      const s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2, behind: false };
-      if (it.kind === 'speech') {
-        const n = it.spans.length;
-        const want = Math.min(n, Math.floor(it.t * 38));
-        while (it.revealed < want) {
-          it.spans[it.revealed].classList.add('on');
-          if (it.voice && it.revealed % 4 === 0 && it.spans[it.revealed].textContent.trim()) this.audio?.play(it.voice, { vol: 0.16, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' });
-          it.revealed++;
-        }
-        const w = it.el.firstChild.offsetWidth, h = it.el.firstChild.offsetHeight;
-        if (it.alt && !it.placed && w) it.placed = this._placeSpeech(it, s, w, h);
-        const ss = it.flip ? this.project(it.alt()) : s, sd = it.flip ? -1 : it.side;
-        let x = ss.x + 26 * sd - (sd < 0 ? w : 0), y = ss.y - h - 40;
-        x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(16, Math.min(innerHeight - h - 16, y));
-        const bob = Math.sin(it.t * 1.6) * 2;
-        it.el.style.transform = `translate(${x}px, ${y + bob}px) rotate(${it.rot}deg) scale(${Math.min(1, 0.85 + it.t * 1.5)})`;
-        it.el.style.opacity = s.behind ? 0 : 1;
-        if (it.t > it.life + n / 38) this._remove(it);
-      } else if (it.kind === 'hint') {
-        const x = s.x + it.offset[0], y = s.y + it.offset[1];
-        it.el.style.transform = `translate(${x}px, ${y}px)`;
-        it.el.style.opacity = s.behind ? 0 : '';
-        it.draw = Math.min(1, it.draw + dt * 1.6);
-        let html = '';
-        if (it.arrowTo) {
-          const b = this.project(typeof it.arrowTo === 'function' ? it.arrowTo() : it.arrowTo);
-          const from = [x + 10, y + 26];
-          const to = [from[0] + (b.x - from[0]) * it.draw, from[1] + (b.y - from[1]) * it.draw];
-          if (Math.hypot(b.x - from[0], b.y - from[1]) > 30) for (const d of arrow(from, to, { seed: it.seed })) html += `<path class="brush" d="${d}"/>`;
-        }
-        if (it.circle) {
-          const r = it.circle * (0.9 + Math.sin(it.t * 2.2) * 0.03);
-          html += `<path class="brush" style="opacity:${it.draw}" d="${scribbleCircle(s.x, s.y, r * 1.25, r, it.seed)}"/>`;
-        }
-        it.g.innerHTML = html;
-        if (it.t > it.life) this._remove(it);
-      } else if (it.kind === 'gesture') {
-        const S = it.size;
-        let pts = [], tip;
-        const ph = (it.t * 0.9) % 1;
-        if (it.type === 'circle') {
-          for (let i = 0; i <= 30; i++) { const an = (i / 30) * Math.PI * 1.8; pts.push([s.x + Math.cos(an) * S, s.y + Math.sin(an) * S * 0.45]); }
-          const an = ph * Math.PI * 2; tip = [s.x + Math.cos(an) * S, s.y + Math.sin(an) * S * 0.45];
-        } else if (it.type === 'drag-down') {
-          pts = [[s.x, s.y - S], [s.x + 4, s.y], [s.x, s.y + S]];
-          tip = [s.x + 2, s.y - S + ph * 2 * S];
-        } else if (it.type === 'drag-up') {
-          pts = [[s.x, s.y + S], [s.x - 4, s.y], [s.x, s.y - S]];
-          tip = [s.x - 2, s.y + S - ph * 2 * S];
-        } else if (it.type === 'drag-right') {
-          pts = [[s.x - S, s.y + 3], [s.x, s.y - 4], [s.x + S, s.y]];
-          tip = [s.x - S + ph * 2 * S, s.y - 4 * Math.sin(ph * Math.PI)];
-        } else if (it.type === 'back-forth') {
-          pts = [[s.x - S, s.y], [s.x, s.y - 6], [s.x + S, s.y]];
-          const k = Math.sin(it.t * 3) * 0.5 + 0.5; tip = [s.x - S + k * 2 * S, s.y - Math.sin(k * Math.PI) * 6];
-        } else if (it.type === 'tap') {
-          const k = Math.abs(Math.sin(it.t * 4));
-          pts = [];
-          tip = [s.x, s.y - k * 18];
-        } else if (it.type === 'tilt') {
-          for (let i = 0; i <= 14; i++) { const an = -0.2 + (i / 14) * 1.3; pts.push([s.x + Math.cos(an - Math.PI / 2) * -S, s.y + Math.sin(an - Math.PI / 2) * S]); }
-          const an = -0.2 + ((Math.sin(it.t * 2) * 0.5 + 0.5)) * 1.3; tip = [s.x + Math.cos(an - Math.PI / 2) * -S, s.y + Math.sin(an - Math.PI / 2) * S];
-        }
-        tip ||= [s.x, s.y];
-        let html = pts.length ? `<path class="ghost" d="${center(pts)}"/>` : '';
-        if (pts.length > 2) { const e = pts[pts.length - 1], p = pts[pts.length - 3]; for (const d of arrow(p, e, { seed: it.seed, width: 3 }).slice(1)) html += `<path class="brush" d="${d}"/>`; }
-        const pulse = 9 + Math.sin(it.t * 8) * 1.5;
-        html += `<circle cx="${tip[0]}" cy="${tip[1]}" r="${pulse}" fill="rgba(246,239,226,.28)" stroke="rgba(246,239,226,.9)" stroke-width="2"/>`;
-        html += `<circle cx="${tip[0]}" cy="${tip[1]}" r="3.5" fill="#f6efe2"/>`;
-        it.g.innerHTML = html;
-        if (it.t > it.life) this._remove(it);
-      }
+      const a = it.anchor ? at(it.anchor) : null, s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2, behind: false };
+      if (it.kind === 'speech') this._speech(it, s);
+      else if (it.kind === 'hint') this._hint(it, s, dt);
+      else this._gesture(it, s);
+      if (it.kind !== 'speech' && it.t > it.life) this._remove(it);
     }
   }
 
-  // ------------------------------------------------------------ notepad
-  _buildNotepad() {
-    const el = this.notepad = document.createElement('div');
-    el.className = 'notepad tucked';
-    el.style.opacity = 0;
-    this.hud.appendChild(el);
+  _speech(it, s) {
+    const n = it.spans.length, want = Math.min(n, Math.floor(it.t * 38));
+    while (it.revealed < want) {
+      it.spans[it.revealed].classList.add('on');
+      if (it.voice && it.revealed % 4 === 0 && it.spans[it.revealed].textContent.trim()) this.audio?.play(it.voice, { vol: 0.16, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' });
+      it.revealed++;
+    }
+    const w = it.box.offsetWidth, h = it.box.offsetHeight;
+    if (it.alt && !it.placed && w) it.placed = this._placeSpeech(it, s, w, h);
+    const ss = it.flip ? this.project(it.alt()) : s, sd = it.flip ? -1 : it.side;
+    let x = ss.x + 26 * sd - (sd < 0 ? w : 0), y = ss.y - h - 46;
+    const hud = this.stepsEl.classList.contains('off') && this.purse.classList.contains('off') ? 16 : 112;         // under the step biscuits and the purse
+    x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(hud, Math.min(innerHeight - h - 60, y));
+    it.el.classList.toggle('flip', sd < 0);
+    it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y + Math.sin(it.t * 1.7) * 2.5).toFixed(1)}px) rotate(${it.rot}deg)`;
+    it.el.style.opacity = s.behind ? 0 : 1;
+    if (it.t > it.life + n / 38) this._remove(it);
   }
-  setRecipe(title, jp, steps, tip = '') {
+
+  _hint(it, s, dt) {
+    const x = s.x + it.offset[0], y = s.y + it.offset[1], vis = s.behind ? 0 : 1; it.t0 += dt;
+    it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 24 + Math.sin(it.t * 2.1) * 2).toFixed(1)}px)`; it.el.style.opacity = vis;
+    if (it.spot) {
+      const r = it.circle * 2.5 * (1 + Math.sin(it.t * 3) * 0.05) * Math.min(1, it.t0 * 4);
+      it.spot.style.cssText = `width:${r}px;height:${r}px;opacity:${vis};transform:translate(${s.x - r / 2}px, ${s.y - r / 2}px) rotate(${(it.t * 22) % 360}deg)`;
+    }
+    if (it.beads) {
+      const b = this.project(at(it.arrowTo)), x0 = x + 22, y0 = y + 22, dx = b.x - x0, dy = b.y - y0, L = Math.hypot(dx, dy) || 1, k = 26 / L;
+      it.beads.forEach((e, i) => {
+        const u = ((i + it.t * 1.3) % it.beads.length) / it.beads.length, q = k + u * (1 - 2 * k), bow = Math.sin(q * Math.PI) * Math.min(40, L * 0.16);
+        e.style.transform = `translate(${x0 + dx * q - dy / L * bow}px, ${y0 + dy * q + dx / L * bow}px) scale(${0.7 + u * 0.6})`; e.style.opacity = vis && L > 40 ? Math.sin(u * Math.PI) ** 0.5 : 0;
+      });
+    }
+  }
+
+  _gesture(it, s) {
+    const S = it.size, ph = (it.t * 0.9) % 1, swing = Math.sin(it.t * 3) * 0.5 + 0.5; let path, tip, press = 1;
+    const line = (dx, dy) => (u) => [s.x + dx * (u * 2 - 1) * S, s.y + dy * (u * 2 - 1) * S];
+    if (it.type === 'circle') { path = (u) => { const a = u * Math.PI * 2; return [s.x + Math.cos(a) * S, s.y + Math.sin(a) * S * 0.5]; }; tip = ph; }
+    else if (it.type === 'drag-down') { path = line(0, 1); tip = ph; }
+    else if (it.type === 'drag-up') { path = line(0, -1); tip = ph; }
+    else if (it.type === 'drag-right') { path = line(1, 0); tip = ph; }
+    else if (it.type === 'back-forth') { path = line(1, 0); tip = swing; }
+    else if (it.type === 'tilt') { path = (u) => { const a = -0.2 + u * 1.3 - Math.PI / 2; return [s.x - Math.cos(a) * S, s.y + Math.sin(a) * S]; }; tip = swing; }
+    else { const k = Math.abs(Math.sin(it.t * 4)); path = () => [s.x, s.y + 6 - k * 22]; tip = 0; press = k > 0.3 ? 1 : 0.82; }
+    it.beads.forEach((e, i) => { const n = it.beads.length, p = path(it.type === 'circle' ? i / n : i / (n - 1)); e.style.transform = `translate(${p[0]}px, ${p[1]}px) scale(${0.62 + 0.4 * Math.max(0, 1 - Math.abs(i / n - tip) * 6)})`; e.style.opacity = s.behind ? 0 : 0.92; });
+    const p = path(tip), fade = it.type.startsWith('drag') ? Math.min(1, Math.min(ph, 1 - ph) * 7) : 1;
+    it.paw.style.transform = `translate(${p[0]}px, ${p[1]}px) rotate(-14deg) scale(${press})`; it.paw.style.opacity = s.behind ? 0 : fade;
+  }
+
+  // ------------------------------------------------------------ steps
+  /** steps: [{ jp, en, icon }] in playing order */
+  setRecipe(steps) {
     this.steps = steps;
-    this.notepad.innerHTML = `<h3>${title}<small>${jp}</small></h3><ol>${steps.map((s) => `<li><span class="t">${s}</span><span class="strike"></span></li>`).join('')}</ol>${tip ? `<div class="tip">${tip}</div>` : ''}`;
-    this.notepad.style.opacity = 1;
-    this.notepad.classList.remove('tucked');
-    this.notepad.onclick = () => this.notepad.classList.toggle('tucked');
+    this.stepsEl.innerHTML = steps.map((s) => `<div class="st"><i style="background-image:url(${icon(s.icon)})"></i></div>`).join('') + '<div class="cap stick"></div>';
+    this.cap = this.stepsEl.querySelector('.cap');
+    [...this.stepsEl.querySelectorAll('.st')].forEach((e, i) => { e.onpointerenter = () => { this._cap(i); this.audio?.play('wood_tap', { vol: 0.08, rate: 2 }); }; e.onpointerleave = () => this._cap(this.stepAt); });
+    this.stepAt = -1; this.stepsEl.classList.remove('off');
   }
+  _cap(i) { const s = this.steps?.[i]; if (s) this.cap.innerHTML = `${s.en}<small>${s.jp}</small>`; }
   setStep(i) {
-    const lis = this.notepad.querySelectorAll('li');
-    lis.forEach((li, k) => { li.classList.toggle('done', k < i); li.classList.toggle('now', k === i); });
-    if (i > 0 && lis[i - 1]) this.audio?.play('pencil', { vol: 0.35, dur: 0.6 });
+    if (!this.steps || i === this.stepAt) return;
+    const fwd = i > 0 && this.stepAt >= 0; this.stepAt = i;
+    this.stepsEl.querySelectorAll('.st').forEach((e, k) => { e.classList.toggle('done', k < i); e.classList.toggle('now', k === i); });
+    this._cap(i);
+    if (fwd) this.audio?.play('wood_tap', { vol: 0.3, rate: 1.7 });
   }
-  tuck(t = true) { this.notepad.classList.toggle('tucked', t); }
-  hideNotepad() { this.notepad.style.opacity = 0; }
+  hideSteps(on = true) { this.stepsEl.classList.toggle('off', on); }
 
   // ------------------------------------------------------------ purse
-  _buildPurse() {
-    this.purse = document.createElement('div');
-    this.purse.className = 'purse';
-    this.hud.appendChild(this.purse);
-  }
   showYen(total, gain = 0) {
-    const fmt = (n) => '¥' + n.toLocaleString('ja-JP');
-    this.purse.innerHTML = `<span>${fmt(total)}</span>${gain ? `<span class="yen-gain">+${fmt(gain)}</span>` : ''}`;
-    this.purse.classList.add('show');
-    clearTimeout(this._pt);
-    this._pt = setTimeout(() => this.purse.classList.remove('show'), 3800);
-    if (gain) this.audio?.play('coin', { vol: 0.5 });
+    const num = this.purse.querySelector('.money span'), fmt = (n) => Math.round(n).toLocaleString('en-US');
+    this.purse.classList.remove('off', 'gain');
+    if (!gain) { num.textContent = fmt(total); return; }
+    this.purse.querySelector('.plus').textContent = '+' + fmt(gain); void this.purse.offsetWidth; this.purse.classList.add('gain');
+    const t0 = performance.now(), run = (t) => { const k = Math.min(1, (t - t0) / 1100); num.textContent = fmt(total - gain * (1 - k) ** 3); if (k < 1) requestAnimationFrame(run); }; requestAnimationFrame(run);
+    this.audio?.play('coin', { vol: 0.5 });
+  }
+  skyNews(n) { this.skyBtn.classList.toggle('new', n > 0); this.skyBtn.querySelector('b').textContent = n || ''; }
+
+  // ------------------------------------------------------------ boards
+  /** The recipe, read before you commit. Resolves true to cook it, false to look at another. */
+  recipeBoard(id, R) {
+    const el = div('board', this.hud, `<div class="grid"><h2>${R.name}<small>${R.title}</small></h2><div class="dish" style="background-image:url(/assets/ui/dish_${id}.webp)"></div>
+      <div><ul class="ing">${R.items.map(([jp, en, q]) => `<li><i style="background-image:url(${icon(itemIcon(en))})"></i>${en}<b>${q}</b></li>`).join('')}</ul>
+      <ul class="way">${R.steps.map(([, en], i) => `<li><b>${i + 1}</b>${en}</li>`).join('')}</ul></div>
+      <div class="go"><button class="backbtn" aria-label="Back"></button><button class="ice berry"><span class="lbl">Let's cook!</span></button></div></div>`);
+    this._ui(el);
+    return new Promise((res) => {
+      const end = (v) => { this.audio?.play(v ? 'plate_set' : 'wood_tap', { vol: 0.4, rate: 1.3 }); el.classList.add('out'); setTimeout(() => el.remove(), 420); res(v); };
+      el.querySelector('.ice').onclick = () => end(true); el.querySelector('.backbtn').onclick = () => end(false);
+    });
+  }
+
+  /** The dish, its stars, what it earned. */
+  result({ id, name, jp, stars, line, gain, words = 'Done!' }) {
+    const el = div('board result', this.hud, `<div class="stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'on' : ''}" style="--d:${0.5 + i * 0.28}s"></i>`).join('')}</div>
+      <h2>${name}</h2><div class="dish" style="background-image:url(/assets/ui/dish_${id}.webp)"></div><p>${line}</p><div class="go"><span class="pay stick">+ ${gain.toLocaleString('en-US')} yen</span><button class="ice small"><span class="lbl">Yum!</span></button></div>`);
+    this._ui(el);
+    for (let i = 0; i < stars; i++) setTimeout(() => { this.audio?.play('coin', { vol: 0.32, rate: 1 + i * 0.18 }); const r = el.querySelectorAll('.stars i')[i].getBoundingClientRect(); this.burst(r.x + r.width / 2, r.y + r.height / 2, 'star', 7); }, 620 + i * 280);
+    return new Promise((res) => { el.querySelector('.ice').onclick = () => { el.classList.add('out'); setTimeout(() => el.remove(), 420); res(); }; });
+  }
+
+  /** Pointer manners for anything clickable in the interface: the paw reacts, and the world underneath does not. */
+  _ui(root) {
+    const c = document.getElementById('cursor');
+    for (const b of root.querySelectorAll('button')) { b.addEventListener('pointerenter', () => { c.classList.add('hover'); this.audio?.play('wood_tap', { vol: 0.1, rate: 1.8 }); }); b.addEventListener('pointerleave', () => c.classList.remove('hover')); b.addEventListener('click', () => c.classList.remove('hover')); }
+    root.addEventListener('pointermove', (e) => { c.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; });
+  }
+
+  // ------------------------------------------------------------ cheers
+  /** A word in biscuit letters: perfect nice oops ready done soft unlock */
+  word(name, x = innerWidth / 2, y = innerHeight * 0.36, h = 92, root = this.world) {
+    const e = div('word', root, `<img src="${url('w_' + name)}" alt="">`); e.style.height = h + 'px'; e.style.left = x + 'px'; e.style.top = y - h / 2 + 'px'; e.style.translate = '-50% 0';
+    setTimeout(() => e.remove(), 960);
+  }
+  burst(x, y, kind = 'star', n = 8, r = 110, root = this.world) {
+    for (let i = 0; i < n; i++) {
+      const e = div('burst', root), a = (i / n) * 6.283 + Math.random() * 0.5, d = r * (0.6 + Math.random() * 0.6), s = 0.5 + Math.random() * 0.8; e.style.backgroundImage = `url(${url(kind)})`;
+      e.animate([{ transform: `translate(${x}px, ${y}px) scale(0)` }, { transform: `translate(${x + Math.cos(a) * d * 0.8}px, ${y + Math.sin(a) * d * 0.8 - 20}px) scale(${s}) rotate(${a * 60}deg)`, offset: 0.45 }, { transform: `translate(${x + Math.cos(a) * d}px, ${y + Math.sin(a) * d + 60}px) scale(0) rotate(${a * 160}deg)` }], { duration: 800 + Math.random() * 300, easing: 'cubic-bezier(.2,.7,.4,1)' }).onfinish = () => e.remove();
+    }
   }
 
   // ------------------------------------------------------------ captions & fades
   caption(text, jp = '', life = 3.5) {
-    const el = document.createElement('div');
-    el.className = 'caption hide';
-    el.innerHTML = `${text}${jp ? `<small>${jp}</small>` : ''}`;
-    this.hud.appendChild(el);
+    const el = div('caption hide', this.hud, `<div>${text}${jp ? `<small>${jp}</small>` : ''}</div>`);
     requestAnimationFrame(() => el.classList.remove('hide'));
     return new Promise((res) => setTimeout(() => { el.classList.add('hide'); setTimeout(() => { el.remove(); res(); }, 600); }, life * 1000));
   }
   fade(on, ms = 1100) {
-    this.fader.style.transitionDuration = ms + 'ms';
-    this.fader.classList.toggle('on', on);
+    this.fader.style.transitionDuration = ms + 'ms'; this.fader.classList.toggle('on', on);
     return new Promise((r) => setTimeout(r, ms));
   }
 }

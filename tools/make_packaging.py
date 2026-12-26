@@ -1,4 +1,4 @@
-"""Japanese supermarket packaging for the cookie-recipe ingredients (invented brands).
+"""Unbranded kitchen packaging for the ingredients: no names, no marks, no lettering, no barcodes.
 
 Art direction is real print. Every illustration and photograph is sourced: public-domain botanical
 plates, Edo-period paintings, Dutch Golden Age etchings and PD/CC0 product photography. Sources and
@@ -252,210 +252,97 @@ INK = rgba((32, 34, 44))
 WHITE = rgba((255, 255, 255))
 
 
-# ------------------------------------------------------------------ products
+# ------------------------------------------------------------------ products: no brand, no lettering, just what is inside
+def paper(s, col, fibres=5200, seed=3, dark=0.10):
+    """unbleached paper: short plant fibres and flecks pressed into the sheet"""
+    r = np.random.default_rng(seed); lay = Image.new('RGBA', s.im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    for _ in range(fibres):
+        x, y, a, L = r.uniform(0, s.w * SS), r.uniform(0, s.h * SS), r.uniform(0, 3.14), r.uniform(5, 26) * SS / 2
+        c = (92, 62, 34) if r.random() < 0.6 else (255, 246, 226); d.line([(x, y), (x + np.cos(a) * L, y + np.sin(a) * L)], fill=c + (int(r.uniform(18, 95 if c[0] < 200 else 60)),), width=int(r.integers(1, 3)))
+    s.im.alpha_composite(lay)
+
+
+def gingham(s, box, col, n):
+    """woven check, printed in one ink: two passes laid over each other"""
+    x0, y0, x1, y1 = box; k = (x1 - x0) / n; lay = Image.new('RGBA', s.im.size, (0, 0, 0, 0))
+    for i in range(0, n, 2):
+        t = Image.new('RGBA', s.im.size, (0, 0, 0, 0)); ImageDraw.Draw(t).rectangle([(x0 + i * k) * SS, y0 * SS, (x0 + (i + 1) * k) * SS, y1 * SS], fill=col + (120,)); lay.alpha_composite(t)
+    for j in range(0, int((y1 - y0) / k) + 1, 2):
+        t = Image.new('RGBA', s.im.size, (0, 0, 0, 0)); ImageDraw.Draw(t).rectangle([x0 * SS, (y0 + j * k) * SS, x1 * SS, min(y1, y0 + (j + 1) * k) * SS], fill=col + (120,)); lay.alpha_composite(t)
+    s.im.alpha_composite(lay)
+
+
 def flour():
-    """Paper flour bag wrap: front | right side | back | left side (bag 0.16 x 0.10 x 0.30 m)."""
-    W, H = 1680, 1100
-    IND, RED = rgba((36, 52, 102)), rgba((186, 54, 40))
-    s = Sheet(W, H, (247, 243, 233))
-    s.rect((0, 0, W, 112), fill=IND)
-    s.rect((0, 112, W, 117), fill=RED)
-    s.rect((0, 1076, W, H), fill=IND)
-    # front 0..520
-    s.text((260, 50), 'こむぎ日和', F(MARU, 50), WHITE, spacing=6)
-    s.text((260, 93), 'KOMUGI-BIYORI  ·  SINCE 1951', F(SERIF, 13), rgba((198, 208, 234)), spacing=2.4)
-    if have('wheat_kohler.jpg'):
-        s.place(cutout('wheat_kohler.jpg', crop=(124, 2, 352, 500), min_area=60, connected=False, fade=26), (6, 136, 330, 672), align=(0.5, 1.0))
-    s.vtext((436, 150), '薄力粉', F(MINCHO, 112), INK, spacing=-8)
-    s.vtext((356, 158), '小麦粉', F(MARUB, 26), IND, spacing=8)
-    s.stamp((436, 590), 50, ['国内産', '小麦', '100%'], RED, size=17)
-    s.text((260, 690), 'お菓子・天ぷら・ホットケーキに', F(KLEE, 24), INK)
-    if have('photo_cookies_board.jpg'):
-        s.place(grade(src('photo_cookies_board.jpg'), warm=1.03, contrast=1.06, sat=1.04), (40, 714, 480, 904), fit='cover', align=(0.5, 0.55), radius=12)
-        s.rect((40, 714, 480, 904), outline=IND, w=1.5, r=12)
-        s.rect((40, 714, 206, 744), fill=IND, r=10)
-        s.rect((40, 730, 206, 744), fill=IND)
-        s.text((123, 730), 'クッキーやケーキに', F(MARUB, 15), WHITE)
-        s.text((470, 892), '※写真はイメージです', F(MARUM, 11), WHITE, anchor='rm')
-    s.text((40, 968), '1kg', F(YOUNG, 76), INK, anchor='lm')
-    s.text((300, 950), '内容量', F(MARUM, 15), INK, anchor='lm')
-    s.text((300, 978), 'ふるわずに使える', F(MARUB, 18), IND, anchor='lm')
-    s.text((300, 1002), 'さらさらタイプ', F(MARUB, 18), IND, anchor='lm')
-    s.text((260, 1046), 'SOFT WHEAT FLOUR  —  FOR CAKES & COOKIES', F(SERIF, 14), IND, spacing=1.2)
-    # sides
-    ear = cutout('wheat_kohler.jpg', crop=(386, 50, 450, 350), min_area=60, connected=False) if have('wheat_kohler.jpg') else None
-    for sx, note in ((520, '湿気の少ない涼しい所で'), (1360, '開封後はしっかり封をして')):
-        s.line([(sx + 1, 117), (sx + 1, 1076)], rgba(IND, 60), 1)
-        s.vtext((sx + 160, 150), 'こむぎ日和', F(MARU, 42), IND, spacing=6)
-        s.vtext((sx + 160, 440), '国内製粉', F(MARUB, 22), INK, spacing=6)
-        s.text((sx + 160, 610), note, F(MARUM, 13), INK)
-        if ear is not None:
-            s.place(ear, (sx + 60, 640, sx + 260, 1050), align=(0.5, 1.0))
-    # back 840..1360
-    bx = 840
-    s.text((bx + 260, 160), 'おいしいクッキーの作り方', F(MARU, 30), IND)
-    s.line([(bx + 40, 186), (bx + 480, 186)], RED, 2)
-    steps = ['バター60gを室温でやわらかくする', '砂糖40gを加え、白っぽくなるまで混ぜる', '溶き卵20gを少しずつ加えて混ぜる',
-             '薄力粉120gをふるい入れ、さっくり混ぜる', 'ひとまとめにして冷蔵庫で30分休ませる', '5mmにのばして型で抜き、170℃で12分焼く']
-    for i, st in enumerate(steps):
-        s.numbered(bx + 40, 222 + i * 40, i + 1, st, IND, INK)
-    y = s.table(bx + 40, 470, 300, [('名称', '小麦粉'), ('原材料名', '小麦（国産）'), ('内容量', '1kg'), ('賞味期限', '枠外下部に記載'),
-                                   ('保存方法', '直射日光・高温多湿を避ける'), ('製造者', 'こむぎ日和製粉株式会社')], INK, kw=78, size=12)
-    s.table(bx + 352, 470, 128, [('熱量', '349kcal'), ('たんぱく質', '8.3g'), ('脂質', '1.5g'), ('炭水化物', '75.8g'), ('食塩相当量', '0g')],
-            INK, title='栄養成分表示', kw=0, size=11, rh=20)
-    s.text((bx + 416, 604), '100gあたり', F(MARUM, 10), INK)
-    s.text((bx + 40, y + 22), '北海道小麦町1-2-3　お客様相談室 0120-000-000', F(MARUM, 12), INK, anchor='lm')
-    s.text((bx + 40, y + 42), 'アレルギー物質：小麦', F(MARUB, 12), RED, anchor='lm')
-    s.jan(bx + 64, 880, '490123456101')
-    s.rect((bx + 380, 878, bx + 470, 968), outline=INK, w=1.4, r=8)
-    s.text((bx + 425, 908), '紙', F(MARUB, 30), INK)
-    s.text((bx + 425, 948), '外袋', F(MARUM, 13), INK)
-    s.finish('flour.png', 'white', fibre=0.4)
+    """Kraft flour bag, front | side | back | side: wheat standing all the way round, a gingham hem."""
+    W, H = 1680, 1100; s = Sheet(W, H, (222, 194, 150)); paper(s, None)
+    ear = cutout('wheat_kohler.jpg', crop=(386, 50, 450, 350), min_area=60, connected=False); al = ear.getchannel('A').filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.6)); ear.putalpha(al)
+    r = np.random.default_rng(11)
+    for x, h, t in ((70, 560, -9), (190, 700, 4), (330, 790, -3), (455, 640, 8), (610, 540, -7), (745, 680, 5), (900, 580, -8), (1030, 720, 3), (1175, 790, -4), (1300, 640, 7), (1450, 550, -6), (1590, 690, 5)):
+        a = (ear.transpose(Image.FLIP_LEFT_RIGHT) if t > 0 else ear).resize((int(h * SS * ear.width / ear.height), h * SS), Image.LANCZOS).rotate(t, expand=True, resample=Image.BICUBIC)
+        s.place(a, (x - a.width / SS / 2, 958 - h, x + a.width / SS / 2, 958 - h + a.height / SS), shadow=0.16)
+    gingham(s, (0, 960, W, H), (36, 64, 112), 84); s.line([(0, 960), (W, 960)], (36, 64, 112, 255), 3)
+    gingham(s, (0, 0, W, 90), (36, 64, 112), 84); s.line([(0, 90), (W, 90)], (36, 64, 112, 255), 3)
+    s.finish('flour.png', 'white', fibre=0.55)
 
 
 def sugar():
-    """Pillow-pack film bag: front half | back half, crimp seals top and bottom."""
-    W, H = 1200, 900
-    RED, RDK = rgba((198, 38, 44)), rgba((150, 24, 30))
-    s = Sheet(W, H, (250, 249, 246))
+    """Clear film bag: the sugar itself shows through, between two crimped cherry-red bands."""
+    W, H = 1200, 900; RED, RDK = rgba((198, 52, 50)), rgba((150, 30, 32)); s = Sheet(W, H, (244, 240, 232))
+    r = np.random.default_rng(8); a = np.asarray(s.im).astype(np.float32); h, w = a.shape[:2]
+    fine = r.normal(size=(h, w)).astype(np.float32); lump = np.asarray(Image.fromarray(r.normal(size=(h // 90 + 2, w // 90 + 2)).astype(np.float32)).resize((w, h), Image.BICUBIC)); a[..., :3] += (fine * 7 + lump * 1.4)[..., None]; spark = r.random((h, w)) > 0.9975; a[spark, :3] = 255
+    s.im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA'); s.d = ImageDraw.Draw(s.im)
     for y0, y1 in ((0, 82), (818, H)):
         s.rect((0, y0, W, y1), fill=RED)
-        for x in range(0, W, 7):
-            s.line([(x, y0 + 4), (x, y1 - 4)], RDK, 1.2)
-    x0 = 0
-    s.text((300, 128), '鶴印', F(OLD, 44), RED, spacing=10)
-    s.text((300, 166), 'TSURU-JIRUSHI', F(SERIF, 12), RED, spacing=3)
-    s.ell((150, 190, 450, 490), fill=rgba((244, 236, 220)))
-    if have('cranes_jakuchu.jpg'):
-        s.place(grade(src('cranes_jakuchu.jpg').crop((0, 60, 440, 560)), contrast=1.1, lift=0.02), (160, 200, 440, 480), fit='cover', align=(0.45, 0.5), oval=True)
-    s.ell((150, 190, 450, 490), outline=RED, w=3)
-    s.ell((160, 200, 440, 480), outline=rgba(RED, 120), w=1)
-    s.text((300, 598), '上白糖', F(MINCHO, 128), INK, spacing=8)
-    s.text((300, 690), 'しっとり、溶けやすい。', F(KLEE, 28), INK)
-    s.rect((230, 728, 370, 782), fill=RED, r=27)
-    s.text((300, 756), '1kg', F(YOUNG, 34), WHITE)
-    x0 = 600
-    s.text((x0 + 300, 130), '使いかたの目安', F(MARU, 26), RED)
-    for i, (k, v) in enumerate([('大さじ1', '9g'), ('小さじ1', '3g'), ('カップ1', '130g')]):
-        s.text((x0 + 200, 180 + i * 38), k, F(KLEE, 24), INK)
-        s.text((x0 + 400, 180 + i * 38), v, F(KLEE, 24), INK)
-    s.line([(x0 + 120, 300), (x0 + 480, 300)], RED, 1.5)
-    y = s.table(x0 + 110, 330, 230, [('名称', '砂糖'), ('原材料名', '原料糖'), ('内容量', '1kg'), ('製造者', '鶴印製糖株式会社')], INK, kw=72, size=12)
-    s.table(x0 + 352, 330, 130, [('熱量', '391kcal'), ('たんぱく質', '0g'), ('脂質', '0g'), ('炭水化物', '99.3g')], INK, title='栄養成分表示', kw=0, size=11, rh=20)
-    s.text((x0 + 300, y + 34), '砂糖は品質の変化が少ないため、賞味期限の表示を省略しています。', F(MARUM, 12), INK)
-    s.jan(x0 + 190, 600, '490123456202')
-    s.rect((x0 + 420, 600, x0 + 480, 660), outline=INK, w=1.4, r=6)
-    s.text((x0 + 450, 630), 'プラ', F(MARUB, 16), INK)
-    s.finish('sugar.png', 'white', fibre=0.1, spread=0.25)
+        for x in range(0, W, 7): s.line([(x, y0 + 4), (x, y1 - 4)], RDK, 1.2)
+    gingham(s, (0, 82, W, 142), (198, 52, 50), 80); gingham(s, (0, 758, W, 818), (198, 52, 50), 80)
+    s.finish('sugar.png', 'white', fibre=0.05, spread=0.25)
 
 
 def butter():
-    """Foil-laminated paper wrap for a 200 g block: back strip | top face | front strip (ruler), end flaps."""
-    W, H = 1200, 800
-    GRN, CRM, GLD = rgba((30, 86, 64)), rgba((246, 238, 214)), rgba((200, 164, 86))
-    s = Sheet(W, H, (243, 235, 210))
-    for x in range(0, W, 10):
-        s.line([(x, 0), (x, H)], rgba((236, 226, 196)), 3)
-    s.rect((290, 132, 910, 668), fill=GRN, r=18)
-    s.rect((302, 144, 898, 656), outline=GLD, w=2.4, r=12)
-    s.rect((310, 152, 890, 648), outline=rgba(GLD, 120), w=1, r=10)
-    s.ell((454, 166, 746, 426), fill=CRM)
-    if have('cow_potter.jpg'):
-        s.place(mono_ink(src('cow_potter.jpg').crop((150, 110, 900, 640)), GRN, hi_pct=85), (470, 180, 730, 412), fit='cover', align=(0.6, 0.55), oval=True)
-    elif have('photo_butter.jpg'):
-        s.place(grade(src('photo_butter.jpg'), warm=1.03), (462, 174, 738, 418), fit='cover', oval=True)
-    s.ell((454, 166, 746, 426), outline=GLD, w=3)
-    s.text((600, 474), 'みどり牧場', F(MARU, 44), CRM, spacing=4)
-    s.text((600, 542), 'BUTTER', F(YOUNG, 56), GLD, spacing=12)
-    s.text((600, 606), '食塩不使用　200g', F(MARUB, 24), CRM)
-    for x in (130, 1070):
-        s.vtext((x, 220), 'バター', F(MARU, 48), GRN, spacing=6)
-        s.vtext((x, 470), '要冷蔵', F(MARUB, 24), GRN, spacing=4)
-    s.text((600, 700), '10gごとの目盛り　—　包丁を当てて切り分けてください', F(MARUM, 17), GRN)
-    for k in range(21):
-        x = 100 + k * 50
-        s.line([(x, 722), (x, 740 if k % 5 else 750)], GRN, 2)
-        if k % 5 == 0:
-            s.text((x, 766), f'{k * 10}g', F(MARUM, 12), GRN)
-    s.text((600, 68), '北海道の牧場から　しぼりたての生乳でつくりました', F(KLEE, 20), GRN)
+    """Waxed butter paper: a cow at pasture engraved in one green, and the cutting marks along the edge."""
+    W, H = 1200, 800; GRN = (52, 104, 78); s = Sheet(W, H, (246, 234, 198)); paper(s, None, 1800, 5)
+    gingham(s, (0, 0, W, 96), GRN, 60); gingham(s, (0, 704, W, H), GRN, 60)
+    s.place(mono_ink(src('cow_potter.jpg').crop((150, 110, 900, 640)), rgba(GRN), hi_pct=85), (330, 150, 870, 650), fit='cover', align=(0.6, 0.55), oval=True)
+    s.ell((322, 142, 878, 658), outline=rgba(GRN), w=3)
+    for k in range(21): x = 100 + k * 50; s.line([(x, 672), (x, 688 if k % 5 else 698)], rgba(GRN), 2.4)
     s.finish('butter.png', 'white', fibre=0.22)
 
 
 def egg_label():
-    W, H = 1000, 400
-    ORG, BRN = rgba((214, 112, 36)), rgba((72, 50, 34))
-    s = Sheet(W, H, (247, 240, 226))
-    art = 'rooster_hen_jakuchu.jpg' if have('rooster_hen_jakuchu.jpg') else None
-    if art:
-        s.place(grade(src(art).crop((0, 20, 469, 560)), contrast=1.05, sat=1.06, lift=0.02), (26, 26, 330, 374), fit='cover', align=(0.5, 0.4), radius=10)
-        s.rect((26, 26, 330, 374), outline=BRN, w=1.5, r=10)
-    s.text((640, 92), 'こっこ農園の', F(KLEE, 34), BRN)
-    s.text((640, 170), '平飼いたまご', F(MINCHO, 64), INK, spacing=2)
-    s.line([(400, 222), (880, 222)], ORG, 2)
-    s.text((640, 262), 'Mサイズ　6個入', F(MARUB, 30), ORG)
-    s.text((640, 318), '賞味期限 12.24　要冷蔵（10℃以下）', F(MARUM, 18), BRN)
-    s.text((640, 350), '生食の場合は賞味期限内にお召しあがりください', F(MARUM, 13), BRN)
-    s.stamp((918, 74), 46, ['朝採り'], ORG, size=22)
+    """The rooster and hen, edge to edge."""
+    W, H = 1000, 400; s = Sheet(W, H, (236, 222, 190)); paper(s, None, 1500, 6)
+    a = grade(src('rooster_hen_jakuchu.jpg'), contrast=1.05, sat=1.08, lift=0.02); s.place(a.crop((40, 60, 396, 432)), (322, 14, 678, 386), fit='cover', align=(0.5, 0.4), radius=16)
+    gingham(s, (0, 0, 306, H), (206, 116, 44), 14); gingham(s, (694, 0, W, H), (206, 116, 44), 14)
     s.finish('egg_label.png', 'white', fibre=0.3)
 
 
 def cocoa():
-    """Tin label, repeats twice around the can."""
-    W, H = 1100, 700
-    CRM, GLD = rgba((240, 226, 200)), rgba((206, 168, 92))
-    s = Sheet(W, H, (78, 46, 36))
-    for x in range(0, W, 12):
-        s.line([(x, 0), (x, H)], rgba((86, 52, 40)), 4)
-    s.ell((330, 70, 770, 630), fill=rgba((239, 228, 206)))
-    if have('cacao_kohler.jpg'):
-        plate = src('cacao_kohler.jpg').convert('RGB')
-        pd = ImageDraw.Draw(plate)
-        for b in ((1000, 90, 1240, 175), (430, 1560, 900, 1650)):  # family + species captions
-            pc = tuple(int(v) for v in np.median(np.asarray(plate.crop((b[0] - 20, b[1] - 20, b[0], b[3]))).reshape(-1, 3), 0))
-            pd.rectangle(b, fill=pc)
-        plate = plate.crop((40, 120, 1250, 1660))
-        s.place(grade(plate, contrast=1.05, sat=1.05), (340, 80, 760, 620), fit='cover', align=(0.5, 0.5), oval=True)
-    s.ell((330, 70, 770, 630), outline=GLD, w=4)
-    s.ell((342, 82, 758, 618), outline=rgba(GLD, 140), w=1.2)
-    s.vtext((190, 120), 'ピュアココア', F(MARU, 56), CRM, spacing=4)
-    s.vtext((905, 150), '砂糖不使用', F(MARUB, 30), CRM, spacing=6)
-    s.text((905, 520), '100g', F(YOUNG, 40), GLD)
-    s.text((550, 664), 'PURE COCOA POWDER', F(YOUNG, 28), GLD, spacing=6)
-    s.rect((470, 14, 630, 52), outline=GLD, w=2, r=19)
-    s.text((550, 34), 'カカオ100%', F(MARUB, 20), GLD)
+    """Cocoa tin: cacao pods painted round the can on dark lacquer."""
+    W, H = 1100, 700; GLD = rgba((206, 168, 92)); s = Sheet(W, H, (74, 42, 32))
+    for x in range(0, W, 12): s.line([(x, 0), (x, H)], rgba((84, 50, 38)), 4)
+    plate = src('cacao_kohler.jpg').convert('RGB'); pd = ImageDraw.Draw(plate)
+    for b in ((1000, 90, 1240, 175), (430, 1560, 900, 1650)): pd.rectangle(b, fill=tuple(int(v) for v in np.median(np.asarray(plate.crop((b[0] - 20, b[1] - 20, b[0], b[3]))).reshape(-1, 3), 0)))
+    plate = grade(plate.crop((40, 120, 1250, 1660)), contrast=1.05, sat=1.05)
+    for cx in (275, 825):
+        s.ell((cx - 205, 80, cx + 205, 620), fill=rgba((239, 228, 206))); s.place(plate, (cx - 196, 89, cx + 196, 611), fit='cover', align=(0.5, 0.5), oval=True); s.ell((cx - 205, 80, cx + 205, 620), outline=GLD, w=4)
+    for y in (24, 34, 666, 676): s.line([(0, y), (W, y)], GLD, 3)
     s.finish('cocoa.png', 'white', fibre=0.18)
 
 
 def choco_chips():
-    W, H = 900, 1000
-    CRM, ROSE = rgba((248, 234, 216)), rgba((226, 142, 152))
-    s = Sheet(W, H, (60, 34, 26))
-    if have('photo_cookies_board.jpg'):
-        s.place(grade(src('photo_cookies_board.jpg'), warm=1.03, contrast=1.06, sat=1.06), (0, 470, 900, 1000), fit='cover')
-        fade = Image.new('RGBA', (W * SS, 160 * SS), (60, 34, 26, 0))
-        fade.putalpha(Image.fromarray(np.linspace(255, 0, 160 * SS)[:, None].repeat(W * SS, 1).astype(np.uint8)))
-        s.im.alpha_composite(fade, (0, 470 * SS))
-    s.rect((0, 0, W, 110), fill=rgba((176, 84, 98)))
-    s.text((450, 56), 'おかし作りに', F(KLEE, 46), CRM, spacing=4)
-    s.text((450, 238), 'チョコ', F(DELA, 140), CRM)
-    s.text((450, 392), 'チップ', F(DELA, 140), ROSE)
-    s.rect((150, 908, 750, 968), fill=rgba((40, 22, 16), 210), r=30)
-    s.text((450, 938), '焼いても溶けにくい　80g', F(MARUB, 28), CRM)
+    """A pouch that shows what you can bake with it, edge to edge."""
+    W, H = 900, 1000; s = Sheet(W, H, (60, 34, 26))
+    s.place(grade(src('photo_cookies_board.jpg'), warm=1.03, contrast=1.08, sat=1.06), (0, 110, W, H), fit='cover')
+    s.rect((0, 0, W, 110), fill=rgba((92, 50, 36))); gingham(s, (0, 0, W, 110), (248, 226, 200), 34); s.line([(0, 110), (W, 110)], rgba((248, 226, 200)), 4)
     s.finish('choco_chips.png', 'white', fibre=0.1, spread=0.25)
 
 
 def strawberry_powder():
-    W, H = 1000, 500
-    RED, INKR = rgba((196, 52, 70)), rgba((96, 36, 44))
-    s = Sheet(W, H, (248, 236, 232))
-    if have('strawberry_oscar.jpg'):
-        st = cutout('strawberry_oscar.jpg', crop=(14, 30, 694, 870), tol=34, min_area=300, connected=False, fade=10)
-        s.place(st, (14, 36, 290, 468), shadow=0.22)
-        s.place(st.transpose(Image.FLIP_LEFT_RIGHT), (710, 36, 986, 468), shadow=0.22)
-    s.text((500, 190), 'いちごパウダー', F(MARU, 52), RED)
-    s.text((500, 262), 'フリーズドライ', F(KLEE, 26), INKR)
-    s.text((500, 298), '国産いちご使用', F(KLEE, 22), INKR)
-    s.text((500, 362), '30g', F(YOUNG, 40), RED)
+    """Strawberry plants all the way round."""
+    W, H = 1000, 500; s = Sheet(W, H, (247, 232, 222)); paper(s, None, 1500, 7)
+    st = cutout('strawberry_oscar.jpg', crop=(14, 30, 694, 870), tol=34, min_area=300, connected=False, fade=10)
+    for i, x in enumerate((0, 250, 500, 750)): s.place(st.transpose(Image.FLIP_LEFT_RIGHT) if i % 2 else st, (x - 6, 50, x + 256, 460), shadow=0.18)
+    gingham(s, (0, 0, W, 38), (196, 52, 70), 50); gingham(s, (0, 462, W, H), (196, 52, 70), 50)
     s.finish('strawberry.png', 'white', fibre=0.12)
 
 

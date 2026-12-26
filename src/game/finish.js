@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NAMES } from './paper.js';
 import { verdict } from './fails.js';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
@@ -582,14 +583,16 @@ export async function phaseEat(s) {
   const prof = s.game.profile;
   const key = s.recipe === 'bear' ? 'animal_cookies_done' : s.recipe + '_done';
   const first = !prof.data.unlocked[key];
-  const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) / 10) * 10;
+  const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10;
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
   const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
-  s.ov.showYen(prof.data.yen, gain);
-  s.ov.caption(`Recipe complete — ${s.R.en}`, `${s.R.title}　かんせい`, 4.5);
-  if (bad) s.say(...bad.line); else s.say('Not bad, roommate. Not bad at all.', 'やるじゃん、ルームメイト');
+  prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };
+  const stars = bad ? Math.max(1, 3 - bad.count) : 3; if (stars === 3) prof.stat('three_stars'); await prof.store();
+  s.audio.play('plate_set', { vol: 0.4 });
+  await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
+  s.ov.showYen(prof.data.yen, gain); s.game.skyNews?.();
   await wait(2.5);
 }

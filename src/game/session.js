@@ -9,8 +9,8 @@ import { Drops } from '../fx/drops.js';
 import { Loose } from './loose.js';
 import { Scale } from './scale.js';
 import { tween, wait, arc, ease, updateTweens } from './motion.js';
-import { canvasMaterial } from './props.js';
-import { drawRecipeCard, drawNotepad, RECIPES } from './paper.js';
+import { RECIPES, NAMES, boardOf } from './paper.js';
+import { phaseIcon } from '../ui/icons.js';
 import { phaseCream, phaseEgg, phaseFlour } from './prep.js';
 import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './board.js';
 import { phaseBake } from './bake.js';
@@ -97,12 +97,7 @@ export class CookieSession {
     if (this.k.p.Almonds) this.almonds.coat(this.k.p.Almonds);
     this.k.layFor(this.recipe);
     g.rig.parallax = 0.25;            // close work: the view should not drift with the hand
-    for (const [card, id] of this.k.cards) {
-      const cardMesh = card.getObjectByProperty('name', 'Recipe_Card') || Object.values(card.parts).find((o) => o.userData.canvas === 'recipe');
-      if (cardMesh) { const c = canvasMaterial(cardMesh, 1050, 1480, { rough: 0.9, side: THREE.DoubleSide }); await drawRecipeCard(c.ctx, 1050, 1480, RECIPES[id]); c.tex.needsUpdate = true; cardMesh.castShadow = false; }
-    }
-    const pageMesh = Object.values(this.k.p.Notepad.parts).find((o) => o.userData.canvas === 'notepad');
-    if (pageMesh) this.page = canvasMaterial(pageMesh, 824, 1128, { rough: 0.92 });
+    this.k.p.Notepad.visible = false;            // the steps live on the biscuits at the top of the screen
     this.note(0);
     return this;
   }
@@ -129,14 +124,12 @@ export class CookieSession {
 
   hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }
 
-  /** Memo pad on the table: tick off finished steps with a pencil stroke. */
-  note(i) {
-    this.noteIdx = i;
-    if (!this.page) return;
-    const steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps];
-    const done = steps.map((_, k) => k < i);
-    const draw = (p) => { drawNotepad(this.page.ctx, 824, 1128, { title: this.R.title, steps, now: i, done, progress: p }); this.page.tex.needsUpdate = true; };
-    if (i > 0) { tween(0.6, (k) => draw(k), ease.out); this.audio.play('page_turn', { vol: 0.12, rate: 1.4 }); } else draw(1);
+  /** The row of biscuits at the top: one per step of the recipe, the current one iced in honey. */
+  note(i) { this.noteIdx = i; this.ov.setStep(i); }
+  showSteps() {
+    const N = NOTES[this.recipe], steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps];
+    this.ov.setRecipe(steps.map(([jp, en], i) => ({ jp, en, icon: phaseIcon(this.recipe, i === 0 ? 'gather' : this.phases.find((p) => N[p] === i)) })));
+    this.ov.setStep(this.noteIdx || 0); this.ov.showYen(this.game.profile.data.yen);
   }
 
   /** Resolve when obj is clicked (with hover lift + label). */
@@ -154,6 +147,7 @@ export class CookieSession {
     const start = Math.max(0, this.phases.indexOf(from));
     if (start > 0) await this.skipTo(this.phases[start]);
     if (['photo', 'eat'].includes(this.phases[start])) await (await import('./finish.js')).skipPlate(this);
+    if (start > 0) this.showSteps();
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
       this.phase = ph;
@@ -235,44 +229,25 @@ export class CookieSession {
   // ------------------------------------------------------------------ phases: recipe
   async phase_recipe() {
     const { k } = this;
-    await this.station('fridge', { duration: 1.8 });
-    this.say('Recipes are on the fridge. Pick one and read it first.', 'レシピは冷蔵庫。えらんで、まず読んでね');
-    const cards = [...k.cards.keys()];
-    const hs = cards.map((c) => this.hint(c.userData.recipeEn, c.userData.recipeJp, () => c.getWorldPosition(new THREE.Vector3()), { circle: 40 }));
-    const card = await new Promise((res) => {
-      const offs = cards.map((c) => k.clickable(c, { label: c.userData.recipeEn, jp: c.userData.recipeJp, onClick: () => { offs.forEach((f) => f()); res(c); } }));
-    });
-    hs.forEach((h) => h.remove());
-    this.recipe = k.cards.get(card); k.layFor(this.recipe);
-    this.audio.play('page_turn', { vol: 0.4 });
-    const home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() };
-    const cam = this.game.engine.camera;
-    const readPose = () => {
-      const pos = cam.localToWorld(new THREE.Vector3(0.0, -0.005, -0.235));
-      const m = new THREE.Matrix4().lookAt(pos, cam.position, cam.up);
-      const quat = new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
-      return { pos, quat };
-    };
-    await arc(card, readPose, { dur: 0.75, height: 0.03, squash: 0 });
-    const follow = this.game.engine.add(() => { const p = readPose(); card.position.lerp(p.pos, 0.2); card.quaternion.slerp(p.quat, 0.2); });
-    await wait(0.4);
-    if (this.recipe === 'hedgehog') this.say('Hedgehogs. Bold choice. I am watching.', 'はりねずみ。いい度胸ね');
-    const h2 = this.hint('click to pin it back', 'クリックでもどす', () => cam.localToWorld(new THREE.Vector3(0.05, -0.085, -0.3)));
-    await this.anyClick();
-    h2.remove(); follow();
-    await arc(card, () => {
-      home.parent.updateWorldMatrix(true, false);
-      const pos = home.pos.clone().applyMatrix4(home.parent.matrixWorld);
-      const quat = home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat);
-      return { pos, quat };
-    }, { dur: 0.7, height: 0.02, squash: 0 });
-    home.parent.attach(card);
-    k.card = card;
-    this.audio.play('wood_tap', { vol: 0.35, rate: 1.6 });
-    this.ov.setRecipe(this.R.title, this.R.en, [['材料をそろえる'], ...this.R.steps].map((s) => s[0]));
-    this.note(0);
-    this.ov.setStep(0);
-    this.ov.tuck(true);
+    await this.station('fridgeDoor', { duration: 1.8 });
+    this.ov.hideSteps(); this.ov.showYen(this.game.profile.data.yen);
+    this.say('Ten recipes on the fridge. Pick whatever makes you hungry.', '冷蔵庫にレシピが10こ。食べたいのをどうぞ');
+    const cards = [...k.cards.keys()], V = (c, y = 0) => c.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, y, 0)), cam = this.game.engine.camera;
+    for (;;) {
+      const card = await new Promise((res) => {
+        const offs = cards.map((c) => k.clickable(c, { label: NAMES[k.cards.get(c)], jp: RECIPES[k.cards.get(c)].title, lift: 0.012, onClick: () => { offs.forEach((f) => f()); res(c); } }));
+      });
+      // it comes off the door into your hand, and turns into the recipe
+      const id = k.cards.get(card), home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() }; this.audio.play('wood_tap', { vol: 0.4, rate: 1.5 });
+      await arc(card, () => ({ pos: cam.localToWorld(new THREE.Vector3(0, 0, -0.26)), quat: cam.getWorldQuaternion(new THREE.Quaternion()) }), { dur: 0.55, height: 0.02, squash: 0.05 });
+      card.visible = false; if (id === 'hedgehog') this.say('Hedgehogs. Bold choice. I am watching.', 'はりねずみ。いい度胸ね');
+      const yes = await this.ov.recipeBoard(id, boardOf(id));
+      card.visible = true;
+      await arc(card, () => { home.parent.updateWorldMatrix(true, false); return { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat) }; }, { dur: 0.5, height: 0.02, squash: 0.05 });
+      home.parent.attach(card); card.position.copy(home.pos); card.quaternion.copy(home.quat); this.audio.play('wood_tap', { vol: 0.35, rate: 1.6 });
+      if (!yes) continue;
+      this.recipe = id; k.layFor(id); this.noteIdx = 0; this.showSteps(); this.audio.play('coin', { vol: 0.25, rate: 0.8 }); break;
+    }
   }
 
   // ------------------------------------------------------------------ phases: gather
