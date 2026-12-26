@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loadGLTF } from '../core/assets.js';
 import { finish } from '../world/surfaces.js';
 
-const WARE = [[/SpunSteel|SteelSatin|TrayAlu|Tinplate|NozzleSteel|^Foil|P_Wire|TinInside/, 'metal'], [/P_Chrome/, 'chrome'], [/TinGold|LidGold/, 'brass'],
+const WARE = [[/SpunSteel|SteelSatin|TrayAlu|Tinplate|NozzleSteel|P_Wire|TinInside/, 'steel'], [/^Foil$/, 'foil'], [/P_Chrome/, 'chrome'], [/TinGold|LidGold/, 'brass'],
   [/BasketRed|BasketGrip|Silicone|ScaleBody|P_Rubber|P_Magnet/, 'plastic'], [/Kohiki|Porcelain/, 'glaze'], [/Hinoki|Beech|wooden_bowl|Honey_Dipper/, 'wood'], [/P_Bamboo/, 'bamboo'], [/Parchment|P_Paper|P_Kraft/, 'rough']];
 
 /**
@@ -20,6 +20,18 @@ function faceUp(geo) {
   n.needsUpdate = ix.needsUpdate = true;
 }
 
+/** The pan was modelled with the top of its floor at zero, level with the table it stands on: stand it on its underside. */
+function seatPan(o) {
+  const src = o.geometry.attributes.position, pos = new THREE.BufferAttribute(new Float32Array(src.count * 3), 3), v = new THREE.Vector3();
+  o.updateMatrix(); const inv = o.matrix.clone().invert();
+  for (let i = 0; i < src.count; i++) {
+    v.fromBufferAttribute(src, i).applyMatrix4(o.matrix);
+    if (v.y < 0.0012) v.y += 0.0009 * (1 - Math.max(0, v.y) / 0.0012);
+    v.applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  o.geometry.setAttribute('position', pos); o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox();
+}
+
 export class PropKit {
   constructor(engine) { this.engine = engine; this.src = {}; }
 
@@ -33,6 +45,7 @@ export class PropKit {
       if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o;
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
+      if (o.name === 'Tray') seatPan(o);
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
         if (m.map) m.map.anisotropy = Math.min(8, aniso);
@@ -417,7 +430,7 @@ export class PropKit {
           if (m.normalScale) m.normalScale.setScalar(1.05);
           m.needsUpdate = true;
         }
-        if (/Foil/.test(m.name)) { m.envMapIntensity = 1.4; m.side = THREE.DoubleSide; }
+        if (m.name === 'Foil') { m.metalness = 0.42; m.roughness = 0.4; m.color.setRGB(0.84, 0.85, 0.86); m.side = THREE.DoubleSide; }   // dull side out, the crinkles read as grey folds
         if (m.name === 'CreamCheese') {
           return new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.95, 0.93, 0.87, THREE.SRGBColorSpace), roughness: 0.46, sheen: 0.4, sheenRoughness: 0.5, sheenColor: new THREE.Color(1, 1, 0.96), clearcoat: 0.25, clearcoatRoughness: 0.35 });
         }

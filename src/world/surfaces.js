@@ -36,6 +36,9 @@ const F = {
   plastic: { layer: 'smudge', s: 3.2, k: 0.5, bump: 0.16, rough: [0.58, 0.24], wash: 0.5, edge: [0.35, 0.55] },
   dark:    { layer: 'paint', s: 3, k: 0.75, bump: 0.3, rough: [0.6, 0.3], wash: 0.7, edge: [1.0, 0.3], chip: [0.36, 0.33, 0.31] },
   metal:   { layer: 'metal', s: 3.4, k: 0.8, bump: 0.28, rough: [0.38, 0.3], wash: 0.35, edge: [0, 0.6] },
+  // things held close to the eye: a fine satin brushing a few hairs wide, never the sheet-metal scan blown up
+  steel:   { layer: 'metal', s: 15, k: 0.16, bump: 0.07, rough: [0.36, 0.14], wash: 0.3, edge: [0, 0.6] },
+  foil:    { layer: 'smudge', s: 9, k: 0.12, bump: 0.05, rough: [0.34, 0.16], wash: 0.2, edge: [0, 0.5] },
   chrome:  { layer: 'smudge', s: 6, k: 0.4, bump: 0.06, rough: [0.2, 0.22], wash: 0.15, edge: [0, 0.4] },
   brass:   { layer: 'smudge', s: 5, k: 1, bump: 0.2, rough: [0.42, 0.3], wash: 0.9, edge: [0, 0.8] },
   cloth:   { layer: 'cloth', s: 5.5, k: 0.85, bump: 0.7, rough: [0.94, 0.05], wash: 0.6, edge: [0.4, 0.4] },
