@@ -111,13 +111,13 @@ def scroll(): o = bring('scroll'); [paint(x, mul=(0.16, 0.34, 0.78)) for x in o]
 def one(n, **k):
     def f(): o = bring(n); [paint(x, **k) for x in o] if k else None; return o
     return f
-def part(n, i):
-    def f(): o = sorted(bring(n), key=lambda x: points(x)[:, 0].mean()); [bpy.data.objects.remove(x) for j, x in enumerate(o) if j != i]; return [o[i]]
+def part(n, i, **k):
+    def f(): o = sorted(bring(n), key=lambda x: points(x)[:, 0].mean()); [bpy.data.objects.remove(x) for j, x in enumerate(o) if j != i]; paint(o[i], **k); return [o[i]]
     return f
 # name: what, how it lies (degrees), how big (3.0 = the whole picture)
 SHOTS = {
     'g_undo': (one('eraser'), (32, 0, 28), 2.45), 'g_redo': (one('pencil'), (0, 0, 0), 2.7), 'g_lens': (lens, (0, 0, -38), 2.6), 'g_grid': (one('ruler', mul=(2.3, 2.0, 1.55)), (20, 0, 34), 2.75),
-    'g_copy': (one('stamp'), (-58, 0, -24), 2.4), 'g_brush': (part('brush', 0), (0, 0, 0), 2.7), 'g_away': (one('box'), (-34, -52), 2.4), 'g_iso': (one('house', mul=(0.90, 0.86, 0.72)), (-32, -58), 2.5), 'g_plan': (scroll, (0, 0, 32), 2.7),
+    'g_copy': (one('stamp'), (-58, 0, -24), 2.4), 'g_brush': (part('brush', 0, mul=(3.4, 2.2, 1.45)), (0, 0, -38), 2.6), 'g_away': (one('box'), (-34, -52), 2.4), 'g_iso': (one('house', mul=(0.90, 0.86, 0.72)), (-32, -58), 2.5), 'g_plan': (scroll, (0, 0, 32), 2.7),
     'g_turn': (key, (-90, 0, -28), 2.35), 'back': (plank, (-90, 0, 0), 2.6), 'seal': (one('wax'), (0, 0, 20), 2.5), 'coin': (coin, (0, 0, -84), 2.6), 'star': (anise, (0, 0, 0), 2.7), 
 }
 if __name__ == '__main__':
