@@ -1,0 +1,89 @@
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import fs from 'node:fs'; import path from 'node:path'; import { randomUUID } from 'node:crypto';
+
+const SCHEMA = [/* 1 */ `
+create table kv(key text primary key, value text);
+create table projects(id text primary key, name text, path text unique, kind text default '', art text, vision text default '', brief text default '', briefAt integer default 0, mode text default 'default', model text default 'auto', limits text default '{}', mcpOff text default '[]', rules text default '{"allow":[],"deny":[]}', checklist text default '[]', profile text, created integer, opened integer default 0, archived integer default 0);
+create table convs(id text primary key, projectId text, role text, title text default '', sdk text, model text default 'auto', effort text default 'auto', mode text default '', status text default 'idle', draft text default '', created integer, updated integer, cost real default 0, tokens text default '{"input":0,"output":0,"read":0,"write":0}', ctx integer default 0, ctxMax integer default 0, pinned integer default 0, origin text default 'studio', lastModel text default '', interrupted integer default 0, injected text default '[]', progressHash text default '');
+create index convs_p on convs(projectId, updated);
+create table items(id text primary key, convId text, seq integer, kind text, ts integer, data text);
+create index items_c on items(convId, seq);
+create table usage(id integer primary key, ts integer, day text, convId text, projectId text, turn text, model text, input integer, output integer, read integer, write integer, cost real, source text, purpose text);
+create index usage_d on usage(day); create index usage_c on usage(convId); create index usage_p on usage(projectId); create index usage_t on usage(turn);
+create table memories(id text primary key, projectId text, category text, text text, detail text default '', status text, confidence real default 0.5, sourceKind text default '', sourceRef text default '', sourceLabel text default '', quote text default '', created integer, updated integer, uses integer default 0, usedAt integer default 0, norm text);
+create index mem_norm on memories(norm);
+create virtual table mem_fts using fts5(id unindexed, body, tokenize='porter unicode61');
+create virtual table mem_tri using fts5(id unindexed, body, tokenize='trigram');
+create table history(id text primary key, source text, ext text, projectId text, title text, path text, cwd text default '', created integer, updated integer, msgs integer default 0, size integer default 0, mtime integer default 0, offset integer default 0, unfinished text default '', studied integer default 0);
+create unique index hist_e on history(source, ext); create index hist_c on history(cwd);
+create table hmsgs(rowid integer primary key, histId text, role text, ts integer, text text);
+create index hmsgs_h on hmsgs(histId);
+create virtual table h_fts using fts5(text, content='hmsgs', content_rowid='rowid', tokenize='trigram');
+create trigger hm_ai after insert on hmsgs begin insert into h_fts(rowid, text) values (new.rowid, new.text); end;
+create trigger hm_ad after delete on hmsgs begin insert into h_fts(h_fts, rowid, text) values ('delete', old.rowid, old.text); end;
+create table ideas(id text primary key, projectId text, title text, body text default '', status text default 'inbox', convId text, taskId text, refs text default '[]', by text default 'you', created integer, updated integer);
+create table tasks(id text primary key, projectId text, ideaId text, title text, body text default '', status text default 'queued', pos real, convId text, result text default '', cost real default 0, created integer, started integer default 0, finished integer default 0, tier text default 'auto');
+create table refs(id text primary key, projectId text, kind text, title text, source text, file text, thumb text default '', hash text, w integer default 0, h integer default 0, palette text default '[]', tags text default '[]', license text default '', notes text default '', collection text default '', studies text default '{}', created integer);
+create index refs_h on refs(hash);
+create table boards(id text primary key, projectId text, name text, items text default '[]', updated integer);
+create table mcp(id text primary key, name text, config text, enabled integer default 1, origin text default 'studio', projectPath text, last text default '{}');
+create table mcplog(id integer primary key, ts integer, server text, level text, text text);
+create table activity(id integer primary key, ts integer, projectId text, convId text, kind text, title text, data text default '{}');
+create index act_p on activity(projectId, ts);
+create table checkpoints(id text primary key, projectId text, convId text, ts integer, label text, commitId text, files integer default 0);
+create table files(projectId text, path text, size integer, mtime integer, kind text, symbols text default '', tags text default '', primary key(projectId, path));
+create virtual table f_fts using fts5(projectId unindexed, path unindexed, body, tokenize='trigram');
+create table templates(id text primary key, name text, category text, body text, builtin integer default 0, uses integer default 0, updated integer);
+create table errors(sig text primary key, projectId text, sample text, seen integer, lastAt integer, fix text default '');
+create table procs(pid integer primary key, started integer, what text);
+create table locks(path text primary key, convId text, ts integer);
+`];
+
+const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected']);
+const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled']);
+export const id = () => randomUUID();
+export const now = () => Date.now();
+export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+export class DB {
+  sql: DatabaseSync; private cache = new Map<string, StatementSync>();
+  constructor(public file: string) {
+    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.sql = this.open(file);
+    this.sql.exec('pragma journal_mode=wal; pragma synchronous=normal; pragma busy_timeout=4000;');
+    const v = (this.sql.prepare('pragma user_version').get() as any).user_version as number;
+    if (v > 0 && v < SCHEMA.length && file !== ':memory:') fs.copyFileSync(file, `${file}.v${v}.bak`);
+    for (let i = v; i < SCHEMA.length; i++) this.tx(() => { this.sql.exec(SCHEMA[i]); this.sql.exec(`pragma user_version=${i + 1}`); });
+  }
+  /** A damaged file is set aside, never deleted, and the newest good backup takes its place. */
+  private open(file: string) {
+    try { const d = new DatabaseSync(file); const ok = (d.prepare('pragma quick_check(1)').get() as any)?.quick_check; if (ok !== 'ok') { d.close(); throw new Error('damaged'); } return d; }
+    catch (e) {
+      if (file === ':memory:' || !fs.existsSync(file)) throw e;
+      const aside = `${file}.damaged-${Date.now()}`; fs.renameSync(file, aside); for (const s of ['-wal', '-shm']) if (fs.existsSync(file + s)) fs.renameSync(file + s, aside + s);
+      if (fs.existsSync(`${file}.backup`)) fs.copyFileSync(`${file}.backup`, file);
+      return new DatabaseSync(file);
+    }
+  }
+  backup() { if (this.file === ':memory:') return; const t = `${this.file}.backup.tmp`; fs.rmSync(t, { force: true }); this.sql.prepare('vacuum into ?').run(t); fs.renameSync(t, `${this.file}.backup`); }
+  private st(q: string) { let s = this.cache.get(q); if (!s) this.cache.set(q, s = this.sql.prepare(q)); return s; }
+  all<T = any>(q: string, ...a: any[]): T[] { return this.st(q).all(...a).map(unpack) as T[]; }
+  get<T = any>(q: string, ...a: any[]): T | undefined { const r = this.st(q).get(...a); return r ? unpack(r) as T : undefined; }
+  run(q: string, ...a: any[]) { return this.st(q).run(...a); }
+  tx<T>(f: () => T): T { this.sql.exec('begin immediate'); try { const r = f(); this.sql.exec('commit'); return r; } catch (e) { this.sql.exec('rollback'); throw e; } }
+  insert(table: string, row: Record<string, any>) { const k = Object.keys(row); this.run(`insert or replace into ${table}(${k.join(',')}) values(${k.map(() => '?').join(',')})`, ...k.map((x) => pack(row[x]))); return row; }
+  update(table: string, key: string, patch: Record<string, any>) { const k = Object.keys(patch).filter((x) => patch[x] !== undefined); if (k.length) this.run(`update ${table} set ${k.map((x) => `${x}=?`).join(',')} where id=?`, ...k.map((x) => pack(patch[x])), key); }
+  kv<T>(key: string, d: T): T { const r = this.st('select value from kv where key=?').get(key) as any; return r ? JSON.parse(r.value) : d; }
+  setKv(key: string, v: any) { this.run('insert or replace into kv(key,value) values(?,?)', key, JSON.stringify(v)); }
+  close() { this.cache.clear(); try { this.sql.exec('pragma wal_checkpoint(truncate)'); } catch { /* another reader has it */ } this.sql.close(); }
+}
+const pack = (v: any) => (v === undefined || v === null ? null : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'object' ? JSON.stringify(v) : v);
+function unpack(r: any) {
+  const o: any = {};
+  for (const k in r) { const v = r[k]; if (BOOLS.has(k) && typeof v === 'number') o[k] = !!v; else if (JSONS.has(k) && typeof v === 'string') { try { o[k] = JSON.parse(v); } catch { o[k] = v; } } else o[k] = v; }
+  return o;
+}
+/** Words from anywhere, quoted for FTS5; Thai and Japanese have no spaces, so those go through the trigram table whole. */
+export function ftsWords(q: string, max = 14) { return [...new Set((q.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || []).filter((w) => w.length > 1 && !STOP.has(w)))].slice(0, max); }
+export const isLatin = (w: string) => /^[\u0000-\u024f]+$/.test(w);
+const STOP = new Set('the a an and or of to in on for with is are was were be been it its this that these those i you we they he she my your our me at by from as do does did not no can could would should will just so if then than there here what when where which who how why have has had but about into out up down over please make like want need get let also some any all more very'.split(' '));

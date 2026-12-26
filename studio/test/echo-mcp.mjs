@@ -1,0 +1,2 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'; import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'; import { z } from 'zod';
+const s = new McpServer({ name: 'echo', version: '1.2.3' }); s.registerTool('shout', { description: 'Says it louder', inputSchema: { text: z.string() } }, async ({ text }) => ({ content: [{ type: 'text', text: text.toUpperCase() }] })); await s.connect(new StdioServerTransport());
