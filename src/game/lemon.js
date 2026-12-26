@@ -267,7 +267,9 @@ export async function phaseLemonMix(s) {
   h.remove();
   s.state.sugar = await pourInto(s, 'Sugar', 20, { kind: 'sugar' });
   s.say('Beat it smooth. No lumps, or the face goes bumpy.', 'なめらかに。だまがあると顔がでこぼこに');
-  await stir(s, 'Spatula', { travel: 1.5, mix: 0.36, toward: CAKE, towardK: 0.08, r: 0.022, sound: 'spoon', hintText: 'hold and beat', hintJp: '押したまま混ぜる' });
+  await stir(s, 'Spatula', { travel: 1.5, mix: 0.36, toward: CAKE, towardK: 0.08, r: 0.022, flow: 0.34, sound: 'spoon', hintText: 'hold and beat', hintJp: '押したまま混ぜる' });
+  await s.bowl.ops([{ op: 'tint', color: CAKE, t: 0.92, seed: 5 }]);
+  s.bowl.level(0.1, 7);
   s.say('Silky. Taste it. No? Fine, I will.', 'なめらか。味見する？ じゃあ私が');
   s.game.profile.stat('creamed');
 }
@@ -303,7 +305,7 @@ export async function phaseFill(s) {
   stream.visible = false;
   k.scene.add(stream);
   const full = cupLevel(G, FILL_INSET);
-  const bottom = 0.002;
+  const bottom = 0.002, g0 = s.bowl.grams;
   for (let i = 0; i < cups.length; i++) {
     const c = cups[i];
     cakeLook(c.vol, false);
@@ -337,6 +339,8 @@ export async function phaseFill(s) {
         }
         if (on && !c.vol.busy) {
           level = Math.min(full, level + dt * 0.006 * 4);
+          const used = (i + (level - bottom) / (full - bottom)) / cups.length;      // what is in the cups has left the bowl
+          s.bowl.vol.group.scale.y = 1 - 0.82 * used; s.bowl.grams = g0 * (1 - 0.92 * used);
           c.vol.ops([{ op: 'fill', level, grow: 0.0009, color: CAKE, k: 0.0006, men: 0.0011 * level / full }]);
           if (level >= full) { s.audio.play('squeeze', { vol: 0.3, rate: 0.7 }); s.say('Stop! Perfect.', 'ストップ！完璧'); }
         }

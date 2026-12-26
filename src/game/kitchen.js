@@ -57,9 +57,9 @@ export class Kitchen {
     place('RollingPin', B(1.36, 2.755, 0.89), 2);
     place('Skewer', B(1.42, 3.10, 0.89), 10);
     place('CutterBear', B(1.25, 3.03, 0.89), 0);
-    place('PlateRinka', B(2.62, 0.25, 0.876), 0);
-    if (this.kit.src.GlassPlate) place('GlassPlate', B(2.99, 0.21, 0.876), 0);
-    if (this.kit.src.Kohaku) place('Kohaku', B(2.8, 0.33, 0.876), 0);
+    place('PlateRinka', B(2.61, 0.29, 0.876), 0);          // three plates in a row at the front of the sideboard
+    if (this.kit.src.GlassPlate) place('GlassPlate', B(2.84, 0.265, 0.876), 0);
+    if (this.kit.src.Kohaku) place('Kohaku', B(2.725, 0.405, 0.876), 0);
     // shopping basket waits by the fridge
     place('Basket', B(2.12, 2.25, 0.0), -24);
     // recipe cards held on the freezer door by their magnets, one per recipe
@@ -127,12 +127,9 @@ export class Kitchen {
     // honeycomb bee cakes: honey in the pantry, the mold and dipper on the counter, the square plate with the others
     if (this.kit.src.HoneyJar) {
       place('HoneyJar', B(0.21, 1.575, 1.318), 95);
-      place('HexMold', B(2.41, 0.2, 0.876), 4);
-      place('HoneyDipper', B(2.47, 0.375, 0.876), -4);
-      // stacked on the blue glass plate on the sideboard (the shelf is full)
-      const gp = this.p.GlassPlate;
-      const sq = place('SquarePlate', gp ? gp.position.clone().setY(new THREE.Box3().setFromObject(gp).max.y + 0.0004) : B(2.99, 0.21, 0.876), 6);
-      void sq;
+      place('HexMold', B(2.77, 0.085, 0.876), 4);
+      place('HoneyDipper', B(2.95, 0.075, 0.876), -4);
+      place('SquarePlate', B(3.08, 0.285, 0.876), 4);
       pin(this.kit.make('RecipeCard'), 'honey', B(2.83, 2.552, 1.108), 3, 'honeycomb bee cakes', 'はちの巣ケーキ');
     }
     if (this.kit.src.ShiroAn) {
@@ -149,7 +146,7 @@ export class Kitchen {
   layFor(recipe) {
     const { HexMold: m, HoneyDipper: d } = this.p; if (!m || !d) return;
     const on = recipe === 'honey';
-    m.position.copy(on ? B(1.29, 1.23, TABLE_Y) : B(2.41, 0.2, 0.876)); d.position.copy(on ? B(1.75, 1.30, TABLE_Y) : B(2.47, 0.375, 0.876));
+    m.position.copy(on ? B(1.29, 1.23, TABLE_Y) : B(2.77, 0.085, 0.876)); d.position.copy(on ? B(1.75, 1.30, TABLE_Y) : B(2.95, 0.075, 0.876));
   }
 
   _topOf(obj) { obj.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(obj).max.y; }
