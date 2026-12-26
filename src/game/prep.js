@@ -86,7 +86,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   const holdQ = (lean, dir) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32 + lean.y, dir, -0.22 + lean.x, 'YXZ'));
   // the tool body is authored lying down; stand it up: whisk wires down, spatula blade down
   const tipOff = isWhisk ? new THREE.Vector3(0, -0.15, 0) : new THREE.Vector3(0, -0.09, 0);
-  tool.body.quaternion.copy(isWhisk ? new THREE.Quaternion() : new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
+  tool.body.quaternion.copy(isWhisk ? new THREE.Quaternion() : new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
   tool.body.position.set(0, 0, 0);
   const tipTarget = C.clone().add(new THREE.Vector3(0, 0.05, 0));
   const tip = tipTarget.clone();
@@ -128,12 +128,14 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       if (holding && moved.length() > 1e-5) {
         if (!hintGone) { hintGone = true; g.remove(); }
         acc.add(moved);
-        done += moved.length() * (0.6 + Math.min(1.2, speed * 2.5));
+        const wild = THREE.MathUtils.smoothstep(speed, 0.62, 0.95);                  // past a brisk stir it sloshes round instead of mixing
+        done += moved.length() * (0.6 + Math.min(1.2, speed * 2.5)) * (1 - 0.72 * wild);
         if (Math.random() < speed * dt * 4) s.game.rig.shake(0.0012);
-        if (speed > 0.85 && Math.random() < (speed - 0.8) * dt * 26) {       // too wild: it leaves the bowl
+        if (Math.random() < wild * dt * 9) {       // too wild: it leaves the bowl
           const dir = vel.clone().setY(0).normalize(), rim = C.clone().addScaledVector(dir, 0.085).setY(C.y + 0.088);
           if (flourKeep < 0.9) s.game.puffs.spawn('flour', rim, 3, 0.05, { vel: dir.clone().multiplyScalar(0.18) });
-          else s.game.drops.spawn(rim, dir.multiplyScalar(0.25 + Math.random() * 0.55).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.3)), 0.0014 + Math.random() * 0.0024, toward || [246, 226, 176]);
+          else s.game.drops.spawn(rim, dir.multiplyScalar(0.25 + Math.random() * 0.55).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.3)), 0.002 + Math.random() * 0.0034, toward || [246, 226, 176]);
+          s.bowl.grams = Math.max(1, (s.bowl.grams || 0) - 0.4);
           if (++flung === 7) { s.say('Slower. The batter is leaving.', 'ゆっくり。生地が逃げてる'); fault(s, 'splatter'); }
         }
       }

@@ -498,7 +498,7 @@ function butterPat() {
 async function panStir(s, sim, v) {
   const tool = s.k.p.Spatula, pan = sim.pan;
   const home = { pos: tool.position.clone(), quat: tool.quaternion.clone(), parent: tool.parent };
-  tool.body.quaternion.copy(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
+  tool.body.quaternion.copy(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));       // blade down
   tool.body.position.set(0, 0, 0);
   const tipOff = new V3(0, -0.09, 0);
   const C = sim.floorWorld();

@@ -138,6 +138,7 @@ function frontPoint(c, x, y) {
 const tinSpot = (s) => boardFrame(s).center.clone().add(new V3(0.2, 0, 0.02)).setY(TABLE_Y);
 
 // ------------------------------------------------------------------ 1. line the tin
+const SPREAD = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.75, 0.9, 0, 'YXZ')), SPREAD_TIP = new THREE.Vector3(0, 0.004, -0.094).applyQuaternion(SPREAD);
 export async function phaseTartLine(s) {
   const k = s.k, tin = k.p.TartTin, pin = k.p.RollingPin, v = s.sheet;
   const { center, top: boardY } = boardFrame(s);
@@ -811,7 +812,7 @@ export async function phaseTartDecorate(s) {
       if (!r || pend) return;
       const q = c.vol.mesh.worldToLocal(r.point.clone());
       if (q.y < (kind === 'grape' ? 0.0615 : 0.0525)) return;               // the ribbon stays as piped
-      if (sp) { sp.position.copy(r.point).add(new V3(0, 0.012, 0.01)); sp.quaternion.setFromEuler(new THREE.Euler(-0.9, 0, 0.3)); }
+      if (sp) { sp.quaternion.slerp(SPREAD, 0.4); sp.position.lerp(r.point.clone().sub(SPREAD_TIP), 0.5); }          // the end of the blade meets the cream, the handle leans out of the way
       if (lastP && lastP.distanceTo(q) < 0.0025) return;
       const tan = lastP ? q.clone().sub(lastP).normalize() : new V3(1, 0, 0);
       lastP = q.clone();

@@ -67,21 +67,32 @@ export async function phaseScoop(s) {
   if (spat) {
     const home = { pos: spat.position.clone(), quat: spat.quaternion.clone() };
     const dip = jar.getWorldPosition(new V3()).add(new V3(0, 0.07, 0));
-    const tilt = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -1.15);
-    await arc(spat, { pos: dip.clone().add(new V3(0, 0.05, 0)), quat: tilt }, { dur: 0.6, height: 0.08, squash: 0 });
-    await tween(0.28, (e) => { spat.position.y = dip.y + 0.05 - e * 0.045; }, ease.in);
+    const q = (x) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, 0.5, 0, 'YXZ'));
+    const steep = q(-1.2), flat = q(-0.16), tipL = new V3(0, 0.011, -0.07);
+    const at = (tip, quat) => ({ pos: tip.clone().sub(tipL.clone().applyQuaternion(quat)), quat });
+    const g = s.sheetPivot, base = g.position.clone(), n = new V3();
+    // the lump rides on the blade: its middle sits just off the silicone, whichever way the spatula is turned
+    const ride = () => { n.set(0, 1, 0).applyQuaternion(spat.quaternion); g.position.copy(g.parent.worldToLocal(spat.localToWorld(tipL.clone()).addScaledVector(n, r * (0.94 - 0.24 * n.y)).add(new V3(0, -r * 0.7, 0)))); };
+    await arc(spat, at(dip.clone().add(new V3(0, 0.06, 0)), steep), { dur: 0.7, height: 0.08, squash: 0 });
+    const push = (a, b) => (e) => { const o = at(dip.clone().add(new V3(0, a + (b - a) * e, 0)), steep); spat.position.copy(o.pos); if (g.visible) ride(); };
+    g.visible = false;
+    await tween(0.32, push(0.06, -0.03), ease.in);
     s.audio.play('squeeze', { vol: 0.45, rate: 0.75 });
-    if (paste) paste.position.y -= 0.009;                                  // the level in the jar drops by a spoonful
-    await tween(0.3, (e) => { spat.position.y = dip.y + 0.005 + e * 0.06; }, ease.out);
-    await arc(spat, { pos: center.clone().add(new V3(0, 0.06, 0)), quat: tilt }, { dur: 0.55, height: 0.04, squash: 0 });
     await v.create([{ op: 'ball', c: [SHALF, r * 0.7, SHALF], r: [r, r * 0.74, r * 0.92], color: PASTE, lump: 0.0016, k: 0, flatBottom: 0.0006, seed: Math.random() * 60 }]);
     pasteLook(v);
-    const g = s.sheetPivot, base = g.position.clone();
-    await tween(0.22, (e) => g.position.set(base.x, base.y + 0.05 * (1 - e) * (1 - e), base.z), ease.in);
+    if (paste) paste.position.y -= 0.009;                                  // the level in the jar drops by a spoonful
+    g.visible = true; ride();
+    await tween(0.45, push(-0.03, 0.075), ease.out);
+    const off = s.game.engine.add(ride);
+    await arc(spat, at(center.clone().add(new V3(0, 0.075, 0)), flat), { dur: 0.75, height: 0.04, squash: 0 });
+    off();
+    // tip the blade and it lets go, all at once
+    const f0 = g.position.clone(), q0 = spat.quaternion.clone(), p0 = spat.position.clone(), tipped = q(-0.95), up = at(center.clone().add(new V3(0, 0.085, 0)), tipped);
+    await tween(0.34, (e) => { spat.quaternion.slerpQuaternions(q0, tipped, Math.min(1, e * 1.5)); spat.position.lerpVectors(p0, up.pos, Math.min(1, e * 1.5)); g.position.lerpVectors(f0, base, e * e); }, ease.linear);
     g.position.copy(base);
     s.audio.play('knead', { vol: 0.75, rate: 0.7 });
     squash(g, 0.24, 0.65);
-    await tween(0.14, (e) => { spat.position.y = center.y + 0.06 - Math.sin(e * Math.PI) * 0.012; }, ease.linear);
+    await tween(0.14, (e) => { spat.position.y = up.pos.y - Math.sin(e * Math.PI) * 0.012; }, ease.linear);
     s.audio.play('wood_tap', { vol: 0.25, rate: 1.6 });
     arc(spat, home, { dur: 0.8, height: 0.08, squash: 0.02 });
   } else {
