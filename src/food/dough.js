@@ -128,6 +128,10 @@ export class DoughVolume {
   }
 }
 
+/** Food volumes made since a mark: a dish that is abandoned hands its voxels back. */
+export const volumeMark = () => nextId;
+export const volumesSince = (id) => [...handles.values()].filter((h) => h.id >= id);
+
 export const DOUGH_COLORS = {
   butter: [226, 192, 138],
   cocoa: [118, 72, 46],

@@ -267,7 +267,7 @@ function bounce(s) {
       L.position.copy(at).addScaledVector(v, 0.95).addScaledVector(side, d * 0.55); L.position.y += d * 0.2;
       L.intensity = E * L.position.distanceToSquared(at);
     },
-    off() { L.position.copy(keep.p); L.color.copy(keep.c); L.distance = keep.d; a.lampOn(a.lamp, a.pendantBase > 1); },
+    off() { L.position.copy(keep.p); L.color.copy(keep.c); L.distance = keep.d; a.lampOn(a.lamp, a.evening); },
   };
 }
 

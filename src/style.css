@@ -43,6 +43,9 @@ button { all: unset; cursor: none; }
 #cursor .paw { position: absolute; left: -35px; top: -7px; width: 70px; height: 70px; background: url('/assets/ui/paw.webp') center / contain no-repeat; transform-origin: 50% 10%; transition: scale .25s var(--soft), rotate .25s var(--give); rotate: -34deg; filter: drop-shadow(2px 5px 4px rgba(24, 12, 5, .5)); }
 #cursor.hover .paw { rotate: -24deg; scale: 1.08; }
 #cursor.grab .paw { scale: .9; rotate: -46deg; transition-duration: .08s; }
+/* on your feet the paw waits, small, in the middle of the view, and opens up for things it can touch */
+.walking #cursor .paw { scale: .34; translate: 0 -10px; opacity: .72; }
+.walking #cursor.hover .paw { scale: .92; translate: 0 0; opacity: 1; }
 #cursor.hidden { opacity: 0; }
 #cursor .label { position: absolute; left: 34px; top: 14px; opacity: 0; translate: -8px 0; transition: opacity .16s, translate .22s var(--soft); }
 #cursor.hover .label.on { opacity: 1; translate: 0 0; }

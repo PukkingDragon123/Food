@@ -1,5 +1,8 @@
 import { wake } from './activity.js';
 import * as THREE from 'three';
+import './pointing.js';
+
+const _n = new THREE.Vector2();
 
 /**
  * Pointer + interaction manager.
@@ -24,6 +27,8 @@ export class Input {
     this.enabled = true;
     this.listeners = new Set();
     this.wheel = 0;
+    this.locked = false;           // walking about: the pointer is the middle of the view
+    this.reach = Infinity;         // how far away a thing may be and still be touched
     this.keys = new Set();
     this._last = performance.now();
     this._prev = new THREE.Vector2(this.px.x, this.px.y);
@@ -33,10 +38,21 @@ export class Input {
     dom.addEventListener('pointermove', (e) => this._move(e));
     dom.addEventListener('pointerdown', (e) => this._down(e));
     window.addEventListener('pointerup', (e) => this._up(e));
+    window.addEventListener('pointercancel', (e) => this._up(e));
+    // the window loses focus mid-stir: the hand opens, as if the button had been let go
+    const lost = () => { this.keys.clear(); if (this.down) this._up(null); this.emit('lost'); };
+    window.addEventListener('blur', lost);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) lost(); });
+    document.addEventListener('pointerlockchange', () => {
+      const on = document.pointerLockElement === dom; if (on === this.locked) return;
+      this.locked = on; if (on) this._centre(); const asked = this._unlocking; this._unlocking = false;
+      this.emit(on ? 'locked' : 'unlocked', asked);
+    });
+    document.addEventListener('pointerlockerror', () => { this.lockRefused = true; this.emit('unlocked', true); });
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); this.emit('wheel', Math.sign(e.deltaY)); }, { passive: true });
-    window.addEventListener('keydown', (e) => { this.keys.add(e.key); this.emit('key', e.key); });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key));
+    window.addEventListener('keydown', (e) => { this.keys.add(e.code); if (!e.repeat) this.emit('key', e.key); });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     document.addEventListener('mouseleave', () => this.cursorEl.classList.add('hidden'));
     document.addEventListener('mouseenter', () => this.cursorEl.classList.remove('hidden'));
   }
@@ -61,9 +77,20 @@ export class Input {
     };
   }
 
+  /** Forget whatever is being pressed, pointed at or dragged, without telling anybody. */
+  release() { this.down = false; this.active = this.hovered = null; this.holdTime = this.pressure = 0; this.cursorEl.classList.remove('grab'); this._applyCursor(null); }
+
+  lock() {
+    if (this.locked || this.lockRefused) return;
+    try { const p = this.dom.requestPointerLock({ unadjustedMovement: false }); p?.catch?.(() => { this.lockRefused = !document.hasFocus() ? false : true; }); } catch { this.lockRefused = true; }
+  }
+  unlock() { if (this.locked) { this._unlocking = true; document.exitPointerLock(); } }
+  _centre() { this.px.set(innerWidth / 2, innerHeight / 2); this.ndc.set(0, 0); this._prev.copy(this.px); this.cursorEl.style.transform = `translate(${this.px.x}px, ${this.px.y}px)`; }
+
   unregister(obj) { this.items = this.items.filter((i) => i.obj !== obj); }
 
   _setPx(e) {
+    if (this.locked || !e) return;
     this.px.set(e.clientX, e.clientY);
     this.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     this.cursorEl.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
@@ -71,6 +98,7 @@ export class Input {
 
   _move(e) {
     wake();
+    if (this.locked) { this.emit('look', e); return; }
     this._setPx(e);
     if (e.pressure && e.pointerType === 'pen') this.pressure = e.pressure;
     if (this.active && this.active.onDrag) this.active.onDrag(this._dragInfo());
@@ -122,11 +150,19 @@ export class Input {
     return this.rayFromPointer().intersectPlane(plane, out);
   }
 
+  /** What is under the pointer. On foot the aim is forgiving: a near miss finds the thing right beside it. */
   pick() {
-    this.ray.setFromCamera(this.ndc, this.camera);
+    const hit = this._pick(0, 0); if (hit || !this.soft) return hit;
+    const a = this.camera.aspect; for (const r of [0.03, 0.065]) for (let i = 0; i < 6; i++) { const h = this._pick(Math.cos(i * 1.047 + r * 9) * r / a, Math.sin(i * 1.047 + r * 9) * r); if (h) return h; }
+    return null;
+  }
+
+  _pick(dx, dy) {
+    _n.set(this.ndc.x + dx, this.ndc.y + dy); this.ray.setFromCamera(_n, this.camera);
     const objs = this.items.filter((i) => (!i.enabled || i.enabled()) && i.obj.visible).map((i) => i.obj);
     const hits = this.ray.intersectObjects(objs, true);
     for (const h of hits) {
+      if (h.distance > this.reach) break;
       let o = h.object;
       if (o.material && o.material.visible === false && !o.userData.pickable) continue;
       while (o && !o.userData._interact) o = o.parent;

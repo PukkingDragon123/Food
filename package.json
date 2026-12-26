@@ -24,7 +24,8 @@
     "@dimforge/rapier3d-compat": "^0.21.0",
     "n8ao": "^2.1.1",
     "postprocessing": "^6.39.6",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

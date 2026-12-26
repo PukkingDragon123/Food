@@ -18,8 +18,7 @@ import { openSky } from './sky/open.js';
 import { opening } from './world/opening.js';
 import { ready } from './sky/skills.js';
 import { decorate } from './decor/decorate.js';
-import { restyle } from './decor/finishes.js';
-import { layoutOf } from './decor/layout.js';
+import { Life } from './play/life.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
@@ -73,13 +72,13 @@ async function boot() {
   engine.start();
   if (params.get('lab')) await runLab(game);
   if (params.get('play')) {
-    const ses = await startSession();
+    const life = new Life(game, { veil: fadeVeil }), ses = await life.ready();
     loaderDone(); game.skyNews();
-    if (params.get('play') === 'opening') { document.getElementById('veil').classList.add('on'); await opening(game, ses); return ses.run('recipe'); }
+    if (params.get('play') === 'opening') { document.getElementById('veil').classList.add('on'); await opening(game, ses); return life.live(); }
     if (params.get('play') === 'sky') return openSky(game, game.kit);
     if (/^(plan|shelf|shop)$/.test(params.get('play'))) return decorate(game, { start: params.get('play') });
-    await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
-    return;
+    if (params.get('play') === '1') return life.live({ first: { cut: true, look: [1.9, 2.9, 1.0] } });
+    return ses.run(params.get('play'));
   }
   loaderDone();
 }
@@ -93,14 +92,6 @@ function enterApartment(apt, hh) {
   apt.scene.add(hh.root);
   hh.place(PERCH, PERCH_YAW);
   hh.sleep(false);
-}
-
-async function startSession() {
-  await layoutOf(game).catch((e) => console.error(e));
-  const { CookieSession } = await import('./game/session.js');
-  const ses = (game.session = await new CookieSession(game).init());
-  restyle(ses.k?.kit || game.kit, profile.data.tools?.use, [game.apartment.scene]);       // cook with the tools as you left them on the wall
-  return ses;
 }
 
 /** One updater for whichever world is on screen. */
@@ -194,11 +185,11 @@ async function bootMenu(apt, hh) {
       rig.update(0);
       engine.composer.render(0.016);
       apt.captureEnvironment();
-      const ses = await startSession();
+      const life = new Life(game, { veil: fadeVeil }), ses = await life.ready();
       game.menu = null; cafe.dispose();                       // the menu set is done with; let the GPU have its memory back
       game.cafe = null; game.leaving = false;
-      if (!profile.data.introDone) await opening(game, ses); else fadeVeil(false, 1.6);
-      game.skyNews(); await ses.run('recipe');
+      if (!profile.data.introDone) await opening(game, ses); else { await game.walker.enter({ at: [2.3, 0.5], look: [1.5, 2.9, 0.95], cut: true }); fadeVeil(false, 1.6); }
+      await life.live();
     },
     sky: () => openSky(game, kit),
     decorate: async (b) => { menu.busy(b, true); await aptReady; menu.busy(b, false); const v = amb.map((h) => h.vol); amb.forEach((h, i) => h.set(v[i] * 0.3, 0.8)); await decorate(game, { kit }); amb.forEach((h, i) => h.set(v[i], 0.8)); },

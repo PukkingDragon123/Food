@@ -311,39 +311,34 @@ export class CookieSession {
   }
 
   async phase_gather() {
-    const { apt } = { apt: this.game.apartment }, k = this.k;
+    const { apartment: apt, walker: W } = this.game, k = this.k, H = apt.hinges;
+    if (!W.on) await W.enter({ duration: 0.9 });
+    this.say('Basket. Fridge first, then the pantry.', 'かごを持って。まず冷蔵庫、それから棚ね');
     await this.holdBasket();
-    // fridge
-    const door = apt.nodes.Fridge_Door;
-    const handlePos = () => door.localToWorld(new THREE.Vector3(-0.5, 0.15, 0.06));
-    let h = this.hint('open the fridge', '冷蔵庫をあける', handlePos);
-    const g = this.ov.gesture('tap', { anchor: handlePos, size: 40 });
-    await this.click(door, 'fridge', '冷蔵庫');
-    h.remove(); g.remove();
-    apt.hinges.Fridge_Door.toggle(true);
-    this.station('fridgeIn', { duration: 1.2 });
-    this.say(...(this.needs.fline || ['Butter and eggs. Top shelf.', 'バターとたまご。上の段ね']));
-    let release = await this.collect(this.needs.fridge);
-    release();
-    apt.hinges.Fridge_Door.toggle(false);
-    // pantry
-    await this.station('pantry', { duration: 1.6 });
-    const pdoor = apt.nodes.Pantry_DoorR;
-    h = this.hint('open the pantry', '棚をあける', () => pdoor.getWorldPosition(new THREE.Vector3()));
+    // what is still missing hangs on the door it is behind; the tag goes when the shelf is done
+    const missing = { fridge: new Set(this.needs.fridge), pantry: new Set(this.needs.pantry) }, doors = { fridge: apt.nodes.Fridge_Door, pantry: apt.nodes.Pantry_DoorR };
+    const at = { fridge: B(2.64, 2.56, 0.99), pantry: B(0.49, 1.9, 1.32) }, tags = {}, list = (n, i) => n.map((x) => LABEL[x][i]).join(i ? '、' : ', ');
+    const tag = (w) => { tags[w]?.remove(); tags[w] = missing[w].size ? this.hint(list([...missing[w]], 0), list([...missing[w]], 1), () => at[w], { offset: [-40, -46] }) : null; };
+    const open = { fridge: () => H.Fridge_Door.angle > 0.6, pantry: () => H.Pantry_DoorR.angle > 0.6 || H.Pantry_DoorL.angle > 0.6 };
+    const offs = [], sweet = [], all = [['fridge', this.needs.fridge], ['pantry', this.needs.pantry], ['pantry', this.needs.extra, true]];
     await new Promise((res) => {
-      const offs = ['Pantry_DoorL', 'Pantry_DoorR'].map((n) => this.k.clickable(apt.nodes[n], { label: 'pantry', jp: 'パントリー', onClick: () => { offs.forEach((f) => f()); res(); } }));
+      for (const [w, names, extra] of all) {
+        for (const n of names) {
+          const [en, jp] = LABEL[n], off = k.clickable(k.p[n], { label: en + (extra ? ' (extra)' : ''), jp, enabled: () => W.on && open[w](), onClick: (hit) => {
+            off(); this.game.hands?.take(hit.point); if (!extra) { missing[w].delete(n); tag(w); }
+            this.toBasket(n).then(() => { if (!missing.fridge.size && !missing.pantry.size) res(); });
+          } });
+          (extra ? sweet : offs).push(off);
+        }
+        if (!extra) tag(w);
+      }
     });
-    h.remove();
-    apt.hinges.Pantry_DoorL.toggle(true); apt.hinges.Pantry_DoorR.toggle(true);
-    this.station('pantryIn', { duration: 1.1 });
-    this.say(...this.needs.line);
-    release = await this.collect(this.needs.pantry, this.needs.extra);
-    const basketPos = () => k.p.Basket.getWorldPosition(new THREE.Vector3());
-    h = this.hint('to the table', 'テーブルへ', basketPos, { offset: [-150, -60] });
+    void doors; void offs;
     this.say("That's everything. Table.", 'これでぜんぶ。テーブルへ');
-    await this.click(k.p.Basket, 'to the table', 'テーブルへ');
-    release(); h.remove();
-    apt.hinges.Pantry_DoorL.toggle(false); apt.hinges.Pantry_DoorR.toggle(false);
+    const h = this.hint('put the basket down', 'かごを置く', () => B(1.6, 1.0, TABLE_Y + 0.02), { offset: [-60, -60] });
+    await new Promise((res) => { const top = apt.nodes.Table_Top || apt.nodes.Table, off = this.input.register(top, { label: 'table', jp: 'テーブル', enabled: () => W.on, onClick: () => { off(); res(); } }); });
+    h.remove(); for (const f of sweet) f();
+    this.game.room.tidy();
   }
 
   // ------------------------------------------------------------------ phases: unpack
@@ -362,7 +357,8 @@ export class CookieSession {
   async phase_unpack() {
     const k = this.k, b = k.p.Basket;
     const tablePose = { pos: B(1.98, 1.46, TABLE_Y), quat: yaw(84) };
-    this.station('prep', { duration: 1.9 });
+    this.game.walker.leave();
+    this.station('prep', { duration: 1.5 });
     await arc(b, tablePose, { dur: 1.2, height: 0.2, squash: 0.03 });
     this.scene().attach(b);
     this.audio.play('tray', { vol: 0.4, rate: 0.8 });

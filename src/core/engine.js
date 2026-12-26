@@ -39,6 +39,7 @@ export class Engine {
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.02, 80);
     this.timer = new THREE.Timer();
     this.updaters = new Set();
+    this.held = qp.has('hold');      // ?hold: the clock only moves when a test steps it
     this.time = 0;
 
     const comp = this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: this.lite ? 0 : qp.has('msaa') ? +qp.get('msaa') : 4 });     // hairline edges (trims, wires, grout) need real samples, SMAA cannot rebuild what was never drawn
@@ -101,7 +102,17 @@ export class Engine {
 
   add(fn) { this.updaters.add(fn); return () => this.updaters.delete(fn); }
 
-  start() { this.renderer.setAnimationLoop(this._loop); }
+  start() { this.started = true; if (!this.held) this.renderer.setAnimationLoop(this._loop); }
+
+  /** Tests and photographs: stop the clock, then step it by hand. */
+  hold(on) { this.held = on; this.renderer.setAnimationLoop(on || !this.started ? null : this._loop); }
+  step(dt = 1 / 60, draw = true) {
+    this.time += dt;
+    for (const fn of this.updaters) fn(dt, this.time);
+    if (!draw) return;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.composer.render(dt);
+  }
 
   _loop() {
     this.timer.update();

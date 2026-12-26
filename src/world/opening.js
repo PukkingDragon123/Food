@@ -80,9 +80,9 @@ export async function opening(game, ses) {
     for (const o of [flour, choc]) if (o) o.rotation.x = lean.y * 2 + Math.sin(t * 27) * shake * 0.03;
     bow.rotation.set(rest.x + Math.sin(t * 13) * talk * 0.10 - 0.12, Math.sin(t * 2.1) * 0.12 + Math.sin(t * 9) * talk * 0.10, Math.sin(t * 17) * talk * 0.09 + lean.x * 6);
   });
-  // the lantern seen from inside its own light: softer than the evening lamp, and the paper shade glows onto the near side of things
+  // the kitchen light just switched on: softer than the evening lamp, with a little of it on the near side of things
   const glow = new THREE.PointLight(0xffc185, 0, 3.2, 1.6); glow.position.copy(B(1.94, 0.70, 1.28)); root.add(glow);
-  const lamp = (on) => { apt.lampOn(!!on, true); if (on) { apt.pendant.intensity = 2.5; apt.pendantFill.intensity = 0.7; } glow.intensity = on ? 0.62 : 0; };
+  const lamp = (on) => { apt.lampOn(!!on, true); if (on) { apt.pendantBase = apt.pendant.intensity = 8; apt.pendantFill.intensity = 1.2; } glow.intensity = on ? 0.62 : 0; };
   const rustle = (a, v = 0.5) => { shake = Math.max(shake, a); poke.set((Math.random() - 0.5) * 0.5 * a, (Math.random() - 0.5) * 0.3 * a); audio.play('paper_bag', { vol: v, rate: 0.95 + Math.random() * 0.25 }); };
   const mouth = () => bag.localToWorld(new V3(0.05, 0.39, 0.02)), say = (en, jp) => { talk = 1; shake = Math.max(shake, 0.25); audio.play('squeak', { vol: 0.16, rate: 1.1 }); return ov.say(en, { jp, anchor: mouth, voice: 'squeak' }); };
   const click = (obj, en, jp, o) => new Promise((res) => { let undo; const h = ov.hint(en, { jp, anchor: o.at, circle: o.circle, offset: o.offset }); undo = k.clickable(obj, { label: '', tag: en, lift: 0, onClick: () => { undo(); h.remove(); res(); } }); skip.then(() => { undo(); h.remove(); }); });
@@ -96,13 +96,13 @@ export async function opening(game, ses) {
     ov.fader.style.transitionDuration = '0s'; ov.fader.classList.add('on'); veil.style.setProperty('--veil', '0s'); veil.classList.remove('on'); await wait(0.1); ov.fade(false, 1800); rig.goTo(B(5.78, 1.28, 1.30), B(7.6, 1.80, 1.46), { duration: 5.2, fov: 38, lift: 0 });
     await wait(1.2); if (skipped) return; ov.caption('Moving day', '引っ越しの日', 2.8); await wait(3.6); if (skipped) return; await or(ov.fade(true, 600)); if (skipped) return;
     rig.set(B(6.05, 0.72, 1.42), B(3.6, 1.35, 0.62), 46); rig.update(0); game.engine.focus(3, 2.5, 0.6); audio.play('door_open', { vol: 0.5 }); ov.fade(false, 900);
-    rig.goTo(B(3.95, 0.52, 1.46), B(1.9, 1.5, 0.86), { duration: 7.5, fov: 46, lift: 0 }); for (let i = 0; i < 6; i++) { audio.play('footsteps', { vol: 0.16, dur: 0.5, rate: 0.9 + Math.random() * 0.1 }); await wait(1.05); if (skipped) return; }
-    // 2 find the light
-    await or(rig.goTo(B(2.42, 0.42, 1.36), B(1.6, 1.3, 1.13), { duration: 2.4, fov: 46 })); if (skipped) return;
-    const lantern = apt.nodes.Light_Pendant; await or(click(lantern, 'turn on the lantern', '明かりをつける', { at: () => B(1.6, 1.3, 1.36), circle: 104, offset: [142, 20] })); if (skipped) return;
+    rig.goTo(B(4.05, 0.98, 1.46), B(1.9, 1.5, 0.86), { duration: 7.5, fov: 46, lift: 0 }); for (let i = 0; i < 6; i++) { audio.play('footsteps', { vol: 0.16, dur: 0.5, rate: 0.9 + Math.random() * 0.1 }); await wait(1.05); if (skipped) return; }
+    // 2 find the light: the switch is by the doorway, where a hand would feel for it
+    await or(rig.goTo(B(3.98, 0.72, 1.32), B(3.46, 0.52, 1.2), { duration: 1.7, fov: 42 })); if (skipped) return;
+    await or(click(apt.nodes.Switch_Main, 'find the light', '明かりをつける', { at: () => B(3.46, 0.5, 1.2), circle: 74, offset: [104, 14] })); if (skipped) return;
     audio.play('lighter_click', { vol: 0.5, rate: 0.8 }); for (const on of [1, 0, 1]) { lamp(on); await wait(on ? 0.09 : 0.12); } lamp(1); game.engine.focus(1.1, 0.8, 0.8); await wait(0.9); if (skipped) return;
     // 3 the bag
-    rustle(0.7, 0.45); await or(rig.goTo(B(2.14, 0.34, 1.16), B(1.60, 1.18, 0.905), { duration: 1.9, fov: 38 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
+    rustle(0.7, 0.45); await or(rig.goTo(B(3.3, 1.02, 1.34), B(1.60, 1.18, 0.905), { duration: 1.8, fov: 44 })); if (skipped) return; await or(rig.goTo(B(2.14, 0.34, 1.16), B(1.60, 1.18, 0.905), { duration: 1.9, fov: 38 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
     for (let i = 0; i < 3; i++) {
       await wait(0.35); rustle(0.5 + i * 0.25, 0.4); await or(click(bag, N[i][0], N[i][1], { at: () => bag.localToWorld(new V3(0.02, 0.17, 0.08)), circle: 58, offset: [70, 10] })); if (skipped) return;
       rustle(1.1 + i * 0.3, 0.65); const p = ov.project(bag.localToWorld(new V3(0, 0.3, 0))); ov.burst(p.x, p.y, 'star', 4 + i * 2, 90); await wait(0.55); if (skipped) return;

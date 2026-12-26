@@ -5,7 +5,7 @@ import { loadGLTF, loadHDR, B } from '../core/assets.js';
 import { RainMaps } from './rainglass.js';
 import { clothWave } from './cloth.js';
 import { SunMotes } from '../fx/motes.js';
-import { finishAll, loadSurfaces } from './surfaces.js';
+import { finishAll, loadSurfaces, relay } from './surfaces.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 // sun: 24° above the horizon, coming in from the balcony (+x) and a little from the front (-y)
@@ -22,6 +22,8 @@ class Hinge {
     this.open = false;
   }
   set(a) { this.target = THREE.MathUtils.clamp(a, 0, this.max); }
+  /** closed this instant, without a sound */
+  shut() { this.target = this.angle = this.vel = 0; this.open = this.wide = false; this.node.rotation[this.axis] = this.base; }
   toggle(force) { const o = force ?? this.target < this.max * 0.5; this.set(o ? this.max : 0); }
   update(dt) {
     const k = 60, c = 13;
@@ -71,7 +73,8 @@ export class Apartment {
     g.scene.traverse((o) => {
       if (o.name) this.nodes[o.name] = o;
       if (!o.isMesh) return;
-      o.castShadow = !/^(Pendant_|Curtain_|Ceiling$|CeilingLight|Floor_)/.test(o.name); o.receiveShadow = true;
+      if (/^Pendant_/.test(o.name)) { o.visible = false; o.raycast = () => {}; return; }              // nothing hangs over the table
+      o.castShadow = !/^(Curtain_|Ceiling$|CeilingLight|Floor_)/.test(o.name); o.receiveShadow = true;
       const m = o.material;
       for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap]) if (t) t.anisotropy = 16;   // crisp at grazing angles (capped by the GPU)
       const n = o.name;
@@ -86,10 +89,6 @@ export class Apartment {
         const pm = new THREE.MeshPhysicalMaterial({ color: m.color, roughness: Math.min(m.roughness, 0.1), metalness: 0, transmission: 0.9, thickness: 0.006, ior: 1.5 });
         if (m.name.includes('Crisper') || m.name.includes('Pocket')) { pm.roughness = 0.25; pm.transmission = 0.7; }
         o.material = pm; o.castShadow = false;
-      } else if (m.name === 'Washi') {
-        o.material = new THREE.MeshPhysicalMaterial({ color: 0xf6ecd8, roughness: 0.9, emissive: new THREE.Color(1.0, 0.72, 0.42), emissiveIntensity: 0, side: THREE.DoubleSide, sheen: 0.4, sheenColor: new THREE.Color(1, 0.9, 0.75) });
-        o.castShadow = false;
-        this.washi = o.material;
       } else if (m.name === 'BulbWarm') {
         m.emissiveIntensity = 8; o.castShadow = false;
       } else if (m.name === 'OvenElement') {
@@ -112,6 +111,7 @@ export class Apartment {
     const PALETTE = { CabinetCream: 0x8fa58c, CabinetCreamShadow: 0x5d6f5e, TileGlaze: 0xe9e6d6, FridgeChampagne: 0xe8d9b8, Wall: 0xe6d8bd, SkirtingWhite: 0x9a7650 };
     const tinted = new Set();
     g.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (PALETTE[m.name] && !tinted.has(m)) { tinted.add(m); m.color.set(PALETTE[m.name]); } });
+    this._joinery(g.scene);
     finishAll(g.scene);
     this._canopy([g.scene, dr.scene]);
     this.baked = new URLSearchParams(location.search).has('lm') ? await this._lightmaps(g.scene) : false;
@@ -125,6 +125,15 @@ export class Apartment {
     this._clock();
     this._stations();
     return this;
+  }
+
+  /** Three different old woods where one new veneer used to be: cupboards of worn boards, a scrubbed table, a knotty floor. */
+  _joinery(root) {
+    const mats = new Map(), pick = (o, m) => (/^FloorWood$/.test(m.name) ? ['floor', 1, 1, {}] : /^Oak$/.test(m.name) ? (/^(Table_|LowTable|Bed_|HHome)/.test(o.name) || /^(Table_|LowTable|Bed_)/.test(o.parent?.name || '') ? ['table', 0.49 / 1.15, 0.49 / 0.62, {}] : ['boards', 0.49 / 1.1, 0.49 / 0.55, {}]) : null);
+    root.traverse((o) => {
+      if (!o.isMesh || Array.isArray(o.material)) return; const w = pick(o, o.material); if (!w) return; const id = o.material.uuid + w[0];
+      if (!mats.has(id)) mats.set(id, relay(o.material.clone(), ...w)); o.material = mats.get(id);
+    });
   }
 
   /** Cycles-baked lightmaps: layer A = sky (direct+bounce), layer B = pendant bounce. Mixed live. */
@@ -243,13 +252,13 @@ export class Apartment {
     bal.position.copy(B(6.98, 1.6, 1.03)); bal.lookAt(B(3, 1.6, 0.9)); s.add(bal);
     const kw = this.kitchenWinLight = new THREE.RectAreaLight(0xb8d0ff, 4, 0.68, 0.62);
     kw.position.copy(B(0.7, 3.10, 1.57)); kw.lookAt(B(0.7, 1.5, 1.2)); s.add(kw);
-    // the pendant: by day a paper lantern with a warm heart, a soft pool on the table (the evening light is lampOn(true, true))
-    this.pendantBase = 0.5;
-    const pend = this.pendant = new THREE.SpotLight(0xffb871, this.pendantBase, 0, 1.25, 1, 2);
-    pend.position.copy(B(1.6, 1.3, 1.33)); pend.target.position.copy(B(1.6, 1.3, 0.72));
+    // the kitchen light, up at the ceiling: a soft pool on the table by day (the evening light is lampOn(true, true))
+    this.pendantBase = 1.6;
+    const pend = this.pendant = new THREE.SpotLight(0xffc48c, this.pendantBase, 0, 1.25, 1, 2);
+    pend.position.copy(B(1.6, 1.3, 2.3)); pend.target.position.copy(B(1.6, 1.3, 0.72));
     s.add(pend, pend.target);
-    const pendFill = this.pendantFill = new THREE.PointLight(0xffc48a, 0.12, 4, 2);
-    pendFill.position.copy(B(1.6, 1.3, 1.45)); s.add(pendFill);
+    const pendFill = this.pendantFill = new THREE.PointLight(0xffcf9e, 0.12, 4, 2);
+    pendFill.position.copy(B(1.6, 1.3, 2.05)); s.add(pendFill);
     // a strip of warm light under the crockery cupboard: this is where you choose the plate
     const strip = new THREE.SpotLight(0xffd3a0, 0.62, 1.5, 1.25, 1, 2);
     strip.position.copy(B(2.84, 0.27, 1.095)); strip.target.position.copy(B(2.84, 0.2, 0.6)); s.add(strip, strip.target);
@@ -271,12 +280,11 @@ export class Apartment {
   }
 
   lampOn(on, evening = false) {
-    this.lamp = on;
-    this.pendantBase = evening ? 6.4 : 0.5;
+    this.lamp = on; this.evening = evening;
+    this.pendantBase = evening ? 13 : 1.6;
     this.pendant.intensity = on ? this.pendantBase : 0;
-    this.pendantFill.intensity = on ? (evening ? 0.85 : 0.12) : 0;
+    this.pendantFill.intensity = on ? (evening ? 1.5 : 0.18) : 0;
     if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
-    if (this.washi) this.washi.emissiveIntensity = on ? 0.9 : 0;
   }
 
   _hinges() {

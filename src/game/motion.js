@@ -27,6 +27,9 @@ export function tween(dur, fn, e = ease.inOut) {
   return p;
 }
 
+/** Walked away mid-step: drop every running animation without telling whoever awaited it. */
+export function clearTweens() { active.clear(); }
+
 export const wait = (s) => tween(s, () => {}, ease.linear);
 
 const _q = new THREE.Quaternion();

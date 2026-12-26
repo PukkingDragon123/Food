@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { Scope } from '../core/scope.js';
+import { arc } from '../game/motion.js';
+import { RECIPES, NAMES, boardOf } from '../game/paper.js';
+import { restyle } from '../decor/finishes.js';
+import { layoutOf } from '../decor/layout.js';
+import { Walker } from './walker.js';
+import { Room } from './room.js';
+
+/**
+ * A day in the flat: walk about, take a recipe off the freezer, cook it, eat it, walk about. Every dish is cooked on a
+ * stage of its own (core/scope.js), so it can be left at any moment and the next one starts in a clean kitchen.
+ */
+export class Life {
+  constructor(game, { veil }) { this.game = game; this.veil = veil; game.life = this; this.cooking = false; }
+
+  async ready() {
+    const { game } = this; await layoutOf(game).catch((e) => console.error(e));
+    game.apartment.scene.add(game.engine.camera);                       // hands and baskets hang from the view
+    game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); await this.stage(); game.walker.scan(); return this.ses;
+  }
+
+  /** A fresh kitchen: every packet back on its shelf. */
+  async stage() {
+    const { game } = this, { CookieSession } = await import('../game/session.js'), scope = this.scope = new Scope(game);
+    const ses = this.ses = game.session = await new CookieSession(scope.game).init();
+    restyle(ses.k.kit, game.profile.data.tools?.use, [game.apartment.scene]);                // the tools as you left them on the wall
+    return ses;
+  }
+
+  /** Runs for as long as you live here. */
+  async live({ first = null } = {}) {
+    const { game } = this, { walker, overlay: ov, profile } = game;
+    for (;;) {
+      ov.hideSteps(true); ov.showYen(profile.data.yen); game.skyNews?.();
+      if (!walker.on) await walker.enter(first || { look: [1.9, 2.9, 1.0] }); first = null;
+      const id = await this.choose(this.ses); this.cook(id);
+      const how = await Promise.race([this.dish, new Promise((r) => { this._leave = () => r('left'); })]); this.cooking = false; this._leave = null;
+      await this.veil(true, 0.45); await this.clear(); const back = { at: [1.55, 0.62], look: how === 'left' ? [1.6, 1.4, 0.8] : [2.3, 2.7, 1.1], cut: true };
+      await walker.enter(back); this.veil(false, 0.6);
+      if (how === 'broke') ov.say('Something slipped. The kitchen is tidy again, have another go.', { jp: 'ごめん、もう一回' });
+    }
+  }
+
+  /** Put this dish on. Resolves (never rejects) when it is eaten or when a step falls over. */
+  cook(id, from = 'gather') {
+    const { ses, game } = this; this.cooking = true; ses.recipe = id; ses.k.layFor(id); ses.noteIdx = 0; ses.showSteps(); game.audio.play('coin', { vol: 0.25, rate: 0.8 });
+    return (this.dish = ses.run(from).then(() => 'done', (e) => { console.error('step', ses.phase, e); return 'broke'; }));
+  }
+
+  /** Walk away from the table, whatever is on it. */
+  leave() { this._leave?.(); }
+
+  async clear() {
+    this.scope.close(); this.ses.game.phys?.world?.free?.(); this.game.walker.leave(); this.game.room.tidy(); this.game.input.hideCursor(false);
+    await this.stage();
+  }
+
+  /** A biscuit magnet comes off the freezer door into your hand and turns into its recipe. */
+  async choose(ses) {
+    const { game } = this, { walker, engine: { camera: cam }, audio, overlay: ov } = game, { k } = ses, cards = [...k.cards.keys()], V = THREE.Vector3, Q = THREE.Quaternion;
+    for (;;) {
+      const card = await new Promise((res) => { const offs = cards.map((c) => k.clickable(c, { label: NAMES[k.cards.get(c)], jp: RECIPES[k.cards.get(c)].title, lift: 0.012, enabled: () => walker.on && !walker.still, onClick: () => { offs.forEach((f) => f()); res(c); } })); });
+      const id = k.cards.get(card), home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() }; audio.play('wood_tap', { vol: 0.4, rate: 1.5 }); walker.pause(true); game.hands?.take(card.getWorldPosition(new V()));
+      await arc(card, () => ({ pos: cam.localToWorld(new V(0, 0, -0.26)), quat: cam.getWorldQuaternion(new Q()) }), { dur: 0.5, height: 0.02, squash: 0.05 }); card.visible = false;
+      const yes = await ov.recipeBoard(id, boardOf(id)); card.visible = true;
+      await arc(card, () => { home.parent.updateWorldMatrix(true, false); return { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.parent.getWorldQuaternion(new Q()).multiply(home.quat) }; }, { dur: 0.45, height: 0.02, squash: 0.04 });
+      home.parent.attach(card); card.position.copy(home.pos); card.quaternion.copy(home.quat); audio.play('wood_tap', { vol: 0.35, rate: 1.6 }); walker.pause(false); game.input.lock();
+      if (yes) return id;
+    }
+  }
+}

@@ -206,7 +206,7 @@ class PanSim {
 }
 
 /** Gas flame: a ring of soft blue tongues with yellow tips that lean and flicker. */
-function makeFlame() {
+export function makeFlame() {
   const N = 22, geo = new THREE.BufferGeometry();
   const pos = [], uv = [], idx = [];
   for (let i = 0; i < N; i++) {

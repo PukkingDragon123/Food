@@ -16,6 +16,7 @@ export function loadGLTF(url) {
   if (!cache.has(url)) cache.set(url, gltf.loadAsync(url).then((g) => {
     // closed solids are one-sided (tools/solid_sides.mjs); three would then cast shadows from their far side only,
     // which lifts them off the table. Both sides cast, as before.
+    g.scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.geometry.userData.still = true; });       // pointing at it may use an index (core/pointing.js)
     g.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (m.side === THREE.FrontSide) m.shadowSide = THREE.DoubleSide; });
     return g;
   }));
