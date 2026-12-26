@@ -252,6 +252,42 @@ def glyphs():
     w = h = 128; p = Piece('g_lens', w, h, 3.0); X, Y = p.X, p.Y; d = np.hypot(X - 52, Y - 50); ring = np.minimum(40 - d, d - 31); a, b = (X - 52) * 0.7071 + (Y - 50) * 0.7071, (Y - 50) * 0.7071 - (X - 52) * 0.7071; hw = 6.2 + 2.6 * np.sin(np.clip((a - 46) / 44, 0, 1) * 3.1416) ** 0.8; handle = np.minimum(hw - np.abs(b), np.minimum(a - 48, 92 - a)); col = np.minimum(6.0 - np.abs(b), np.minimum(a - 38, 53 - a))
     p.d = np.maximum(np.maximum(ring, handle), col); p.lay(handle, p.wood((0.30, 0.09, 0.035), (0.52, 0.20, 0.085), False, 200, 0.4, 0.5), round_(handle, 7, 9)); p.lay(col, p.brass(1.1, 0.25), 2 + round_(col, 4, 6)); p.lay(ring, p.brass(1.12, 0.2), 4 + round_(ring, 4.5, 6.5)); p.save()
 
+def glyphs2():
+    """more brass for the plan: turn, one more, put away, grid, flat plan, standing model; a dyer's brush; and the turntable the flat stands on"""
+    import math as M
+    def cut(name, fn, w=96): p = Piece(name, w, w, 3.0); k = raster(w, w, fn); p.d = k; p.lay(k, p.brass(1.12, 0.3), 3 + round_(k, 3.4, 5.0)); p.save()
+    def bar(dr, s, pts, wd):
+        dr.line([(x * s, y * s) for x, y in pts], fill=255, width=int(wd * s), joint='curve')
+        for x, y in (pts[0], pts[-1]): dr.ellipse([(x - wd / 2) * s, (y - wd / 2) * s, (x + wd / 2) * s, (y + wd / 2) * s], fill=255)
+    def turn(dr, s, im):
+        bar(dr, s, [(48 + 28 * M.cos(a), 50 - 28 * M.sin(a)) for a in np.linspace(M.radians(-30), M.radians(238), 50)], 10); a = M.radians(-34); x, y = 48 + 28 * M.cos(a), 50 - 28 * M.sin(a); dr.polygon([((x + dx) * s, (y + dy) * s) for dx, dy in ((-20, -5), (15, -8), (-1, 20))], fill=255)
+    cut('g_turn', turn)
+    def copy(dr, s, im):
+        dr.rounded_rectangle([14 * s, 14 * s, 62 * s, 62 * s], 9 * s, fill=255); dr.rounded_rectangle([30 * s, 30 * s, 85 * s, 85 * s], 11 * s, fill=0); dr.rounded_rectangle([35 * s, 35 * s, 84 * s, 84 * s], 9 * s, fill=255)
+        for a, b, c, d in ((55.5, 45, 63.5, 74), (45, 55.5, 74, 63.5)): dr.rounded_rectangle([a * s, b * s, c * s, d * s], 3 * s, fill=0)
+    cut('g_copy', copy)
+    def away(dr, s, im):
+        bar(dr, s, [(48, 14), (48, 40)], 11); dr.polygon([(28 * s, 34 * s), (68 * s, 34 * s), (48 * s, 57 * s)], fill=255); bar(dr, s, [(15, 52), (15, 80), (81, 80), (81, 52)], 10)
+    cut('g_away', away)
+    def grid(dr, s, im):
+        for i in range(3):
+            for j in range(3): x, y = 24 + i * 24, 24 + j * 24; dr.rounded_rectangle([(x - 8.6) * s, (y - 8.6) * s, (x + 8.6) * s, (y + 8.6) * s], 3 * s, fill=255)
+    cut('g_grid', grid)
+    def plan(dr, s, im):
+        for pts in ([(14, 40), (14, 18), (82, 18), (82, 78), (52, 78)], [(14, 58), (14, 78), (34, 78)], [(48, 18), (48, 44)], [(66, 50), (82, 50)]): bar(dr, s, pts, 8)
+    cut('g_plan', plan)
+    def iso(dr, s, im):
+        o, l, r, u, m, bl, br, b = (48, 12), (14, 31), (82, 31), (48, 50), (48, 50), (14, 67), (82, 67), (48, 86)
+        for f in ((o, r, m, l), (l, m, b, bl), (r, m, b, br)):
+            cx, cy = sum(q[0] for q in f) / 4, sum(q[1] for q in f) / 4; dr.polygon([((cx + (x - cx) * 0.87) * s, (cy + (y - cy) * 0.87) * s) for x, y in f], fill=255)
+    cut('g_iso', iso)
+    w = h = 128; p = Piece('g_brush', w, h, 3.0); X, Y = p.X, p.Y; a, b = ((X - 64) + (Y - 64)) * 0.7071, ((Y - 64) - (X - 64)) * 0.7071      # a runs from the tip of the handle to the bristles
+    hd = np.minimum(5.4 + 2.4 * np.sin(np.clip((a + 60) / 74, 0, 1) * 3.1416) - np.abs(b), np.minimum(a + 60, 16 - a)); fe = np.minimum(8.6 + 0.09 * (a - 4) - np.abs(b), np.minimum(a - 4, 27 - a)); t = np.clip((a - 25) / 35, 0, 1); hw = 10.8 * np.sqrt(np.clip(1 - t ** 2.6, 0, 1)) + 1.6 * np.sin(t * 3.1416); br = np.minimum(hw - np.abs(b), np.minimum(a - 25, 60 - a)); p.d = np.maximum(np.maximum(hd, fe), br)
+    hair = np.sin(b * 3.1 + noise(p.s, 9, 3) * 2.2); p.lay(br, (mixc((0.30, 0.16, 0.075), (0.035, 0.095, 0.30), sm(a + noise(p.s, 6, 5) * 2.2, 36, 41)) * (0.82 + 0.26 * hair)[..., None], 0.6, 0.0, hair * 0.8, 0.0), round_(br, 9, 11)); p.lay(hd, p.wood((0.30, 0.09, 0.035), (0.52, 0.20, 0.085), False, 200, 0.4, 0.5), round_(hd, 7, 9)); p.lay(fe, p.brass(1.12, 0.22), 3 + round_(fe, 7, 10) + 1.1 * np.sin(np.clip((a - 6) / 5, 0, 3.99) * 6.283)); p.save()
+    # the turntable: a walnut rim with a knurled brass ring, and a dish of blueprint enamel the plan is drawn into
+    w = h = 208; p = Piece('compass', w, h, 2.6); d, an, x, y = circle(w, h, 96); p.d = d; p.lay(d, p.walnut(False, 0.34, 420), round_(d, 8, 17) - 1.6 * np.exp(-((d - 10) / 1.0) ** 2) - 2.5 * sm(d, 13, 17)); q = d - 18.5; ring = np.minimum(q + 2.6, 7.4 - q); p.lay(ring, p.brass(1.06, 0.24), 14 + round_(ring, 3.4, 5.0) + 0.75 * np.sin(an * 120) * sm(ring, 1.2, 2.6))
+    p.lay(q - 7, p.enamel((0.030, 0.105, 0.265), 0.26), 12 + round_(q - 7, 5, 2) - 5.0 * sm(q - 7, 2, 46)); p.save()
+
 def title():
     """the signboard over the door: one thick live-edged plank, letters carved proud and painted with shell white"""
     w, h = 1400, 340; p = Piece('title', w, h, 1.7); X, Y = p.X, p.Y; e = noise(p.s, 150, 3)[int(20 * p.g)][None, :] * 9 + noise(p.s, 34, 4)[int(20 * p.g)][None, :] * 3.5; e2 = noise(p.s, 170, 5)[int(200 * p.g)][None, :] * 9 + noise(p.s, 30, 6)[int(200 * p.g)][None, :] * 3.5
@@ -273,7 +309,7 @@ def card():
     w, h = 340, 230; p = Piece('card', w, h); d = rrect(w, h, 9, 14) + noise(p.s, 60, 4) * 0.5; p.d = d; side = np.minimum(p.X, w - p.X) < np.minimum(p.Y, h - p.Y); a, b = p.walnut(False, 0.12), p.walnut(True, 0.57); p.lay(d, tuple(np.where(side[..., None] if i == 0 else side, b[i], a[i]) for i in range(5)), round_(d, 6, 17) - 1.0 * np.exp(-((d - 7) / 0.8) ** 2))
     q = d - 13; p.lay(q, p.enamel((0.80, 0.775, 0.70), 0.30), 13.5 + round_(q, 4, 2.5)); n = noise(p.s, 24, 5) * 0.8; dens = 0.62 + 0.38 * noise(p.s, 16, 6); ink = np.asarray((0.030, 0.075, 0.24), f32); m = cov(1.7 + n - np.abs(q - 7)) * np.clip(dens + 0.25, 0.35, 1); p.col = p.col * (1 - m[..., None]) + ink * (1.25 - 0.4 * dens)[..., None] * m[..., None]; p.save()
 
-SET = {'title': title, 'btn_berry': lambda: button('btn_berry', 520, 128, RED), 'btn_honey': lambda: button('btn_honey', 520, 128, AMBER, 1), 'btn_matcha': lambda: button('btn_matcha', 520, 128, MOSS, 2), 'btn_blue': lambda: button('btn_blue', 520, 128, INDIGO, 3), 'btn_small': lambda: button('btn_small', 280, 104, RED, 4),
+SET = {'title': title, 'glyphs2': glyphs2, 'btn_berry': lambda: button('btn_berry', 520, 128, RED), 'btn_honey': lambda: button('btn_honey', 520, 128, AMBER, 1), 'btn_matcha': lambda: button('btn_matcha', 520, 128, MOSS, 2), 'btn_blue': lambda: button('btn_blue', 520, 128, INDIGO, 3), 'btn_small': lambda: button('btn_small', 280, 104, RED, 4),
        'board': lambda: tray('board', 1000, 610, 1.6).save(), 'board_r': lambda: tray('board_r', 640, 600, 1.6).save(), 'card': card, 'note': note, 'peg': peg, 'line': line, 'rail': rail, 'frames': frames, 'beds': beds, 'rounds': rounds, 'dial': dial, 'bar': bar, 'guides': guides, 'pick': pick, 'back': back, 'glyphs': glyphs,
        'words': lambda: [word(*a) for a in (('w_perfect', 'Perfect!', 104, AMBER), ('w_nice', 'Nice!', 100, MOSS), ('w_oops', 'Oops!', 100, RED), ('w_ready', 'Ready?', 96, CREAM), ('w_done', 'Done!', 100, AMBER), ('w_soft', 'Too soft', 88, INDIGO), ('w_unlock', 'New skill!', 96, AMBER))]}
 if __name__ == '__main__':

@@ -47,6 +47,14 @@ ex = np.array([[0.122, 0.934, 0.62], [-0.122, 0.934, 0.62]], f32); o['eyes'] = c
 from scipy.spatial import cKDTree as KD
 bv = o['body_v']; L = o['body_fur']; o['body_c'] = R.coat(bv, o['body_n']).astype(f32)
 def cut(L, P, r0, r1, low): k = sm(KD(P).query(bv)[0], r0, r1); return np.minimum(L, low + (L - low).clip(0) * k)
-L = np.where((bv[:, 1] > 0.78) & (bv[:, 2] > 0.12), np.maximum(L, 0.0165), L); L = cut(L, o['nose_v'][::9], 0.004, 0.030, 0.003); L = cut(L, o['eyes'], 0.020, 0.052, 0.0045); L = cut(L, o['mouth_c'], 0.0065, 0.030, 0.0045); L = cut(L, o['seam_c'], 0.004, 0.018, 0.0045); L = cut(L, o['band_c'], 0.030, 0.062, 0.003)
+L = np.where((bv[:, 1] > 0.78) & (bv[:, 2] > 0.12), np.maximum(L, 0.0165), L); L = cut(L, o['nose_v'][::9], 0.004, 0.030, 0.003); L = cut(L, o['eyes'], 0.020, 0.052, 0.0045); L = cut(L, o['mouth_c'], 0.0065, 0.030, 0.0045); L = cut(L, o['seam_c'], 0.004, 0.018, 0.0045);                         # (the headband presses its own groove, in the shader: he can take it off)
 I2 = o['apron_v']; L = np.where(bv[:, 1] < 0.74, cut(L, I2[::3], 0.022, 0.060, 0.004), L); o['body_fur'] = L.astype(f32)
+# whiskers: they spring from the pads, sag a little, and never quite match
+W = []
+for sgn in (1, -1):
+    for i, (yy, up, ln) in enumerate(((0.862, 0.22, 0.150), (0.848, 0.05, 0.175), (0.834, -0.12, 0.165), (0.822, -0.30, 0.125))):
+        b = cast(np.array([[sgn * (0.062 + 0.006 * (i % 2)), yy, 0.62]], f32), np.array((0, 0, -1), f32))[0]; t_ = np.linspace(0, 1, 14)[:, None]; d_ = np.array((sgn * 0.94, up + 0.03 * sgn, 0.30)); W.append(b + d_ / np.linalg.norm(d_) * ln * t_ + np.array((0, -0.030, -0.050)) * t_ ** 2 * (0.8 + 0.3 * (i % 3)))
+o['whisk'] = np.array(W, f32)
+# round the neck, where a scarf or a cord would lie: over the bib in front, under the ruff behind
+t = np.linspace(0, 2 * np.pi, 200, endpoint=False); yn = 0.728 - 0.026 * np.cos(t); c, d = round_at(t, yn.astype(f32)); c = c + d * 0.016; c = np.stack([ndi.gaussian_filter1d(c[:, i], 5, mode='wrap') for i in range(3)], -1); o['neck_c'], o['neck_d'] = c.astype(f32), d; print('neck front', c[0], flush=True)
 np.savez_compressed(R.OUT + 'fit.npz', **o); print({k: len(o[k + '_f']) for k in KEEP})

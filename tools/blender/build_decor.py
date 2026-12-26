@@ -27,9 +27,10 @@ def models(only):
         if c.get('keep'):                            # scans that ship several of a kind: one of them is for sale
             for o in list(r.children):
                 if not __import__('re').search(c['keep'], o.name): bpy.data.objects.remove(o)
+        if c.get('stand'): r.rotation_euler[0] = math.pi / 2          # lies on its back in the scan: hang it up
         obs = meshes(bpy.data.objects); lo, hi = bounds(obs)
         # some scans come with loose parts laid out next to them (lids, spare drawers): keep what belongs together
-        r.location = (-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z); bpy.context.view_layer.update(); r.name = c['id']
+        r.location = (-(lo.x + hi.x) / 2, -hi.y, -(lo.z + hi.z) / 2) if c['kind'] == 'wall' else (-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z); bpy.context.view_layer.update(); r.name = c['id']
         d = hi - lo; print('SIZE', c['id'], f'{d.x:.2f} x {d.y:.2f} x {d.z:.2f} m', len(obs), 'parts', flush=True)
         B.export_glb(os.path.join(ROOT, 'public/assets/decor', c['id'] + '.glb'))
 
@@ -57,7 +58,7 @@ def icons(only):
     for c in CAT:
         if only and c['id'] not in only: continue
         new = load(os.path.join(ROOT, 'public/assets/decor', c['id'] + '.glb')); top = [o for o in new if o.parent is None]
-        for o in top: o.matrix_world = Matrix.Rotation(math.radians(c.get('turn', 26)), 4, 'Z') @ o.matrix_world
+        for o in top: o.matrix_world = Matrix.Rotation(math.radians(c.get('turn', 14 if c['kind'] == 'wall' else 26)), 4, 'Z') @ o.matrix_world
         portrait(K, c['id'], new); purge(new)
 
 def built(only):
@@ -89,9 +90,9 @@ def fbm(h, w, f, seed, oct=5):
 def img(name, a, srgb=True):
     """through a file: a generated image loses its pixels when its colour space is set"""
     h, w = a.shape[:2]; f = os.path.join(bpy.app.tempdir, name + '.png'); i = bpy.data.images.new(name + '_', w, h); b = np.ones((h, w, 4), np.float32); b[..., :3] = a[::-1] if a.ndim == 3 else a[::-1, :, None]; i.pixels.foreach_set(b.ravel()); i.filepath_raw = f; i.file_format = 'PNG'; i.save(); j = bpy.data.images.load(f); j.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'; return j
-def sheet():
+def sheet(name='sheet', W=16.0, H=9.0, px=1920):
     import build_ui3d as K
-    sc = K.sc; W, H = 16.0, 9.0; pw, ph = 15.1, 8.2; tw, th = 3000, int(3000 * ph / pw); y, x = np.mgrid[0:th, 0:tw].astype(np.float32); u = x / tw; v = y / th; r = np.random.default_rng(4)
+    sc = K.sc; pw, ph = 15.1, 8.2; tw, th = 3000, int(3000 * ph / pw); y, x = np.mgrid[0:th, 0:tw].astype(np.float32); u = x / tw; v = y / th; r = np.random.default_rng(4)
     # sensitiser brushed on by hand: ragged ends where the brush left the paper
     streak = fbm(th, tw, 5, 1) * 0.5; hs = np.repeat(np.interp(np.arange(th), np.linspace(0, th, 240), r.standard_normal(240))[:, None], tw, 1); vs = np.repeat(np.interp(np.arange(tw), np.linspace(0, tw, 420), r.standard_normal(420))[None], th, 0)
     ex = np.minimum(u, 1 - u) * pw; ey = np.minimum(v, 1 - v) * ph; cov = np.minimum(ex - 0.24 - 0.075 * hs - 0.02 * streak, ey - 0.22 - 0.055 * vs - 0.02 * streak); coat = np.clip(cov / 0.05 + 0.5, 0, 1); dry = np.clip(1.2 - cov / 0.5, 0, 1) * np.clip(np.sin(y * 0.55 + hs * 3) * 0.5 + fbm(th, tw, 90, 2) * 0.35, 0, 1) * 0.5; coat = np.clip(coat - dry * (cov > 0), 0, 1)
@@ -115,8 +116,8 @@ def sheet():
     mt = bpy.data.materials.new('Cyan'); mt.use_nodes = True; N, L = mt.node_tree.nodes, mt.node_tree.links; p = N['Principled BSDF']; p.inputs['Roughness'].default_value = 0.93; p.inputs['Specular IOR Level'].default_value = 0.2; t = N.new('ShaderNodeTexImage'); t.image = img('cyan', np.clip(col, 0, 1)); L.new(t.outputs[0], p.inputs['Base Color'])
     b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.35; b.inputs['Distance'].default_value = 0.02; t2 = N.new('ShaderNodeTexImage'); t2.image = img('tooth', np.clip(0.5 + 0.1 * fbm(th, tw, 260, 12) + 0.06 * fbm(th, tw, 40, 13), 0, 1), False); L.new(t2.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); o.data.materials.append(mt)
     # the desk
-    s = 14; dm = bpy.data.meshes.new('Desk'); dm.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)]); du = dm.uv_layers.new(name='UVMap'); du.data.foreach_set('uv', np.array([0, 0, 2.2, 0, 2.2, 2.2, 0, 2.2], np.float32)); dk = bpy.data.objects.new('Desk', dm); sc.collection.objects.link(dk)
-    wm = bpy.data.materials.new('DeskWood'); wm.use_nodes = True; N, L = wm.node_tree.nodes, wm.node_tree.links; p = N['Principled BSDF']; p.inputs['Roughness'].default_value = 0.55; i = N.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(os.path.join(ROOT, 'assets_src/textures/ui_walnut.jpg')); hs_ = N.new('ShaderNodeHueSaturation'); hs_.inputs['Value'].default_value = 0.42; hs_.inputs['Saturation'].default_value = 1.25; L.new(i.outputs[0], hs_.inputs['Color']); L.new(hs_.outputs[0], p.inputs['Base Color']); b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.25; b.inputs['Distance'].default_value = 0.02; L.new(i.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); dm.materials.append(wm)
+    s = W * 0.9; ts = 2.2 * s / 14; dm = bpy.data.meshes.new('Desk'); dm.from_pydata([(-s, -s, 0), (s, -s, 0), (s, s, 0), (-s, s, 0)], [], [(0, 1, 2, 3)]); du = dm.uv_layers.new(name='UVMap'); du.data.foreach_set('uv', np.array([0, 0, ts, 0, ts, ts, 0, ts], np.float32)); dk = bpy.data.objects.new('Desk', dm); sc.collection.objects.link(dk)
+    wm = bpy.data.materials.new('DeskWood'); wm.use_nodes = True; N, L = wm.node_tree.nodes, wm.node_tree.links; p = N['Principled BSDF']; p.inputs['Roughness'].default_value = 0.55; i = N.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(os.path.join(ROOT, 'assets_src/textures/ui_walnut.jpg')); hs_ = N.new('ShaderNodeHueSaturation'); hs_.inputs['Value'].default_value = 0.42 if name == 'sheet' else 0.30; hs_.inputs['Saturation'].default_value = 1.25; L.new(i.outputs[0], hs_.inputs['Color']); L.new(hs_.outputs[0], p.inputs['Base Color']); b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.25; b.inputs['Distance'].default_value = 0.02; L.new(i.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); dm.materials.append(wm)
     # a late sun across the desk, broken by the window's bars
     for l in [l for l in sc.objects if l.type == 'LIGHT']: bpy.data.objects.remove(l)
     def lamp(kind, loc, e, c, size): l = bpy.data.lights.new('l', kind); l.energy = e; l.color = c; setattr(l, 'size' if kind == 'AREA' else 'angle', size); q = bpy.data.objects.new('l', l); sc.collection.objects.link(q); q.location = loc; q.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); return q
@@ -124,7 +125,16 @@ def sheet():
     for k in range(-3, 4):                           # window bars and leaves outside
         bpy.ops.mesh.primitive_cube_add(size=1, location=(-14 + k * 0.4, 12 + k * 3.4, 12)); c = bpy.context.object; c.scale = (12, 0.32, 0.3); c.rotation_euler = (0, 0, 0.86); c.visible_camera = False
     bpy.ops.object.empty_add()
-    sc.render.film_transparent = False; sc.cycles.samples = int(os.environ.get('CSPP', 64)); K.snap('sheet', (0, 0, 30), W, 1920, w=1, h=9 / 16)
+    sc.render.film_transparent = False; sc.cycles.samples = int(os.environ.get('CSPP', 64)); 
+    if name == 'desk':                               # the wide view: what a draughtsman leaves lying around his drawing
+        new = load(os.path.join(ROOT, 'assets_src/models/stationery_supplies/stationery_supplies.gltf')); lay = {'pencil_used': (9.6, -1.6, 74), 'pencil_new_b': (10.5, -0.6, 81), 'pen_fancy': (-10.1, 1.8, 101), 'eraser': (9.3, 3.2, -24), 'pencil_old': (2.8, 6.0, 7), 'pen_red': (-3.6, -5.9, -5)}
+        for o in new:
+            k = next((k for k in lay if o.name.endswith(k)), None)
+            if o.type != 'MESH' or not k:
+                if o.type == 'MESH': o.hide_render = True
+                continue
+            x_, y_, a_ = lay[k]; o.parent = None; o.matrix_world = Matrix.Identity(4); bpy.context.view_layer.update(); lo, hi = bounds([o]); d_ = hi - lo; o.matrix_world = Matrix.Translation((x_, y_, 0)) @ Matrix.Rotation(math.radians(a_), 4, 'Z') @ Matrix.Scale(17.5, 4) @ Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)); print('LAY', k, [round(v, 3) for v in d_], flush=True)
+    K.snap(name, (0, 0, 30), W, px, w=1, h=H / W)
 
 for a in ARGS:
-    k, _, ids = a.partition(':'); {'models': models, 'icons': icons, 'built': built}[k](ids.split(',') if ids else None) if k != 'sheet' else sheet()
+    k, _, ids = a.partition(':'); {'models': models, 'icons': icons, 'built': built}[k](ids.split(',') if ids else None) if k not in ('sheet', 'desk') else sheet() if k == 'sheet' else sheet('desk', 36.0, 26.0, int(os.environ.get('PX', 4096)))
