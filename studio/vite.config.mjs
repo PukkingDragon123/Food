@@ -1,0 +1,2 @@
+import { defineConfig } from 'vite'; import react from '@vitejs/plugin-react'; import path from 'node:path';
+export default defineConfig({ plugins: [react()], resolve: { alias: { '@game': path.resolve('../src'), three: path.resolve('node_modules/three') }, dedupe: ['three'] }, publicDir: 'public', build: { outDir: 'dist/app/web', emptyOutDir: true, target: 'chrome140', assetsDir: 'code', assetsInlineLimit: 0, chunkSizeWarningLimit: 3000 } });

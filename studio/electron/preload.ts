@@ -1,0 +1,3 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+const ask = async (ch: string, m: string, a?: any) => { const r = await ipcRenderer.invoke(ch, m, a); if (r.err !== undefined) throw new Error(r.err); return r.ok; };
+contextBridge.exposeInMainWorld('studio', { call: (m: string, a?: any) => ask('call', m, a), host: (m: string, a?: any) => ask('host', m, a), on: (f: (ev: string, p: any) => void) => { const h = (_e: any, ev: string, p: any) => f(ev, p); ipcRenderer.on('ev', h); return () => { ipcRenderer.off('ev', h); }; }, pathOf: (f: File) => webUtils.getPathForFile(f), platform: process.platform });
