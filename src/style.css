@@ -184,6 +184,10 @@ button { all: unset; cursor: none; }
 .viewfinder .v1, .viewfinder .v2 { top: 0; bottom: 0; width: 1px; } .viewfinder .v1 { left: 33.33%; } .viewfinder .v2 { left: 66.66%; }
 .viewfinder .h1, .viewfinder .h2 { left: 0; right: 0; height: 1px; } .viewfinder .h1 { top: 33.33%; } .viewfinder .h2 { top: 66.66%; }
 .viewfinder .vf-info { position: absolute; right: 8px; bottom: -34px; color: var(--cream); font: 400 15px/1 var(--txt); text-shadow: 0 2px 3px rgba(24, 12, 5, .7); }
+.viewfinder .hint { left: 50%; bottom: -5.4vh; top: auto; translate: -50% 0; white-space: nowrap; text-align: center; } .vf-keys b { font-weight: 400; color: #8c2f1c; } .vf-keys i { display: inline-block; width: 9px; height: 9px; margin: 0 11px 2px; background: url('/assets/ui/dot.webp') center / contain no-repeat; }
+.shutter { zoom: var(--k); position: absolute; right: -4.4vw; top: 50%; width: 104px; height: 104px; margin-top: -52px; pointer-events: auto; background: url('/assets/ui/chip.webp') center / contain no-repeat; filter: drop-shadow(0 8px 7px rgba(24, 12, 5, .5)); transition: scale .25s var(--soft); }
+.shutter i { position: absolute; inset: 15%; background: url('/assets/ui/heart.webp') center / contain no-repeat; filter: drop-shadow(0 6px 4px rgba(24, 12, 5, .55)); transition: transform .16s, filter .16s; } .shutter:hover { scale: 1.06; } .shutter:active i, .taken .shutter i { transform: translateY(3px) scale(.93); filter: drop-shadow(0 1px 1px rgba(24, 12, 5, .7)); }
+.shooting .steps { translate: 0 -170px; opacity: 0; } .shooting .purse { translate: 0 -140px; opacity: 0; pointer-events: none; }
 .flash { position: fixed; inset: 0; background: #fffaf0; opacity: .95; pointer-events: none; z-index: 45; transition: opacity .8s cubic-bezier(.2, .7, .3, 1); }
 .flash.go { opacity: 0; }
 .print { position: absolute; left: 50%; top: 50%; width: min(38vw, 480px); padding: 15px 15px 0; background: linear-gradient(160deg, #f7f0e2, #e9dfca); border-radius: 2px; box-shadow: 0 1px 0 #fffdf6 inset, 0 0 0 1px rgba(80, 50, 25, .16); transform: translate(-50%, 60vh) rotate(-7deg); opacity: 0;
@@ -221,7 +225,7 @@ button { all: unset; cursor: none; }
 .sky .head { zoom: var(--k); position: absolute; left: 50%; top: 14px; translate: -50% 0; font: 400 36px/1 var(--big); white-space: nowrap; text-align: center; color: var(--burnt); text-shadow: 0 1px 0 rgba(255, 240, 208, .5); filter: drop-shadow(0 10px 10px rgba(40, 24, 40, .35)); }
 .sky .head small { display: block; margin-top: 7px; font: 400 14px/1 var(--txt); color: var(--burnt-2); }
 .sky .backbtn { zoom: var(--k); position: absolute; left: 26px; top: 22px; }
-.sky .tag { position: absolute; left: 0; top: 0; text-align: center; font-size: calc(15.5px * var(--k)); transition: opacity .3s; } .sky .tag.dim { opacity: .82; font-size: calc(13.5px * var(--k)); color: var(--burnt-2); }
+.sky .tag { position: absolute; left: 0; top: 0; text-align: center; font-size: calc(15.5px * var(--k)); transition: opacity .3s; } .sky .tag.dim { opacity: .94; font-size: calc(13.5px * var(--k)); color: #5a3015; }
 .sky .tag img { display: inline-block; height: 1.5em; vertical-align: -.42em; margin: -.3em 5px -.2em -6px; }
 .sky .info { zoom: var(--k); z-index: 4; position: absolute; left: 50%; bottom: 18px; translate: -50% 0; min-width: 480px; transition: opacity .25s, transform .35s var(--soft); filter: drop-shadow(0 14px 13px rgba(40, 24, 40, .4)); text-shadow: 0 1px 0 rgba(255, 240, 208, .5); }
 .sky .info h3 { margin: 0; font: 400 26px/1.1 var(--big); color: var(--burnt); } .sky .info h3 small { margin-left: 9px; font: 400 12.5px/1 var(--txt); color: var(--burnt-2); } .sky .info p { margin: 5px 0 7px; font: 400 15px/1.4 var(--txt); }

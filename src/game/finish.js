@@ -208,7 +208,8 @@ async function scatterKohaku(s, plate, auto = false) {
 function viewfinder() {
   const el = document.createElement('div');
   el.className = 'viewfinder';
-  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i><span class="vf-info"></span>';
+  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i><span class="vf-info"></span><div class="hint vf-keys"><span class="t"><b>drag</b> frame<i></i><b>wheel</b> zoom<i></i><b>click</b> focus<i></i><b>L</b> lamp</span><small>構図・ズーム・ピント・ライト</small></div><button class="shutter" aria-label="Take the picture"><i></i></button>';
+  document.body.classList.add('shooting');
   document.getElementById('hud').appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
   return el;
@@ -293,7 +294,6 @@ export async function phasePhoto(s) {
   s.say('Picture! Before I eat them all.', '食べちゃう前に写真！');
   const vf = viewfinder();
   const info = vf.querySelector('.vf-info');
-  const h = s.hint('drag to frame · wheel to zoom · click to focus · L lamp · space to shoot', 'ドラッグで構図・クリックでピント・Lでライト・スペースで撮影', () => target.clone().add(new THREE.Vector3(0.11, 0.06, 0)), { offset: [30, -60], life: 9 });
   eng.focus(st.dist, 0.13, 1.1);               // the whole dish sharp, the room behind it only just soft
   let last = null, dragged = 0, shots = 0;
   const offIn = s.input.on((t, d) => {
@@ -355,8 +355,10 @@ export async function phasePhoto(s) {
   };
   await new Promise((res) => {
     const offKey = s.input.on((t, d) => {
-      if (t === 'key' && (d === ' ' || d === 'Enter')) shoot().then(() => { offKey(); res(); });
+      if (t === 'key' && (d === ' ' || d === 'Enter')) snap();
     });
+    let taken = false; const snap = () => { if (taken) return; taken = true; vf.classList.add('taken'); shoot().then(() => { offKey(); res(); }); };
+    vf.querySelector('.shutter').onclick = snap;
     const loop = eng.add((dt) => {
       if (s.input.down && last) {
         const dx = s.input.px.x - last.x, dy = s.input.px.y - last.y;
@@ -372,7 +374,7 @@ export async function phasePhoto(s) {
       if (shots) { loop(); }
     });
   });
-  offIn(); h.remove(); card.off();
+  offIn(); card.off(); document.body.classList.remove('shooting');
   vf.classList.remove('on'); setTimeout(() => vf.remove(), 600);
   rig.parallax = par; rig.breath = br;
   s.say('Going on the wall.', '壁に飾っとくね');
