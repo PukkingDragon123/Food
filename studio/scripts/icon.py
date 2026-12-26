@@ -1,5 +1,5 @@
-"""The studio's own pictures of Daifuku, cut from scripts/portrait.mjs: art/daifuku.webp, art/icon.png, art/icon.ico."""
-import sys; from PIL import Image, ImageDraw, ImageFilter
+"""The studio's own pictures of Daifuku, cut from scripts/portrait.mjs: art/daifuku.webp, art/coat_*.webp, art/icon.png, art/icon.ico."""
+import glob, os, sys; from PIL import Image, ImageDraw, ImageFilter
 S = sys.argv[1] if len(sys.argv) > 1 else 'dist/portrait'; a = Image.open(f'{S}/stand.png').convert('RGBA'); a = a.crop(a.getbbox()); a.thumbnail((900, 900), Image.LANCZOS); a.save('art/daifuku.webp', quality=90, method=6)
 b = Image.open(f'{S}/stand.png').convert('RGBA'); b = b.crop(b.getbbox()); N = 1024; k = 1.32 * N / b.width; h = b.resize((round(b.width * k), round(b.height * k)), Image.LANCZOS); mid = round(h.width * 0.415)
 def disc(r): m = Image.new('L', (N * 2, N * 2)); ImageDraw.Draw(m).ellipse([N - r * 2, N - r * 2 + 80, N + r * 2, N + r * 2 + 80], fill=255); return m.resize((N, N), Image.LANCZOS)
@@ -8,3 +8,5 @@ brass = Image.new('RGB', (N, N)); [ImageDraw.Draw(brass).line([(0, y), (N, y)], 
 ic = Image.new('RGBA', (N, N)); sh = Image.new('L', (N, N)); ImageDraw.Draw(sh).ellipse([N // 2 - R, N // 2 - R + 66, N // 2 + R, N // 2 + R + 66], fill=130); ic.paste((40, 18, 6), (0, 0), sh.filter(ImageFilter.GaussianBlur(20))); ic.paste(brass, (0, 0), disc(R)); ic.paste(bg, (0, 0), disc(R - 26))
 head = Image.new('RGBA', (N, N)); head.paste(h, (N // 2 - mid, 74), h); low = disc(R - 26).copy(); ImageDraw.Draw(low).rectangle([90, 0, N - 90, N // 2 - 40], fill=255); al = head.getchannel('A'); al = Image.composite(al, Image.new('L', (N, N)), low); shadow = Image.new('RGBA', (N, N)); shadow.paste((60, 26, 6, 120), (0, 14), al.filter(ImageFilter.GaussianBlur(16))); shadow.putalpha(Image.composite(shadow.getchannel('A'), Image.new('L', (N, N)), disc(R - 26))); ic.alpha_composite(shadow); head.putalpha(al); ic.alpha_composite(head)
 ic = ic.crop(ic.getbbox()); s = max(ic.size); sq = Image.new('RGBA', (s, s)); sq.paste(ic, ((s - ic.width) // 2, (s - ic.height) // 2)); sq.resize((512, 512), Image.LANCZOS).save('art/icon.png'); sq.save('art/icon.ico', sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+for f in glob.glob(f'{S}/coat_*.png'): Image.open(f).convert('RGBA').save(f'art/{os.path.basename(f)[:-4]}.webp', quality=88, method=6)
+Image.open('art/icon.png').resize((160, 160), Image.LANCZOS).save('art/logo.webp', quality=92, method=6)

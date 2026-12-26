@@ -1,7 +1,7 @@
-import * as THREE from 'three'; import { useEffect, useRef } from 'react'; import { Raccoon } from '@game/world/raccoon.js'; import { START } from '@game/decor/wardrobe.js'; import { S, use } from '../store'; import type { Doing } from '../../shared/types'; import { cx, ui } from './kit'; import { sound } from './sound';
+import * as THREE from 'three'; import { useEffect, useRef } from 'react'; import { Raccoon } from '../daifuku/oldman.js'; import { START } from '@game/decor/wardrobe.js'; import { S, use } from '../store'; import type { Doing } from '../../shared/types'; import { cx, ui } from './kit'; import { sound } from './sound';
 /** What he has on: the clothes he starts the game in, then whatever you chose. */
 export const dressed = (wear: Record<string, string>) => ({ ...START, ...wear }) as Record<string, string>;
-/** Daifuku from the game, the same animal with the same fur, in one small lit room that moves to wherever he is wanted. What he does here follows the agent's own events and nothing else. */
+/** Daifuku as the game first had him (src/daifuku/oldman.js), in one small lit room that moves to wherever he is wanted. What he does here follows the agent's own events and nothing else. */
 class Stall {
   cv = document.createElement('canvas'); r!: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(26, 1, 0.05, 20); him: Raccoon | null = null; host: HTMLElement | null = null; doing: Doing = 'idle'; raf = 0; last = 0; ptr = new THREE.Vector2(); aim = 0.78; zoom = 1; dead = false; private ro = new ResizeObserver(() => this.size()); private worn = ''; private loading: Promise<void> | null = null; private t = 0; private slow = 33;
   constructor() { this.cv.className = 'daifuku'; addEventListener('pointermove', (e) => { const b = this.cv.getBoundingClientRect(); this.ptr.set((e.clientX - b.left - b.width / 2) / innerWidth, (e.clientY - b.top - b.height * 0.4) / innerHeight); }, { passive: true }); this.cv.addEventListener('click', () => { this.him?.cheer(); sound('pick'); }); this.cv.addEventListener('dblclick', () => { this.him?.munch(); }); }
@@ -28,5 +28,5 @@ let stall: Stall | null = null; export const daifuku = () => (stall ||= new Stal
 export function Daifuku({ doing, aim, zoom, className }: { doing: Doing; aim?: number; zoom?: number; className?: string }) {
   const r = useRef<HTMLDivElement>(null), off = use((s) => s.settings.quality === 'off'), wear = use((s) => s.settings.wear), seen = use((s) => s.seen), still = use((s) => s.settings.reduced);
   useEffect(() => { if (off || !r.current) return; const el = r.current, s = daifuku(); s.mount(el, { aim, zoom }); return () => s.leave(el); }, [off, aim, zoom]); useEffect(() => { if (!off) { daifuku().act(doing); } }, [doing, off]); useEffect(() => { if (!off) daifuku().dress(); }, [wear, off]); useEffect(() => { if (seen && !off) daifuku().wake(); }, [seen, off, still]);
-  return <div ref={r} className={cx('him', className)}><img src={(wear.coat || 'chestnut') === 'chestnut' ? '/assets/daifuku.webp' : ui(`i_w_${wear.coat}`)} alt="" /></div>;
+  return <div ref={r} className={cx('him', className)}><img src={(wear.coat || 'chestnut') === 'chestnut' ? '/assets/daifuku.webp' : `/assets/coat_${wear.coat}.webp`} alt="" /></div>;
 }

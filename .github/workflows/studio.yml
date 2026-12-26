@@ -1,9 +1,9 @@
 # Tests Crumbcraft Studio on real Windows and makes its installer.
-# Runs when the studio's version or this file changes. The game is not touched.
+# Runs when the studio changes. The game is not touched.
 name: Studio installer
 on:
   push:
-    paths: ['studio/package.json', '.github/workflows/studio.yml']
+    paths: ['studio/**', '!studio/**.md', '.github/workflows/studio.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,9 +42,9 @@ jobs:
         shell: pwsh
         run: |
           Start-Process release/Crumbcraft-Studio-Setup.exe -ArgumentList '/S' -Wait
-          $exe = "$env:LOCALAPPDATA\Programs\Crumbcraft Studio\Crumbcraft Studio.exe"
+          $exe = "$env:LOCALAPPDATA\Programs\crumbcraft-studio\Crumbcraft Studio.exe"
           if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'The studio was not installed' }
-          if (!(Test-Path "$env:LOCALAPPDATA\Programs\Crumbcraft Studio\resources\claude\claude.exe")) { throw 'Claude Code is missing' }
+          if (!(Test-Path "$env:LOCALAPPDATA\Programs\crumbcraft-studio\resources\claude\claude.exe")) { throw 'Claude Code is missing' }
           (Get-Item $exe).VersionInfo | Format-List ProductName, FileDescription, ProductVersion
           if (!(Test-Path ([Environment]::GetFolderPath('Desktop') + '\Crumbcraft Studio.lnk'))) { throw 'No shortcut on the desktop' }
       - uses: actions/upload-artifact@v5
