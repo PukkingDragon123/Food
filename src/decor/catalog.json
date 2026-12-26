@@ -1,0 +1,264 @@
+[
+{
+"id": "sofa",
+"src": "sofa_02",
+"name": "Buttoned velvet sofa",
+"jp": "ベルベットのソファ",
+"kind": "floor",
+"price": 4800,
+"scale": 0.82,
+"line": "Two seats. One raccoon tested it for a week."
+},
+{
+"id": "lounge",
+"src": "mid_century_lounge_chair",
+"name": "Lounge chair",
+"jp": "ラウンジチェア",
+"kind": "floor",
+"price": 3600,
+"scale": 0.86,
+"line": "You will fall asleep in it. I did."
+},
+{
+"id": "round_table",
+"src": "coffee_table_round_01",
+"name": "Marble coffee table",
+"jp": "大理石のテーブル",
+"kind": "floor",
+"price": 2200,
+"scale": 0.8,
+"line": "Fits four plates. Or one very big cake."
+},
+{
+"id": "side_table",
+"src": "side_table_01",
+"name": "Side table",
+"jp": "サイドテーブル",
+"kind": "floor",
+"price": 1300,
+"scale": 0.85,
+"line": "Exactly tea-height."
+},
+{
+"id": "stool",
+"src": "wooden_stool_02",
+"name": "Log stool",
+"jp": "丸太のいす",
+"kind": "floor",
+"price": 700,
+"scale": 1.75,
+"line": "Good for reaching top shelves."
+},
+{
+"id": "bench",
+"src": "painted_wooden_bench",
+"name": "Red bench",
+"jp": "赤いベンチ",
+"kind": "floor",
+"price": 1600,
+"scale": 0.8,
+"line": "Painted red. Then red again."
+},
+{
+"id": "cabinet",
+"src": "painted_wooden_cabinet",
+"name": "Painted cabinet",
+"jp": "ペンキの戸棚",
+"kind": "floor",
+"price": 3400,
+"scale": 0.75,
+"line": "Biscuits go behind the left door."
+},
+{
+"id": "tansu",
+"src": "chinese_cabinet",
+"name": "Lacquer tansu",
+"jp": "うるしの箪笥",
+"kind": "floor",
+"price": 5200,
+"scale": 0.72,
+"line": "Old. Heavy. Smells of oranges."
+},
+{
+"id": "bookcase",
+"src": "wooden_bookshelf_worn",
+"name": "Worn bookcase",
+"jp": "古い本棚",
+"kind": "floor",
+"price": 2900,
+"scale": 0.8,
+"line": "Holds cookbooks and secrets."
+},
+{
+"id": "grandclock",
+"src": "vintage_grandfather_clock_01",
+"name": "Grandfather clock",
+"jp": "柱時計",
+"kind": "floor",
+"price": 6400,
+"scale": 0.82,
+"line": "It only knows when dinner is."
+},
+{
+"id": "chalkboard",
+"src": "standing_chalkboard_01",
+"name": "Chalkboard",
+"jp": "立て黒板",
+"kind": "floor",
+"price": 900,
+"scale": 0.8,
+"line": "Write today's cake on it."
+},
+{
+"id": "suitcase",
+"src": "vintage_suitcase",
+"name": "Old suitcase",
+"jp": "古いトランク",
+"kind": "floor",
+"price": 800,
+"scale": 1,
+"line": "Was full of rice crackers. Was.",
+"keep": "_02_"
+},
+{
+"id": "pachira",
+"src": "pachira_aquatica_01",
+"name": "Money tree",
+"jp": "パキラ",
+"kind": "floor",
+"price": 1500,
+"scale": 0.8,
+"line": "No money grows on it. I checked.",
+"keep": "_d$"
+},
+{
+"id": "fig",
+"src": "potted_plant_01",
+"name": "Potted fig",
+"jp": "いちじくの鉢",
+"kind": "floor",
+"price": 1100,
+"scale": 0.8,
+"line": "Not that kind of fig. I also checked."
+},
+{
+"id": "bucket",
+"src": "wooden_bucket_01",
+"name": "Cedar bucket",
+"jp": "杉の手おけ",
+"kind": "floor",
+"price": 500,
+"scale": 1,
+"line": "For umbrellas, flowers or apples."
+},
+{
+"id": "lantern",
+"src": "wooden_lantern_01",
+"name": "Candle lantern",
+"jp": "ランタン",
+"kind": "small",
+"price": 1200,
+"scale": 0.62,
+"line": "Warm light. Moths included."
+},
+{
+"id": "desklamp",
+"src": "desk_lamp_arm_01",
+"name": "Reading lamp",
+"jp": "読書灯",
+"kind": "small",
+"price": 1400,
+"scale": 1,
+"line": "For reading recipes at night."
+},
+{
+"id": "oil_lamp",
+"src": "vintage_oil_lamp",
+"name": "Oil lamp",
+"jp": "ランプ",
+"kind": "small",
+"price": 950,
+"scale": 0.62,
+"line": "It has seen many midnight snacks."
+},
+{
+"id": "books",
+"src": "book_encyclopedia_set_01",
+"name": "Old encyclopedias",
+"jp": "古い百科事典",
+"kind": "small",
+"price": 650,
+"scale": 1,
+"line": "Volume 3 is all about bread."
+},
+{
+"id": "duck",
+"src": "rubber_duck_toy",
+"name": "Rubber duck",
+"jp": "あひる",
+"kind": "small",
+"price": 250,
+"scale": 0.42,
+"line": "Quality inspector."
+},
+{
+"id": "chess",
+"src": "chess_set",
+"name": "Chess set",
+"jp": "チェス",
+"kind": "small",
+"price": 1300,
+"scale": 0.8,
+"line": "The horse looks tasty."
+},
+{
+"id": "frame",
+"src": "standing_picture_frame_01",
+"name": "Picture frame",
+"jp": "写真立て",
+"kind": "small",
+"price": 350,
+"scale": 1,
+"line": "Put your best tart in it."
+},
+{
+"id": "vase",
+"src": "ceramic_vase_01",
+"name": "Stoneware vase",
+"jp": "陶器の花びん",
+"kind": "small",
+"price": 600,
+"scale": 0.85,
+"line": "A little crooked. So am I."
+},
+{
+"id": "elephant",
+"src": "carved_wooden_elephant",
+"name": "Carved elephant",
+"jp": "木彫りのゾウ",
+"kind": "small",
+"price": 750,
+"scale": 1.6,
+"line": "Do not lick. Trust me."
+},
+{
+"id": "cat",
+"src": "concrete_cat_statue",
+"name": "Stone cat",
+"jp": "石のねこ",
+"kind": "small",
+"price": 900,
+"scale": 0.8,
+"line": "We do not get along."
+},
+{
+"id": "kettle",
+"src": "vintage_electric_kettle",
+"name": "Old kettle",
+"jp": "古い電気ポット",
+"kind": "small",
+"price": 800,
+"scale": 1,
+"line": "Whistles off-key."
+}
+]

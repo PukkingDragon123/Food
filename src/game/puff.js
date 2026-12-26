@@ -344,6 +344,12 @@ export async function phaseChoux(s) {
   const aer = apt.nodes.Faucet_Aerator?.getWorldPosition(new V3()) || B(0.7, 2.948, 1.03);
   const sinkPos = new V3(aer.x, 0.712, aer.z);
   s.view(k.frame(sinkPos.clone().add(new V3(0.02, 0.03, 0)), { back: 0.38, up: 0.34, fov: 38 }), { duration: 1.6 });
+  // the dish rack lives in the sink: it is lifted out first, and goes back when the water is in
+  const rack = apt.nodes.SK_dish_rack, rackHome = rack && { pos: rack.position.clone(), quat: rack.quaternion.clone() };
+  if (rack) {
+    s.audio.play('ceramic_clink', { vol: 0.4, rate: 0.9 }); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.2, delay: 0.35 });
+    arc(rack, { pos: rackHome.pos.clone().add(new V3(-0.75, 0.42, 0.55)), quat: rackHome.quat }, { dur: 1.2, height: 0.16, squash: 0 }).then(() => { rack.visible = false; }); await wait(0.7);
+  }
   await arc(pan, { pos: sinkPos, quat: yaw(160) }, { dur: 1.5, height: 0.22, squash: 0 });
   k.scene.attach(pan);
   s.audio.play('plate_set', { vol: 0.3, rate: 0.7 });
@@ -389,6 +395,7 @@ export async function phaseChoux(s) {
   // ---- back on the burner, butter in
   stoveView();
   await arc(pan, panHome, { dur: 1.5, height: 0.22, squash: 0 });
+  if (rack) { rack.visible = true; rack.position.copy(rackHome.pos); rack.quaternion.copy(rackHome.quat); s.audio.play('ceramic_clink', { vol: 0.12, rate: 0.9 }); }
   k.scene.attach(pan);
   s.audio.play('tray', { vol: 0.35, rate: 1.5 });
   s.say('Butter. A pat, into the water.', 'バターをひとかけ');
@@ -511,7 +518,7 @@ async function panStir(s, sim, v) {
   const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, rim: 0.092, y: 0.045, bowl: false, speed: 5 });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let done = 0, acc = new V3(), t = 0, gone = false, pending = false;
-  const TRAVEL = 2.0;
+  const TRAVEL = 3.8;
   const vel = new V3(), lean = new THREE.Vector2();
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -536,7 +543,7 @@ async function panStir(s, sim, v) {
         acc.add(moved);
         done += moved.length() * (0.6 + Math.min(1.4, speed * 2.5)) * (0.5 + sim.heat * 0.5) * worth;
       }
-      if (holding && acc.length() > 0.003 && !pending) {
+      if (holding && done < TRAVEL && acc.length() > 0.003 && !pending) {
         pending = true;
         const k = Math.min(1, done / TRAVEL);
         const L = v.toLocal(tip), D = acc.clone().multiplyScalar(1.3);
@@ -927,7 +934,7 @@ export async function phaseWhip(s) {
   lookFor(s.bowl.vol, { uWet: 0.95, uGloss: 0.25, uGrain: 0.02, uSpecks: 0, uSubK: 2.2 });
   // whip: the faster you go, the quicker it thickens; it swells as air goes in
   s.say('Whip. Fast. Until it stands up on its own.', '泡立てる。ツノが立つまで');
-  await stir(s, 'Whisk', { travel: 2.6, mix: 0.25, puff: 0.00011, r: 0.024, toward: [254, 252, 246], towardK: 0.02, hintText: 'hold and whip: fast circles', hintJp: '押したまま、はやく回す' });
+  await stir(s, 'Whisk', { travel: 1.9, mix: 0.25, puff: 0.00011, r: 0.024, toward: [254, 252, 246], towardK: 0.02, hintText: 'hold and whip: fast circles', hintJp: '押したまま、はやく回す' });
   // stiff peaks: lift the whisk and the cream follows it up and stays
   await s.bowl.ops([{ op: 'pinch', c: [0.105, 0.04, 0.105], r: 0.02, amt: 0.25 }, { op: 'smooth', c: [0.105, 0.02, 0.105], r: 0.06, s: 0.2 }]);
   lookFor(s.bowl.vol, { uWet: 0.4, uGloss: 0.05, uGrain: 0.15, uSubK: 2.4 });

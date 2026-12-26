@@ -3,6 +3,7 @@ import { thaw, bareDish } from '../food/frozen.js';
 import { loadTex } from '../core/assets.js';
 import { SKILLS, stateOf } from './skills.js';
 import { url } from '../ui/icons.js';
+import { Bowl } from '../game/bowl.js';
 
 const SUN = new THREE.Vector3(-0.62, 0.55, 0.42).normalize();
 const seeded = (n) => () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646;
@@ -29,7 +30,7 @@ void main() {
   vec4 wp = m * vec4(p, 1.); vN = normalize(mat3(m) * n); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FILM_F = /* glsl */`
-uniform float uTime, uMilk, uGlow, uFade; uniform vec3 uSun; varying vec3 vN, vV, vP; varying float vS;
+uniform float uTime, uMilk, uGlow, uGold, uFade; uniform vec3 uSun; varying vec3 vN, vV, vP; varying float vS;
 float h(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }
 float ns(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -42,10 +43,11 @@ void main() {
   float rim = pow(f, 2.6), a = .018 + rim * .86; vec3 c = irid * (1.05 + rim * .55) + vec3(1., .97, .92) * pow(f, 7.) * .5;
   c = mix(c, vec3(.88, .94, 1.08), uMilk * .55); a = mix(a, .13 + rim * .62, uMilk);
   c = mix(c, vec3(1.35, .92, .36), uGlow * rim); a = max(a, uGlow * rim);
+  c = mix(c, vec3(1.55, 1.02, .34) * (.82 + .36 * sw), uGold * (.80 + rim * .2)); a = max(a, uGold * (.30 + sw * .16 + rim * .7));      // ripe: the film has turned to honey
   c += vec3(1., .96, .88) * (key * 2.4 + k2 * 1.1); a = clamp(a + key * .85 + k2 * .5, 0., 1.);
   gl_FragColor = vec4(c, a * uFade);
 }`;
-const film = (o = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uSun: { value: SUN }, uWob: { value: 0.012 }, uSeed: { value: Math.random() }, uMilk: { value: 0 }, uGlow: { value: 0 }, uFade: { value: 1 }, ...o }, vertexShader: 'uniform float uWob, uSeed;\n' + FILM_V, fragmentShader: FILM_F });
+const film = (o = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uSun: { value: SUN }, uWob: { value: 0.012 }, uSeed: { value: Math.random() }, uMilk: { value: 0 }, uGlow: { value: 0 }, uGold: { value: 0 }, uFade: { value: 1 }, ...o }, vertexShader: 'uniform float uWob, uSeed;\n' + FILM_V, fragmentShader: FILM_F });
 
 /** Clouds: the volume render gives the form; its shade becomes a painter's lavender and peach, its light a warm cream. */
 const cloudMat = (map, o, far) => { const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: o }), u = { value: far };
@@ -117,13 +119,21 @@ export class Heaven {
     o.updateMatrixWorld(true); const box = new THREE.Box3(), b1 = new THREE.Box3(); o.traverseVisible((m) => { if (m.isMesh) box.union(b1.setFromObject(m, true)); }); const c = box.getCenter(new THREE.Vector3()), k = size / box.getBoundingSphere(new THREE.Sphere()).radius;
     const g = new THREE.Group(), hold = new THREE.Group(); o.position.sub(c); g.scale.setScalar(k); g.add(o); hold.add(g); return hold;
   }
-  prop(name, size) { if (!this.kit.src[name]) return null; const o = this.kit.make(name); if (name === 'PipingBag' && o.parts.PipingBag_Cream) o.parts.PipingBag_Cream.visible = false; return this._fit(o, size); }
+  /** An egg from the carton, cracked open the same way the game cracks one. */
+  egg(size) {
+    const box = this.kit.make('Eggs'), e = Object.values(box.parts).find((o) => o.userData.egg != null); if (!e) return null;
+    const [top, bot] = Bowl.shellHalves(e), g = new THREE.Group(), c = new THREE.Box3().setFromObject(bot).getSize(new THREE.Vector3()); g.add(top, bot);
+    top.position.set(c.x * 0.52, c.y * 0.30, 0); top.rotation.z = -0.95; bot.position.set(-c.x * 0.34, -c.y * 0.12, 0); bot.rotation.z = 0.42; return this._fit(g, size);
+  }
+  prop(name, size) { if (name === 'egg') return this.egg(size); if (!this.kit.src[name]) return null; const o = this.kit.make(name); if (name === 'PipingBag' && o.parts.PipingBag_Cream) o.parts.PipingBag_Cream.visible = false; return this._fit(o, size); }
 
   _node(k) {
     const root = new THREE.Group(); root.position.set(...k.at, 0); const mat = film(), bub = new THREE.Mesh(this.bubGeo ||= new THREE.SphereGeometry(1.22, 72, 48), mat); bub.renderOrder = 60; root.add(bub);
     const food = new THREE.Group(); food.rotation.x = k.model.startsWith('dish') ? 0.62 : 0.28; root.add(food); this.films.push(mat); this.scene.add(root);
     const n = { k, root, bub, mat, food, ph: Math.random() * 6.28, hov: 0, spin: 0, burst: 0 }; this.nodes.push(n);
-    if (!k.model.startsWith('dish')) { const p = this.prop(k.model, 0.92); if (p) food.add(p); }
+    if (k.model.startsWith('dish')) {      // its portrait floats in the bubble until the real thing is ready
+      new THREE.TextureLoader().load(url('dish_' + k.model.slice(5)), (map) => { map.colorSpace = THREE.SRGBColorSpace; if (this.gone || n.grow) return; n.card = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })); const a = map.image.width / map.image.height; n.card.scale.set(1.62 * Math.min(1, a), 1.62 / Math.max(1, a), 1); n.card.renderOrder = 40; root.add(n.card); });
+    } else { const p = this.prop(k.model, 0.92); if (p) food.add(p); }
   }
 
   /** Finished dishes are heavy; they arrive one by one while you look around. */
@@ -131,7 +141,7 @@ export class Heaven {
     for (const n of this.nodes) {
       if (!n.k.model.startsWith('dish') || this.gone) continue;
       const d = await fetch(`/assets/dishes/${n.k.model.slice(5)}.dish`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (!d || this.gone) continue;
-      const o = bareDish(await thaw(d, this.kit)); const h = this._fit(o, 0.98); h.scale.setScalar(0.001); n.food.add(h); n.grow = h; await new Promise((r) => setTimeout(r, 60));
+      const o = bareDish(await thaw(d, this.kit)); const h = this._fit(o, 0.98); h.scale.setScalar(0.001); n.food.add(h); n.grow = h; if (n.card) { const s = n.card; n.card = null; n.fade = s; } await new Promise((r) => setTimeout(r, 60));
     }
   }
 
@@ -167,9 +177,10 @@ export class Heaven {
     for (const n of this.nodes) {
       const hot = this.hot === n ? 1 : 0; n.hov += (hot - n.hov) * (1 - Math.exp(-dt * 9)); const u = n.mat.uniforms, rdy = n.state === 'ready' ? 1 : 0;
       n.root.position.set(n.k.at[0] + Math.sin(t * 0.5 + n.ph) * 0.07, n.k.at[1] + Math.sin(t * 0.72 + n.ph * 2) * 0.12, n.hov * 0.6); n.root.scale.setScalar(1 + n.hov * 0.14 + rdy * Math.sin(t * 4) * 0.03);
-      u.uWob.value = 0.011 + n.hov * 0.03 + rdy * 0.012; u.uMilk.value += ((n.state === 'locked' ? 1 : 0) - u.uMilk.value) * (1 - Math.exp(-dt * 4)); u.uGlow.value = rdy * (0.65 + 0.35 * Math.sin(t * 4)) + (n.state === 'done' ? 0.35 : 0);
+      u.uWob.value = 0.011 + n.hov * 0.03 + rdy * 0.012; u.uMilk.value += ((n.state === 'locked' ? 1 : 0) - u.uMilk.value) * (1 - Math.exp(-dt * 4)); u.uGold.value += (rdy * (0.86 + 0.14 * Math.sin(t * 4)) - u.uGold.value) * (1 - Math.exp(-dt * 5)); u.uGlow.value = n.state === 'done' ? 0.35 : 0;
       n.spin += dt * (0.32 + n.hov * 1.6 + (n.burst > 0 && n.burst < 1 ? 7 : 0)); n.food.children.forEach((c) => { c.rotation.y = n.spin; });
       if (n.grow && n.grow.scale.x < 1) n.grow.scale.setScalar(Math.min(1, n.grow.scale.x + dt * 2.2 * (1.15 - n.grow.scale.x)));
+      if (n.fade && (n.fade.material.opacity -= dt * 2.6) <= 0) { n.root.remove(n.fade); n.fade.material.dispose(); n.fade = null; }
       if (n.burst > 0) { n.burst = Math.min(1.6, n.burst + dt * 3.4); const b = n.burst; n.bub.scale.setScalar(b < 1 ? 1 + b * 0.38 : 0.6 + (b - 1) * 0.667); u.uFade.value = b < 1 ? 1 - b : (b - 1) / 0.6; if (b >= 1.6) { n.burst = 0; n.bub.scale.setScalar(1); u.uFade.value = 1; } }
     }
   }

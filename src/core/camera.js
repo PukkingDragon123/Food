@@ -50,6 +50,7 @@ export class CameraRig {
 
   update(dt) {
     this.t += dt;
+    if (this.hold) return;                 // someone else is flying the camera (the floor plan)
     if (this.move) {
       const m = this.move;
       m.k = Math.min(1, m.k + dt / m.dur);

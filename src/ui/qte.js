@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { url } from './icons.js';
 
 /**
- * Timing games played on a biscuit dial. They never replace the real thing: the dial only decides how hard the egg
+ * Timing games played on a kitchen timer. They never replace the real thing: the dial only decides how hard the egg
  * meets the rim or how well the whisk keeps its rhythm, and the kitchen's own physics does the rest.
  */
 const R_MID = 215, R_IN = 184;                 // the dial picture is 520 wide: groove centre and inner edge
@@ -32,7 +32,7 @@ class Dial {
   remove() { this.root.classList.add('hide'); setTimeout(() => this.root.remove(), 320); }
 }
 
-/** How hard to hit the egg: the heart runs up and down the dial, press while it is on the honey. */
+/** How hard to hit the egg: the brass knob runs up and down the dial, press while it is on the amber. */
 export class EggDial extends Dial {
   constructor(ov, engine, anchor) {
     super(ov); ov.dial = this; this.t = 0; this.v = 0; this.perk = window.game?.profile.data.unlocked.sky_eggs ? 0.045 : 0; this.tries = 0; this.art('egg_0'); this._zones(); this.frozen = 0;
@@ -43,28 +43,28 @@ export class EggDial extends Dial {
     });
   }
   _zones() { const g = Math.min(0.12, this.tries * 0.05); this.lo = 0.45 - g; this.hi = 0.79; this.b0 = 0.57 - g * 0.3 - this.perk; this.b1 = 0.69 + this.perk * 0.6; const A = (v) => -135 + v * 270; this.setZones([{ kind: 'good', a: A(this.lo), w: (this.hi - this.lo) * 270 }, { kind: 'best', a: A(this.b0), w: (this.b1 - this.b0) * 270 }, { kind: 'bad', a: A(this.hi), w: (1 - this.hi) * 270 }]); }
-  /** Where the heart is right now: soft | good | best | hard */
+  /** Where the knob is right now: soft | good | best | hard */
   read() { const v = this.v; return v < this.lo ? 'soft' : v > this.hi ? 'hard' : v >= this.b0 && v <= this.b1 ? 'best' : 'good'; }
   hold(s) { this.frozen = s; }
-  /** A real flick of the wrist moves the heart too, so both ways of cracking teach the same thing. */
+  /** A real flick of the wrist moves the knob too, so both ways of cracking teach the same thing. */
   flick(speed) { this.v = THREE.MathUtils.clamp(speed < 0.32 ? speed / 0.32 * 0.42 : 0.5 + (speed - 0.32) / 1.38 * 0.29, 0, 1); this.pin(-135 + this.v * 270, 1.2); this.frozen = 0.5; }
   show(how) {
     const y = this.y - 190 * 0.7;
     if (how === 'soft') { this.tries++; this._zones(); this.art('egg_1', true); this.ov.word('soft', this.x, y, 70); }
     else if (how === 'hard') { this.art('egg_x', true); this.ov.word('oops', this.x, y, 82); }
-    else { this.art('egg_2', true); this.ov.word(how === 'best' ? 'perfect' : 'nice', this.x, y, 84); this.ov.burst(this.x, this.y, how === 'best' ? 'star' : 'heart', how === 'best' ? 12 : 6, 150); }
+    else { this.art('egg_2', true); this.ov.word(how === 'best' ? 'perfect' : 'nice', this.x, y, 84); this.ov.burst(this.x, this.y, 'star', how === 'best' ? 12 : 6, 150); }
   }
   open() { this.art('egg_3', true); }
   remove() { this.off(); super.remove(); }
 }
 
-/** Keep the whisk inside the honey arc as it runs round the bowl: the closer you follow, the faster it comes together. */
+/** Keep the whisk inside the amber arc as it runs round the bowl: the closer you follow, the faster it comes together. */
 export class WhiskRing {
   constructor(ov, engine, audio, { center, rim = 0.083, y = 0.082, bowl = true, speed = 4.4 }) {
     ov.ring = this; this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
     this.dial.pinEl.remove(); this.heart = el('pin3', ov.world); ov.world.prepend(this.heart); ov.world.prepend(this.dial.root);
     if (bowl) {
-      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url('bowl_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"><span></span></div><div class="cap stick">Follow the honey</div><div class="combo stick"></div>`);
+      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url('bowl_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"><span></span></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
       requestAnimationFrame(() => this.meter.classList.remove('off'));
       this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.comboEl = this.meter.querySelector('.combo');
     }

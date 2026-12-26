@@ -246,7 +246,7 @@ def arrow():
 
 SET = {
     'title': title, 'btn_berry': lambda: button('btn_berry', 520, 128, 1), 'btn_honey': lambda: button('btn_honey', 520, 128, 2), 'btn_matcha': lambda: button('btn_matcha', 520, 128, 3), 'btn_blue': lambda: button('btn_blue', 520, 128, 7),
-    'btn_small': lambda: button('btn_small', 280, 104, 1), 'board': lambda: panel('board', 640, 640), 'card': lambda: panel('card', 340, 230, r=44, shell=False), 'speech': speech, 'hint': hint, 'rounds': rounds, 'dial': dial, 'bar': bar, 'arrow': arrow, 'paw': paw, 'guides': guides,
+    'btn_small': lambda: button('btn_small', 280, 104, 1), 'board': lambda: panel('board', 1000, 610), 'board_r': lambda: panel('board_r', 640, 600), 'card': lambda: panel('card', 340, 230, r=44, shell=False), 'speech': speech, 'hint': hint, 'rounds': rounds, 'dial': dial, 'bar': bar, 'arrow': arrow, 'paw': paw, 'guides': guides,
     'words': lambda: [word(*a) for a in (('w_perfect', 'Perfect!', 104, 2), ('w_nice', 'Nice!', 100, 3), ('w_oops', 'Oops!', 100, 1), ('w_ready', 'Ready?', 96, 0), ('w_done', 'Done!', 100, 2), ('w_soft', 'Too soft', 88, 7), ('w_unlock', 'New skill!', 92, 2))],
 }
 if __name__ == '__main__':

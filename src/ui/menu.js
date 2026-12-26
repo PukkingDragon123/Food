@@ -3,8 +3,8 @@ import { url, icon } from './icons.js';
 /** Title menu: the name in biscuit letters, three iced biscuits to press, and a soap bubble that floats up to the skill sky. */
 const ITEMS = [
   { k: 'start', en: 'Start Cooking', tint: 'berry', ico: 'whiskicon' },
-  { k: 'decorate', en: 'Decorate & Customize', tint: 'honey', ico: 'plate' },
-  { k: 'community', en: 'Community', tint: 'matcha', ico: 'basket' },
+  { k: 'decorate', en: 'Decorate & Customize', tint: 'honey', ico: 'pin' },
+  { k: 'community', en: 'Community', tint: 'matcha', ico: 'dish_honey' },
 ];
 
 export class Menu {
@@ -13,8 +13,8 @@ export class Menu {
     const el = this.el = document.createElement('div'); el.id = 'menu';
     el.innerHTML = `<div class="menu-title" role="img" aria-label="Crumbcraft"></div>
       <nav class="menu-items">${ITEMS.map((it, i) => `<button class="ice mi ${it.tint}" data-k="${it.k}" style="--i:${i}"><span class="ico"><i style="background-image:url(${icon(it.ico)})"></i></span><span class="lbl">${it.en}</span></button>`).join('')}</nav>
-      <div class="menu-sky"><button class="skybtn" data-k="sky" aria-label="Skill sky"><b></b></button><span class="stick">Skill sky</span></div>
-      <div class="menu-note" aria-live="polite"><div></div></div>`;
+      <div class="menu-sky"><button class="skybtn" data-k="sky" aria-label="Skill sky"><b></b></button><span class="tag">Skill sky</span></div>
+      <div class="menu-note plate" aria-live="polite"><div></div></div>`;
     this.buttons = [...el.querySelectorAll('button')]; this.note = el.querySelector('.menu-note');
     for (const b of this.buttons) {
       b.addEventListener('pointerenter', () => { this._hover(b); game.input.cursorEl.classList.add('hover'); });
@@ -31,11 +31,11 @@ export class Menu {
 
   show(handlers) {
     this.handlers = handlers; document.getElementById('ui').appendChild(this.el); this.el.classList.remove('out');
-    addEventListener('pointermove', this._move); void this.el.offsetWidth; requestAnimationFrame(() => this.el.classList.add('in'));
+    addEventListener('pointermove', this._move); void this.el.offsetWidth; requestAnimationFrame(() => this.el.classList.add('in')); setTimeout(() => this.el.classList.add('live'), 1600);
   }
 
   hide() {
-    removeEventListener('pointermove', this._move); this.el.classList.remove('in'); this.el.classList.add('out');
+    removeEventListener('pointermove', this._move); this.el.classList.remove('in', 'live'); this.el.classList.add('out');
     return new Promise((res) => setTimeout(() => { this.el.remove(); this.el.classList.remove('out'); res(); }, 700));
   }
 

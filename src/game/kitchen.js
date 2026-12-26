@@ -92,7 +92,7 @@ export class Kitchen {
     // seal cream puffs: the pan waits on the right burner, handle angled out; cream and cherries at the back of the
     // fridge's middle shelf; the piping bag lies on the counter
     if (this.kit.src.Pan) {
-      place('Pan', B(2.06, 2.95, 1.0), 145);
+      place('Pan', B(2.06, 2.95, 1.035), 145);
       place('CreamJug', B(2.57, 3.0, 0.556), 160);
       place('Cherries', B(2.77, 3.0, 0.556), 20);
       const bag = place('PipingBag', B(0.93, 2.645, 0.85), 3);

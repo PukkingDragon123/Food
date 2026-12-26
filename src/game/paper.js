@@ -110,8 +110,8 @@ export function drawLCD(ctx, W, H, { on = false, grams = 0, unit = 'g', blink = 
   const dw = W * 0.15, dh = H * 0.62, x0 = W * 0.1, y0 = H * 0.19;
   [...txt].forEach((ch, i) => digit(ctx, ch, x0 + i * dw * 1.28, y0, dw, dh, on, true));
   if (on) {
-    ctx.fillStyle = 'rgba(24,32,26,0.85)'; ctx.font = `600 ${H * 0.28}px ZenMaru`; ctx.fillText(unit, W * 0.86, H * 0.78);
-    ctx.font = `500 ${H * 0.12}px ZenMaru`; ctx.fillText('▲0', W * 0.06, H * 0.16);
+    ctx.fillStyle = 'rgba(24,32,26,0.85)'; ctx.font = `600 ${H * 0.28}px Sign`; ctx.fillText(unit, W * 0.86, H * 0.78);
+    ctx.font = `500 ${H * 0.12}px Sign`; ctx.fillText('▲0', W * 0.06, H * 0.16);
   }
   // glass sheen
   const s = ctx.createLinearGradient(0, 0, W, H);

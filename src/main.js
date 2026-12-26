@@ -17,6 +17,8 @@ import { loadFoodTextures } from './food/foodTextures.js';
 import { openSky } from './sky/open.js';
 import { opening } from './world/opening.js';
 import { ready } from './sky/skills.js';
+import { decorate } from './decor/decorate.js';
+import { layoutOf } from './decor/layout.js';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('gl');
@@ -74,6 +76,7 @@ async function boot() {
     loaderDone(); game.skyNews();
     if (params.get('play') === 'opening') { document.getElementById('veil').classList.add('on'); await opening(game, ses); return ses.run('recipe'); }
     if (params.get('play') === 'sky') return openSky(game, game.kit);
+    if (/^(plan|shelf|shop)$/.test(params.get('play'))) return decorate(game, { start: params.get('play') });
     await ses.run(params.get('play') === '1' ? 'recipe' : params.get('play'));
     return;
   }
@@ -92,6 +95,7 @@ function enterApartment(apt, hh) {
 }
 
 async function startSession() {
+  await layoutOf(game).catch((e) => console.error(e));
   const { CookieSession } = await import('./game/session.js');
   return (game.session = await new CookieSession(game).init());
 }
@@ -120,7 +124,7 @@ function setupHana(hh) {
     onDown: () => { hh.react('pet'); audio.play('squeak', { vol: hearVol(0.3), rate: 1.05 + Math.random() * 0.2 }); },
     onDrag: () => hh.react('pet'),
     onUp: () => {
-      if (hh.t - lastLine > 9 && ![...overlay.items].some((i) => i.kind === 'speech')) {   // never talk over the recipe
+      if (hh.t - lastLine > 9 && ![...overlay.items].some((i) => i.kind === 'note')) {   // never talk over the recipe
         lastLine = hh.t;
         const [en, jp] = PET_LINES[petLine++ % PET_LINES.length];
         overlay.say(en, { jp, anchor: () => hh.headWorld(new THREE.Vector3()).add(new THREE.Vector3(0, 0.025, 0)) });
@@ -194,7 +198,7 @@ async function bootMenu(apt, hh) {
       game.skyNews(); await ses.run('recipe');
     },
     sky: () => openSky(game, kit),
-    decorate: () => menu.say('The blueprint table is still being built. Soon you can move every chair in the flat.', '模様替えモードは制作中です'),
+    decorate: async (b) => { menu.busy(b, true); await aptReady; menu.busy(b, false); const v = amb.map((h) => h.vol); amb.forEach((h, i) => h.set(v[i] * 0.3, 0.8)); await decorate(game, { kit }); amb.forEach((h, i) => h.set(v[i], 0.8)); },
     community: () => menu.say("The recipe magazine needs its real server first. It isn't online yet, and I won't fake it.", 'みんなのレシピは準備中です'),
   });
 }

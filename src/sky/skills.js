@@ -7,8 +7,8 @@ const any = (d) => Object.values(d.dishes || {}).reduce((a, b) => a + b, 0), kin
 export const SKILLS = [
   S('first', 'First crumbs', 'はじめの一皿', 'Finish any recipe, start to last bite.', [0, 0], 'dish:bear', null, any, 1, 200),
   S('egg', 'Good egg', 'たまご係', 'Crack an egg into a bowl. Any bowl.', [-4.1, 1.7], 'Eggs', 'first', st('eggs_cracked'), 1, 100),
-  S('eggs', 'Clean break', 'きれいに、パカッ', 'Crack 3 eggs right on the honey.', [-6.7, 3.6], 'KuroGoma', 'egg', st('eggs_perfect'), 3, 300, 'The honey on the egg dial gets wider'),
-  S('floor', 'Table omelette', '落としもの', 'Drop an egg. We have all been there.', [-8.1, 0.9], 'Butter', 'egg', st('eggs_dropped'), 1, 50),
+  S('eggs', 'Clean break', 'きれいに、パカッ', 'Crack 3 eggs right on the honey.', [-6.7, 3.6], 'egg', 'egg', st('eggs_perfect'), 3, 300, 'The honey on the egg dial gets wider'),
+  S('floor', 'Table omelette', '落としもの', 'Drop an egg. We have all been there.', [-8.1, 0.9], 'Pan', 'egg', st('eggs_dropped'), 1, 50),
   S('whisk', 'Whisk it', 'まぜまぜ', 'Whisk or fold 3 bowls to the end.', [-3.0, 4.5], 'Whisk', 'egg', st('whisked'), 3, 150),
   S('round', 'Round and round', 'ぐるぐる名人', 'Follow the honey perfectly 3 times.', [-5.3, 6.8], 'Bowl', 'whisk', st('whisk_perfect'), 3, 300, 'The honey arc you follow gets wider'),
   S('cut', 'Cookie cutter', '型ぬき', 'Cut out 6 biscuits.', [0.4, 3.2], 'CutterBear', 'first', st('cookies_cut'), 6, 150),

@@ -80,6 +80,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
  * happens to the batter, scaled by how fast you move. Resolves when `travel` metres of work are done.
  */
 export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towardK = 0.04, flourKeep = 0.9, r = 0.02, sound = 'whisk', onFirst, hintText, hintJp, flow = 0 }) {
+  travel *= 2.4;                                  // six or seven good seconds of it: long enough to find the rhythm
   const tool = s.k.p[name];
   const home = { pos: tool.position.clone(), quat: tool.quaternion.clone(), parent: tool.parent };
   const C = s.bowl.center();

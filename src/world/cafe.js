@@ -23,7 +23,7 @@ const named = (o, prefix) => { for (let p = o; p; p = p.parent) if (p.name?.star
 
 // title framing: low across the table toward the window, the cake in the light (Blender coords)
 export const CAFE_VIEW = {
-  pos: B(0.47, -0.36, 1.03), target: B(-0.115, 0.50, 0.855), fov: 35,
+  pos: B(0.392, -0.413, 1.03), target: B(-0.193, 0.447, 0.855), fov: 35,
   push: B(0.16, 0.02, 0.92), pushTarget: B(-0.12, 0.5, 0.79),
 };
 

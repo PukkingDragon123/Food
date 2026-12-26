@@ -11,19 +11,19 @@ export async function openSky(game, kit) {
   const drift = async (on, s) => { veil.style.setProperty('--veil', s + 's'); veil.classList.toggle('on', on); await wait(s * 1000); };
   veil.classList.add('sky'); audio.play('furin', { vol: 0.4 }); input.enabled = false; await drift(true, 0.7);
   const back = { scene: engine.scene, camera: engine.camera, world: game.world, title: document.getElementById('menu') };
-  const sky = game.sky = await new Heaven(game, kit).build();
+  let sky; try { sky = game.sky = await new Heaven(game, kit).build(); } catch (e) { console.error(e); await drift(false, 0.5); veil.classList.remove('sky'); input.enabled = true; return; }
   document.getElementById('world-ui').style.visibility = document.getElementById('hud').style.visibility = 'hidden'; if (back.title) back.title.style.visibility = 'hidden';
   engine.setScene(sky.scene, sky.cam); engine.resize(); game.world = sky; engine.focus(17, 6, 0.5);
   const music = audio.loop('piano', { variant: 1, vol: 0.4, bus: 'music', fadeIn: 2 }), wind = audio.loop('birds', { vol: 0.07, lowpass: 3000 });
   const el = document.createElement('div'); el.className = 'sky'; el.style.pointerEvents = 'auto'; ui.appendChild(el);
-  el.innerHTML = `<div class="head stick">Skill sky<small>Drag to float · pop the golden bubbles</small></div><button class="backbtn" aria-label="Back"></button><div class="info off"><div></div></div>` + SKILLS.map(() => '<div class="tag stick"></div>').join('');
+  el.innerHTML = `<div class="head plate">Skill sky<small>Drag to float · pop the golden bubbles</small></div><button class="backbtn" aria-label="Back"></button><div class="info plate off"><div></div></div>` + SKILLS.map(() => '<div class="tag"></div>').join('');
   const tags = [...el.querySelectorAll('.tag')], info = el.querySelector('.info'), fx = document.createElement('div'); el.appendChild(fx);
   const label = () => sky.nodes.forEach((n, i) => { tags[i].innerHTML = (n.state === 'done' ? `<img src="${url('star')}" alt="">` : '') + (n.state === 'ready' ? `<img src="${url('heart')}" alt="">Pop me!` : n.k.name); tags[i].classList.toggle('dim', n.state === 'locked'); }); label();
   const show = (n) => {
     info.classList.toggle('off', !n); if (!n) return; const [a, b] = n.k.need(profile.data), par = SKILLS.find((s) => s.id === n.k.parent);
     info.firstElementChild.innerHTML = `<h3>${n.k.name}<small>${n.k.jp}</small></h3><p>${n.state === 'locked' ? `Pop “${par.name}” first.` : n.k.line}${n.k.perk ? `<br>${n.k.perk}.` : ''}</p><div class="row"><div class="bar"><span style="--p:${Math.max(4, a / b * 100)}%"></span></div>${a} / ${b}<span style="color:var(--berry)">${n.state === 'done' ? 'Popped' : '+' + n.k.yen + ' yen'}</span></div>`;
   };
-  const tick = engine.add(() => { sky.nodes.forEach((n, i) => { const p = ov.project(new THREE.Vector3(n.root.position.x, n.root.position.y - 1.42 * n.root.scale.x, 0), sky.cam); tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, 0)`; tags[i].style.opacity = Math.max(0, Math.min(1, (p.y - 118) / 40)) * (n.state === 'locked' ? 0.75 : 1); }); });
+  const tick = engine.add(() => { sky.nodes.forEach((n, i) => { const p = ov.project(new THREE.Vector3(n.root.position.x, n.root.position.y - 1.42 * n.root.scale.x, 0), sky.cam); tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, 0)`; tags[i].style.opacity = Math.max(0, Math.min(1, (p.y - 118 * ov.k) / 40)) * (n.state === 'locked' ? 0.75 : 1); }); });
   let drag = null, moved = 0; const clampW = () => { sky.want.x = THREE.MathUtils.clamp(sky.want.x, -8, 8); sky.want.y = THREE.MathUtils.clamp(sky.want.y, 0.5, 11.6); };
   const hover = (n) => { if (sky.hot === n) return; sky.hot = n; cursor.classList.toggle('hover', !!n); show(n); if (n) audio.play('ceramic_clink', { vol: 0.08, rate: 1.7 }); };
   el.onpointermove = (e) => {

@@ -6,15 +6,16 @@ const div = (cls, parent, html = '') => { const e = document.createElement('div'
 const esc = (c) => c.replace('&', '&amp;').replace('<', '&lt;');
 const at = (a) => (typeof a === 'function' ? a() : a);
 
-/** Everything on screen that is not the world: iced biscuits that speak, point, count and celebrate. */
+/** Everything on screen that is not the world: wood, brass, enamel and paper that point, count and celebrate. */
 export class Overlay {
   constructor(engine, audio) {
     this.engine = engine; this.audio = audio;
     this.world = document.getElementById('world-ui'); this.hud = document.getElementById('hud');
     this.items = new Set();
+    const k = () => document.documentElement.style.setProperty('--k', this.k = Math.max(0.8, Math.min(1.7, Math.min(innerHeight / 740, innerWidth / 1240)))); k(); addEventListener('resize', k);      // everything grows with the window
     this.fader = div('', document.body); this.fader.id = 'fader';
     this.stepsEl = div('steps off', this.hud);
-    this.purse = div('purse off', this.hud, '<div class="money"><span>0</span></div><div class="plus"></div><button class="skybtn" aria-label="Skill sky"><b></b></button>');
+    this.purse = div('purse off', this.hud, '<div class="money tag dark"><i></i><span>0</span></div><div class="plus"></div><button class="skybtn" aria-label="Skill sky"><b></b></button>');
     this.skyBtn = this.purse.querySelector('.skybtn');
     engine.add((dt) => this.update(dt));
   }
@@ -26,21 +27,22 @@ export class Overlay {
 
   // ------------------------------------------------------------ speech
   /** text: english; jp: small japanese line; anchor: () => Vector3 */
-  say(text, { jp = '', anchor, alt = null, duration, voice = 'squeak', side = 1 } = {}) {
-    for (const it of this.items) if (it.kind === 'speech') this._remove(it, true);
-    const el = div('speech', this.world);
-    // letters stay separate for the reveal, but each word is kept whole when the line wraps
-    const chars = text.split(' ').map((w) => `<span class="w">${[...w].map((c) => `<span class="ch">${esc(c)}</span>`).join('')}</span>`).join('<span class="ch"> </span>');
-    el.innerHTML = `<div class="in"><div class="bun"><div>${chars}${jp ? `<span class="jp">${jp}</span>` : ''}</div><div class="tail"></div></div></div>`;
-    const it = { kind: 'speech', el, box: el.querySelector('.bun'), anchor, alt, t: 0, side, life: duration ?? Math.max(2.6, text.length * 0.075 + 1.6), revealed: 0, spans: el.querySelectorAll('.ch'), voice, rot: (Math.random() - 0.5) * 2.4 };
-    this.items.add(it);
+  say(text, { jp = '', anchor, alt = null, duration, voice = null } = {}) {
+    for (const it of this.items) if (it.kind === 'note') this._remove(it, true);
+    const el = div('note', this.hud), tilt = ((Math.random() - 0.5) * 3).toFixed(2);
+    // letters stay separate so the note is written while you watch, but each word is kept whole when the line wraps
+    const chars = text.split(' ').map((w) => `<span class="w">${[...w].map((c) => `<span class="ch">${esc(c)}</span>`).join('')}</span>`).join(' ');
+    el.innerHTML = `<div class="twine"></div><div class="in"><div class="leaf" style="--tilt:${tilt}deg">${chars}${jp ? `<span class="jp">${jp}</span>` : ''}</div><i class="peg"></i></div>`;
+    const it = { kind: 'note', el, box: el.querySelector('.leaf'), t: -0.25, life: duration ?? Math.max(2.8, text.length * 0.075 + 1.9), revealed: 0, spans: el.querySelectorAll('.ch'), voice };
+    this.items.add(it); this._dock(it); this.audio?.play('page_turn', { vol: 0.2, rate: 1.25 });
     return new Promise((res) => { it.done = res; });
   }
 
   // ------------------------------------------------------------ hints
-  /** A small biscuit label at a place in the world; `circle` rings the thing itself with piped rosettes, `arrowTo` lays a trail of icing beads. */
+  /** A small wooden tag at a place in the world; `circle` rings the thing itself with twisted brass, `arrowTo` lays a trail of brass beads. */
   hint(text, { jp = '', anchor, offset = [24, -34], life = Infinity, arrowTo = null, circle = 0 } = {}) {
     const el = div('hint' + (text ? '' : ' bare'), this.world, text ? `<span class="t">${text}</span>${jp ? `<small>${jp}</small>` : ''}` : '');
+    el.style.setProperty('--gx', -Math.random() * 400 + 'px'); el.style.setProperty('--gy', -Math.random() * 180 + 'px');
     const it = { kind: 'hint', el, anchor, offset, life, t: Math.random() * 3, t0: 0, arrowTo, circle };
     if (circle) it.spot = div('spot', this.world);
     if (arrowTo) it.beads = Array.from({ length: 9 }, () => div('bead', this.world));
@@ -48,7 +50,7 @@ export class Overlay {
     return { remove: () => this._remove(it), el };
   }
 
-  /** Animated motion guide: a paw going through the movement along a dotted line of icing. */
+  /** Animated motion guide: the sweet pick going through the movement along a line of brass beads. */
   gesture(kind, { anchor, size = 70, life = Infinity } = {}) {
     const n = kind === 'tap' ? 0 : kind === 'circle' ? 16 : 7;
     const it = { kind: 'gesture', anchor, size, life, t: 0, type: kind, beads: Array.from({ length: n }, () => div('bead', this.world)), paw: div('guide', this.world) };
@@ -60,61 +62,48 @@ export class Overlay {
     if (!this.items.has(it)) return;
     this.items.delete(it);
     const all = [it.el, it.spot, it.paw, ...(it.beads || [])].filter(Boolean);
-    if (it.kind === 'speech') it.el.classList.add('out'); else for (const e of all) e.classList.add('hide');
-    setTimeout(() => { for (const e of all) e.remove(); it.done?.(); }, fast ? 200 : 360);
+    if (it.kind === 'note') it.el.classList.add('out'); else for (const e of all) e.classList.add('hide');
+    setTimeout(() => { for (const e of all) e.remove(); it.done?.(); }, it.kind === 'note' ? 520 : fast ? 200 : 360);
   }
 
-  /** World points the speech bubble must not cover (the tray pieces land on, a pan...). */
+  /** World points a note must not cover (the tray pieces land on, a pan...). */
   keepClear(pts) { this.clear = pts || []; }
 
-  _placeSpeech(it, s, w, h) {
-    const rect = (p, sd) => {
-      let x = p.x + 26 * sd - (sd < 0 ? w : 0), y = p.y - h - 40;
-      x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(16, Math.min(innerHeight - h - 16, y));
-      return [x - 24, y - 24, x + w + 24, y + h + 24];
-    };
-    const pts = [];
-    for (const o of this.items) if (o.kind !== 'speech' && o.anchor) pts.push(this.project(at(o.anchor)));
+  /** Notes hang top right; if something you need is behind, they hang on the left under the steps instead. */
+  _dock(it) {
+    const side = (left) => { it.el.classList.toggle('left', left); const r = it.box.getBoundingClientRect(); return [r.left - 14, r.top - 30, r.right + 14, r.bottom + 14]; }, pts = [];
+    for (const o of this.items) if (o.kind !== 'note' && o.anchor) pts.push(this.project(at(o.anchor)));
     for (const c of this.clear || []) pts.push(this.project(at(c)));
-    const hits = (r) => pts.filter((p) => !p.behind && p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]).length;
-    it.flip = hits(rect(this.project(it.alt()), -1)) < hits(rect(s, it.side));
-    return true;
+    const hits = (r) => pts.filter((p) => !p.behind && p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]).length, a = side(false), ha = hits(a); if (!ha) { it.rect = a; return; }
+    const b = side(true); if (hits(b) < ha) it.rect = b; else { side(false); it.rect = a; }
   }
 
-  clearHints() { for (const it of [...this.items]) if (it.kind !== 'speech') this._remove(it); }
+  clearHints() { for (const it of [...this.items]) if (it.kind !== 'note') this._remove(it); }
 
   update(dt) {
     for (const it of [...this.items]) {
       it.t += dt;
       const a = it.anchor ? at(it.anchor) : null, s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2, behind: false };
-      if (it.kind === 'speech') this._speech(it, s);
+      if (it.kind === 'note') this._note(it);
       else if (it.kind === 'hint') this._hint(it, s, dt);
       else this._gesture(it, s);
-      if (it.kind !== 'speech' && it.t > it.life) this._remove(it);
+      if (it.kind !== 'note' && it.t > it.life) this._remove(it);
     }
   }
 
-  _speech(it, s) {
-    const n = it.spans.length, want = Math.min(n, Math.floor(it.t * 38));
+  _note(it) {
+    const n = it.spans.length, want = Math.min(n, Math.floor(Math.max(0, it.t) * 42));
     while (it.revealed < want) {
       it.spans[it.revealed].classList.add('on');
       if (it.voice && it.revealed % 4 === 0 && it.spans[it.revealed].textContent.trim()) this.audio?.play(it.voice, { vol: 0.16, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' });
       it.revealed++;
     }
-    const w = it.box.offsetWidth, h = it.box.offsetHeight;
-    if (it.alt && !it.placed && w) it.placed = this._placeSpeech(it, s, w, h);
-    const ss = it.flip ? this.project(it.alt()) : s, sd = it.flip ? -1 : it.side;
-    let x = ss.x + 26 * sd - (sd < 0 ? w : 0), y = ss.y - h - 46;
-    const hud = this.stepsEl.classList.contains('off') && this.purse.classList.contains('off') ? 16 : 112;         // under the step biscuits and the purse
-    x = Math.max(16, Math.min(innerWidth - w - 16, x)); y = Math.max(hud, Math.min(innerHeight - h - 60, y));
-    it.el.classList.toggle('flip', sd < 0);
-    it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y + Math.sin(it.t * 1.7) * 2.5).toFixed(1)}px) rotate(${it.rot}deg)`;
-    it.el.style.opacity = s.behind ? 0 : 1;
-    if (it.t > it.life + n / 38) this._remove(it);
+    if (it.t > it.life + n / 42) this._remove(it);
   }
 
   _hint(it, s, dt) {
-    const vis = s.behind ? 0 : 1, w = (it.w ||= it.el.offsetWidth), near = s.x + it.offset[0], x = Math.max(12, Math.min(innerWidth - w - 14, near)), y = Math.max(near + w > innerWidth - 330 || near < 520 ? 178 : 60, Math.min(innerHeight - 50, s.y + it.offset[1])); it.t0 += dt;
+    const vis = s.behind ? 0 : 1, w = (it.w ||= it.el.offsetWidth), hh = (it.hh ||= it.el.offsetHeight), near = s.x + it.offset[0], x = Math.max(12, Math.min(innerWidth - w - 14, near)), y0 = Math.max(near + w > innerWidth - 330 * this.k || near < 520 ? 178 * this.k : 60, Math.min(innerHeight - 50, s.y + it.offset[1])); let y = y0; for (const o of this.items) if (o.kind === 'note' && o.rect && x < o.rect[2] && x + w > o.rect[0] && y - 24 < o.rect[3] && y - 24 + hh > o.rect[1]) y = Math.min(innerHeight - hh - 8, o.rect[3] + 28);      // never on top of what is being said
+    it.t0 += dt;
     it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 24 + Math.sin(it.t * 2.1) * 2).toFixed(1)}px)`; it.el.style.opacity = vis;
     if (it.spot) {
       const r = it.circle * 2.5 * (1 + Math.sin(it.t * 3) * 0.05) * Math.min(1, it.t0 * 4);
@@ -148,7 +137,7 @@ export class Overlay {
   /** steps: [{ jp, en, icon }] in playing order */
   setRecipe(steps) {
     this.steps = steps;
-    this.stepsEl.innerHTML = steps.map((s) => `<div class="st"><i style="background-image:url(${icon(s.icon)})"></i></div>`).join('') + '<div class="cap stick"></div>';
+    this.stepsEl.innerHTML = steps.map((s) => `<div class="st"><i style="background-image:url(${icon(s.icon)})"></i></div>`).join('') + '<div class="cap tag dark"></div>';
     this.cap = this.stepsEl.querySelector('.cap');
     [...this.stepsEl.querySelectorAll('.st')].forEach((e, i) => { e.onpointerenter = () => { this._cap(i); this.audio?.play('wood_tap', { vol: 0.08, rate: 2 }); }; e.onpointerleave = () => this._cap(this.stepAt); });
     this.stepAt = -1; this.stepsEl.classList.remove('off');
@@ -191,13 +180,13 @@ export class Overlay {
   /** The dish, its stars, what it earned. */
   result({ id, name, jp, stars, line, gain, words = 'Done!' }) {
     const el = div('board result', this.hud, `<div class="stars">${[0, 1, 2].map((i) => `<i class="${i < stars ? 'on' : ''}" style="--d:${0.5 + i * 0.28}s"></i>`).join('')}</div>
-      <h2>${name}</h2><div class="dish" style="background-image:url(/assets/ui/dish_${id}.webp)"></div><p>${line}</p><div class="go"><span class="pay stick">+ ${gain.toLocaleString('en-US')} yen</span><button class="ice small"><span class="lbl">Yum!</span></button></div>`);
+      <h2>${name}</h2><div class="dish" style="background-image:url(/assets/ui/dish_${id}.webp)"></div><p>${line}</p><div class="go"><span class="pay">+ ${gain.toLocaleString('en-US')} yen</span><button class="ice small"><span class="lbl">Yum!</span></button></div>`);
     this._ui(el);
     for (let i = 0; i < stars; i++) setTimeout(() => { this.audio?.play('coin', { vol: 0.32, rate: 1 + i * 0.18 }); const r = el.querySelectorAll('.stars i')[i].getBoundingClientRect(); this.burst(r.x + r.width / 2, r.y + r.height / 2, 'star', 7); }, 620 + i * 280);
     return new Promise((res) => { el.querySelector('.ice').onclick = () => { el.classList.add('out'); setTimeout(() => el.remove(), 420); res(); }; });
   }
 
-  /** Pointer manners for anything clickable in the interface: the paw reacts, and the world underneath does not. */
+  /** Pointer manners for anything clickable in the interface: the pointer reacts, and the world underneath does not. */
   _ui(root) {
     const c = document.getElementById('cursor');
     for (const b of root.querySelectorAll('button')) { b.addEventListener('pointerenter', () => { c.classList.add('hover'); this.audio?.play('wood_tap', { vol: 0.1, rate: 1.8 }); }); b.addEventListener('pointerleave', () => c.classList.remove('hover')); b.addEventListener('click', () => c.classList.remove('hover')); }
@@ -205,7 +194,7 @@ export class Overlay {
   }
 
   // ------------------------------------------------------------ cheers
-  /** A word in biscuit letters: perfect nice oops ready done soft unlock */
+  /** A word in enamel letters: perfect nice oops ready done soft unlock */
   word(name, x = innerWidth / 2, y = innerHeight * 0.36, h = 92, root = this.world) {
     const e = div('word', root, `<img src="${url('w_' + name)}" alt="">`); e.style.height = h + 'px'; e.style.left = x + 'px'; e.style.top = y - h / 2 + 'px'; e.style.translate = '-50% 0';
     setTimeout(() => e.remove(), 960);
@@ -219,7 +208,7 @@ export class Overlay {
 
   // ------------------------------------------------------------ captions & fades
   caption(text, jp = '', life = 3.5) {
-    const el = div('caption hide', this.hud, `<div>${text}${jp ? `<small>${jp}</small>` : ''}</div>`);
+    const el = div('caption plate hide', this.hud, `<div>${text}${jp ? `<small>${jp}</small>` : ''}</div>`);
     requestAnimationFrame(() => el.classList.remove('hide'));
     return new Promise((res) => setTimeout(() => { el.classList.add('hide'); setTimeout(() => { el.remove(); res(); }, 600); }, life * 1000));
   }

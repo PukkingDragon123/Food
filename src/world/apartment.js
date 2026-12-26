@@ -297,7 +297,7 @@ export class Apartment {
     const S = (name, pos, target, fov = 42) => { this.stations[name] = { name, pos, target, fov }; };
     S('overview', B(2.95, 0.42, 1.62), B(1.25, 2.55, 0.92), 50);
     S('fridge', B(2.62, 1.55, 1.3), B(2.62, 2.85, 0.72), 44);
-    S('fridgeDoor', B(2.63, 1.73, 1.27), B(2.64, 2.55, 1.195), 40);      // the recipe magnets, face on
+    S('fridgeDoor', B(2.63, 1.67, 1.29), B(2.64, 2.55, 1.215), 40);      // the recipe magnets, face on
     S('fridgeIn', B(2.45, 1.95, 1.05), B(2.62, 2.9, 0.6), 46);
     S('pantry', B(1.35, 1.9, 1.35), B(0.25, 1.9, 0.95), 46);
     S('pantryIn', B(1.05, 1.9, 1.25), B(0.2, 1.9, 0.95), 48);

@@ -670,7 +670,7 @@ def props():
         import shutil, subprocess
         shutil.copy(tex + '.jpg', tex + '_orig.jpg')
         subprocess.run(['python3', '-I', os.path.join(ROOT, 'tools', 'recolor_pot.py'), tex + '_orig.jpg', tex + '.jpg'], check=True)
-    import_ph('pot_enamel_01', (2.06, 2.94, 1.035), 0.6)
+    import_ph('pot_enamel_01', (3.14, 2.98, 0.471), 0.6)      # on the open rack: the right burner belongs to the pan
     import_ph('wooden_cutting_board', (1.36, 2.92, 0.851), 1.2)
     import_ph('potted_plant_04', (3.14, 2.98, 1.618), 0.3)
     import_ph('potted_plant_02', (5.62, 2.86, 0.0), 0.0, 0.9)

@@ -105,7 +105,10 @@ def counter():
     x0, x1, y0, y1 = 0.2, 2.3, 2.6, 3.2
     ztop = 0.85
     # carcass + recessed toe kick with a soft vinyl kick strip
-    box('Counter_Carcass', (x1 - x0, y1 - y0 - 0.02, 0.71), (x0, y0 + 0.02, 0.1), M['cream_dk'], bevel=0.001)
+    # the carcass stops under the sink and stands around it, so the basin is really open
+    box('Counter_Carcass', (x1 - x0, y1 - y0 - 0.02, 0.48), (x0, y0 + 0.02, 0.1), M['cream_dk'], bevel=0.001)
+    for nm, (ax, bx, ay, by) in {'L': (x0, 0.405, y0 + 0.02, y1), 'R': (0.995, x1, y0 + 0.02, y1), 'F': (0.405, 0.995, y0 + 0.02, 2.695), 'B': (0.405, 0.995, 3.105, y1)}.items():
+        box('Counter_Carcass_' + nm, (bx - ax, by - ay, 0.23), (ax, ay, 0.58), M['cream_dk'], bevel=0.001)
     box('Counter_Plinth', (x1 - x0, 0.02, 0.098), (x0, y0 + 0.066, 0.0), M['plinth'], bevel=0.001)
     sweep('Counter_KickSeal', [(x0, y0 + 0.064, 0.004), (x1, y0 + 0.064, 0.004)],
           [(0, -0.004), (0.004, -0.004), (0.005, 0.0), (0.004, 0.004), (0, 0.004)], M['rubber'])
