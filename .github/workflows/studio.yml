@@ -47,6 +47,15 @@ jobs:
           if (!(Test-Path "$env:LOCALAPPDATA\Programs\crumbcraft-studio\resources\claude\claude.exe")) { throw 'Claude Code is missing' }
           (Get-Item $exe).VersionInfo | Format-List ProductName, FileDescription, ProductVersion
           if (!(Test-Path ([Environment]::GetFolderPath('Desktop') + '\Crumbcraft Studio.lnk'))) { throw 'No shortcut on the desktop' }
+      - name: Double-click the launcher instead
+        shell: cmd
+        run: call "Start Crumbcraft Studio.cmd"
+      - name: The launcher opened it
+        shell: pwsh
+        run: |
+          Start-Sleep 8
+          if (!(Get-Process electron -ErrorAction SilentlyContinue)) { throw 'The launcher did not open the studio' }
+          Get-Process electron, claude -ErrorAction SilentlyContinue | Stop-Process -Force
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: studio-pictures, path: studio/test/.build/shots, if-no-files-found: ignore }

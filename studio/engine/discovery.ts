@@ -55,7 +55,7 @@ export class History {
   private async readTranscript(file: string, source: string, ext: string, row: any, st: fs.Stats, learn: boolean, card?: { title?: string; cwd?: string }) {
     const from = row && st.size > row.size ? row.offset : 0, hid = row?.id || id(); if (row && !from) this.db.run('delete from hmsgs where histId=?', hid);
     let title = row?.title || '', cwd = row?.cwd || '', first = row?.created || 0, last = row?.updated || 0, msgs = from ? row.msgs : 0, memories = 0, offset = from, rest = Buffer.alloc(0), lastRole = '', named = false, plan: { text: string; status: string }[] = from ? [...row.plan] : [], halt: Halt | null = from ? row.halt : null, ctx = from ? row.ctx : 0; const touched = new Set<string>(from ? row.touched : []); if (card?.cwd) cwd = card.cwd;
-    const mine = !!this.db.get('select id from convs where sdk=?', ext), batch: [string, number, string][] = [];
+    const mine = !!this.db.get('select ext from own where ext=?', ext), batch: [string, number, string][] = [];
     const flush = () => { this.db.tx(() => { for (const [r, t, x] of batch) this.db.run('insert into hmsgs(histId,role,ts,text) values(?,?,?,?)', hid, r, t, x); }); batch.length = 0; };
     const line = (s: string) => {
       let e: any; try { e = JSON.parse(s); } catch { return; } if (e.cwd && !cwd) cwd = e.cwd; const ts = e.timestamp ? Date.parse(e.timestamp) : 0; if (ts) { first ||= ts; last = Math.max(last, ts); }
@@ -70,7 +70,7 @@ export class History {
     for await (const c of fs.createReadStream(file, { start: from, highWaterMark: 1 << 20 })) { rest = (rest.length ? Buffer.concat([rest, c as Buffer]) : c as Buffer) as any; let i; let s = 0; while ((i = rest.indexOf(10, s)) >= 0) { if (i > s) line(rest.toString('utf8', s, i)); offset += i + 1 - s; s = i + 1; } rest = rest.subarray(s); await tick(); }
     flush(); if (card?.title && !named) title = card.title; const open = plan.filter((t) => t.status !== 'completed' && t.status !== 'deleted').map((t) => t.text).slice(0, 12); if (halt && !mine && msgs && halt.at !== row?.halt?.at) this.halted.push(hid);
     const unfinished = open.length ? open.join('\n') : lastRole === 'user' ? 'The last message never got an answer.' : '';
-    if (msgs) this.db.insert('history', { id: hid, source, ext, projectId: row?.projectId || this.projectFor(cwd), title: title || 'Untitled', path: file, cwd, created: first || st.birthtimeMs, updated: last || st.mtimeMs, msgs, size: st.size, mtime: Math.floor(st.mtimeMs), offset, unfinished: mine ? '' : unfinished, studied: row?.studied || 0, halt: mine ? null : halt, plan: plan.slice(0, 60), touched: [...touched].slice(-80), ctx });
+    if (msgs) this.db.insert('history', { id: hid, source: mine ? 'studio' : source, ext, projectId: row?.projectId || this.projectFor(cwd), title: title || 'Untitled', path: file, cwd, created: first || st.birthtimeMs, updated: last || st.mtimeMs, msgs, size: st.size, mtime: Math.floor(st.mtimeMs), offset, unfinished: mine ? '' : unfinished, studied: row?.studied || 0, halt: mine ? null : halt, plan: plan.slice(0, 60), touched: [...touched].slice(-80), ctx });
     return { msgs: msgs - (from ? row.msgs : 0), memories };
   }
   projectFor(cwd: string) { if (!cwd) return null; const ps = this.db.all('select id, path from projects'); let best: any = null; for (const p of ps) { const r = path.relative(p.path, cwd); if ((!r || (!r.startsWith('..') && !path.isAbsolute(r))) && (!best || p.path.length > best.path.length)) best = p; } return best?.id || null; }

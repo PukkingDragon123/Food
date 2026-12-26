@@ -43,7 +43,7 @@ npm run dev           build and open
 npm run check         types
 npm test              the engine against a stand-in API, free
 npm run test:window   the real window, start to finish, free
-npm run dist          release/Crumbcraft-Studio-Setup.exe
+npm run dist          release/Crumbcraft-Studio-Setup.exe (on Windows; Linux also needs Wine)
 ```
 
-`engine/` does the work and holds the data (SQLite), `electron/` is the shell and the key vault, `src/` is the window, and `shared/types.ts` is what they agree on. Art comes from `../public/assets` at build time; its credits travel with it.
+`engine/` does the work and holds the data (SQLite), `electron/` is the shell and the key vault, `src/` is the window, and `shared/types.ts` is what they agree on. Art comes from `../public/assets` at build time; its credits travel with it. Daifuku is the game's first sculpt of him, brought back from this repository's history by `scripts/oldman.py`; `scripts/portrait.mjs` and `scripts/icon.py` take his pictures.

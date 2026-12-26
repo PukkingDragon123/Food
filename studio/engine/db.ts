@@ -43,6 +43,9 @@ alter table convs add column account text default ''; alter table convs add colu
 alter table history add column halt text default 'null'; alter table history add column plan text default '[]'; alter table history add column touched text default '[]'; alter table history add column cloud text default ''; alter table history add column ctx integer default 0;
 alter table convs add column handover text default ''; alter table convs add column wakeAt integer default 0;
 create table cloud(id text primary key, name text, about text default '', docs text default '[]', projectId text, source text default '', at integer);
+`, /* 3: every session the studio ever held, so that its own work is never offered as work from elsewhere */ `
+create table own(ext text primary key);
+insert or ignore into own select sdk from convs where sdk is not null and sdk!='';
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used']);
