@@ -52,13 +52,21 @@ jobs:
         with: { name: studio-pictures, path: studio/test/.build/shots, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v5
         with: { name: Crumbcraft-Studio-Setup, path: studio/release/Crumbcraft-Studio-Setup.exe, compression-level: 0, retention-days: 30 }
-      - name: Double-click the launcher instead
-        shell: pwsh
-        timeout-minutes: 4
+  launcher:
+    name: Double-click launcher, from a fresh copy
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - shell: pwsh
         run: |
-          # in a window of its own, as a double-click does; otherwise this step would wait for the studio to close
-          Start-Process cmd.exe -ArgumentList '/c', '"Start Crumbcraft Studio.cmd"'
-          $up = $null; foreach ($i in 1..60) { Start-Sleep 2; $up = Get-Process electron -ErrorAction SilentlyContinue | Where-Object MainWindowTitle; if ($up) { break } }
-          Get-Process electron, claude -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowTitle
-          Get-Process electron, claude -ErrorAction SilentlyContinue | Stop-Process -Force
+          # in a window of its own, as a double-click does: it fetches, builds and opens everything itself
+          Start-Process cmd.exe -ArgumentList '/c ""Start Crumbcraft Studio.cmd" > launcher.log 2>&1"'
+          $up = $null; foreach ($i in 1..240) { Start-Sleep 2; $up = Get-Process electron -ErrorAction SilentlyContinue | Where-Object MainWindowTitle; if ($up) { break } }
+          Get-Content launcher.log
+          Get-Process electron -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, MainWindowTitle
           if (!$up) { throw 'The launcher did not open the studio' }
+          Get-Process electron, claude -ErrorAction SilentlyContinue | Stop-Process -Force
+          node scripts/fresh.mjs; if ($LASTEXITCODE -ne 0) { throw "It would set itself up again next time ($LASTEXITCODE)" }

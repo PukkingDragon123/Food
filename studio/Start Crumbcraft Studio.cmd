@@ -8,16 +8,29 @@ where node >nul 2>nul
 if errorlevel 1 goto nonode
 node -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)"
 if errorlevel 1 goto oldnode
+
+node scripts\fresh.mjs
+if errorlevel 2 goto build
+if errorlevel 1 goto packages
+goto electron
+
+:packages
+echo Setting up. The first time takes a few minutes and about 1 GB of disk space.
+call npm ci --no-audit --no-fund
+if errorlevel 1 goto failed
+
+:build
+echo Building the studio.
+call npm run build --silent
+if errorlevel 1 goto failed
+
+:electron
 if not exist "node_modules\electron\dist\electron.exe" (
-  echo Setting up for the first time. This takes a few minutes and about 1 GB of disk space.
-  call npm ci --no-audit --no-fund
+  echo Fetching the window it opens in.
+  node node_modules\electron\install.js
   if errorlevel 1 goto failed
 )
-if not exist "dist\app\main.cjs" (
-  echo Building the studio.
-  call npm run build --silent
-  if errorlevel 1 goto failed
-)
+if not exist "node_modules\electron\dist\electron.exe" goto failed
 start "" "node_modules\electron\dist\electron.exe" "%~dp0dist\app"
 exit /b 0
 
