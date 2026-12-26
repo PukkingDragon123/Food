@@ -19,8 +19,8 @@ const SOLDT = [['It is hanging on your tool wall already. I am quick for my size
 export async function openStall(game, kit, drift) {
   const { engine, audio, overlay: ov, profile } = game, d = profile.data; d.tools ||= { own: {}, use: {} }; const L = await layoutOf(game);
   restyle(kit, d.tools.use);
-  const set = game.stall = await new DecorSet(game, { eye: B(0.02, -2.42, 1.47), at: B(0.02, 0.2, 1.205), fov: 35 }).load('/assets/models/stall.glb', '/assets/hdri/chinese_garden_2k.hdr'), s = set.scene, turn = set.nodes.Turntable;
-  s.backgroundBlurriness = 0.32; s.backgroundIntensity = 0.13; s.userData.bloom = 0.42;
+  const set = game.stall = await new DecorSet(game, { eye: B(0.02, -2.42, 1.47), at: B(0.02, 0.2, 1.205), fov: 35 }).load('/assets/models/stall.glb', '/assets/hdri/cobblestone_street_night_1k.hdr'), s = set.scene, turn = set.nodes.Turntable;
+  s.backgroundBlurriness = 0.09; s.backgroundIntensity = 0.36; s.backgroundRotation.y = 2.2; s.userData.bloom = 0.42;
   // evening: two paper lanterns, a bulb over the counter, and what is left of the blue outside
   const paper = []; set.set.traverse((o) => { if (o.isMesh && /Paper$/.test(o.name)) { const m = new THREE.MeshStandardMaterial({ name: 'Washi', color: 0xe8c48a, roughness: 0.95, emissive: 0xff8f3c, emissiveIntensity: 1.15, side: THREE.DoubleSide }); m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float f = abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance *= mix(vec3(.42, .26, .16), vec3(1.25, 1.22, 1.05), pow(f, 1.4)); }'); }; o.material = m; o.castShadow = false; paper.push(m); } if (o.isMesh && /^(Noren|NorenLine|NorenMoon)\d/.test(o.name)) o.material.side = THREE.DoubleSide; });
   s.add(new THREE.HemisphereLight(0x7f93c8, 0x7a5234, 0.72)); const lamps = ['L', 'R', 'B'].map((k) => { const p = set.spot('Stall_Lamp' + k); return set.light(new THREE.PointLight(0xffbb80, k === 'B' ? 1.5 : 2.3, 4.5, 2), p.x, p.y, p.z + (k === 'B' ? 0 : 0.02)); }), candle = set.light(new THREE.PointLight(0xff9a48, 0.35, 1.2, 2), ...set.spot('Stall_Candle').toArray());

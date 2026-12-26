@@ -39,7 +39,8 @@ const FIXED = ['Countertop', 'Fridge_Body', 'Pantry_Carcass', 'Shokki_Lower', 'S
 const FLOORS = [[0, -3.2, 3.4, -0.92, 0], [1.3, -0.92, 3.4, 0, 0], [3.5, -3.2, 7.0, 0, 0], [0.02, -0.88, 1.27, -0.02, -0.12], [7.12, -3.28, 8.28, 0.08, -0.13]];
 
 export const WALLS = [['plaster', 'Warm plaster', '土壁', 0xe6d8bd], ['white', 'Shell white', '白漆喰', 0xf1ebdf], ['sage', 'Sage', 'うぐいす', 0xb9c3a0], ['clay', 'Red clay', '赤土', 0xcf9a78], ['indigo', 'Faded indigo', '藍', 0x8b9db0], ['persimmon', 'Persimmon', '柿', 0xdba765]];
-export const WOODS = [['oak', 'Oak', 'ナラ', 0xffffff], ['ash', 'Pale ash', 'タモ', 0xfff0d8], ['walnut', 'Walnut', 'クルミ', 0x9a7257], ['cherry', 'Cherry', 'サクラ', 0xd99a72], ['smoke', 'Smoked oak', '燻しナラ', 0x6d6058]];
+// swatch colour, then the tint the floor needs under this room's warm light to look like it
+export const WOODS = [['oak', 'Oak', 'ナラ', 0xffffff, [1.35, 1.38, 1.38]], ['ash', 'Pale ash', 'タモ', 0xfff0d8, [2.1, 2.2, 2.2]], ['walnut', 'Walnut', 'クルミ', 0xa88a74, [0.74, 0.74, 0.74]], ['cherry', 'Cherry', 'サクラ', 0xd99a72, [1.3, 0.98, 0.86]], ['smoke', 'Smoked oak', '燻しナラ', 0x776a62, [0.34, 0.40, 0.47]]];
 
 const corners = (x, z, r, hx, hz) => { const c = Math.cos(r), s = Math.sin(r); return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => [x + a * hx * c + b * hz * s, z - a * hx * s + b * hz * c]); };
 /** Do two convex quads overlap by more than eps? */
@@ -127,7 +128,7 @@ export class Layout {
   paint(kind, id) {
     const row = (kind === 'wall' ? WALLS : WOODS).find((w) => w[0] === id); if (!row) return; this.finish[kind] = id;
     this._mats ||= (() => { const m = { wall: new Set(), wood: new Set() }; this.apt.scene.traverse((o) => { if (o.isMesh) for (const k of [o.material].flat()) { if (k.name === 'Wall') m.wall.add(k); if (/^Floor_DK/.test(o.name)) m.wood.add(k); } }); for (const k of m.wood) k.userData.base = k.color.clone(); return m; })();
-    for (const m of this._mats[kind]) if (kind === 'wall') m.color.set(row[3]); else m.color.copy(m.userData.base).multiply(new THREE.Color(row[3]));
+    for (const m of this._mats[kind]) if (kind === 'wall') m.color.set(row[3]); else m.color.copy(m.userData.base).multiply(new THREE.Color(...row[4]));
   }
 
   // ------------------------------------------------------------------ memory
