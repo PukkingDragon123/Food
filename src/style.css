@@ -60,7 +60,7 @@ button { all: unset; cursor: none; }
 .note { zoom: var(--k); position: absolute; right: 0; top: 96px; width: 470px; height: 0; pointer-events: none; }
 .note .twine { position: absolute; right: -8px; top: 0; width: 478px; aspect-ratio: 520 / 60; background: url('/assets/ui/line.webp') center / 100% 100%; animation: setdown .3s both; scale: 1 !important; }
 .note .in { position: absolute; right: 60px; top: 21px; width: 336px; transform-origin: 50% 0; animation: hang 1.5s ease-out; }
-.note .leaf { position: relative; padding: 50px 38px 32px 40px; background: url('/assets/ui/note.webp') center / 100% 100% no-repeat; filter: drop-shadow(0 6px 7px rgba(24, 12, 5, .34)); font: 400 20.5px/1.36 var(--hand); color: var(--ink); min-height: 146px; rotate: var(--tilt, 0deg); }
+.note .leaf { position: relative; padding: 68px 38px 26px 40px; background: url('/assets/ui/note.webp') center / 100% 100% no-repeat; filter: drop-shadow(0 6px 7px rgba(24, 12, 5, .34)); font: 400 20.5px/1.36 var(--hand); color: var(--ink); min-height: 146px; rotate: var(--tilt, 0deg); }
 .note .peg { position: absolute; left: 50%; top: -20px; width: 42px; aspect-ratio: 72 / 150; margin-left: -21px; background: url('/assets/ui/peg.webp') center / contain no-repeat; filter: drop-shadow(0 3px 3px rgba(24, 12, 5, .35)); }
 .note .jp { display: block; margin-top: 7px; font-size: 12.5px; line-height: 1.45; color: #6d6470; }
 .note .w { white-space: nowrap; }
