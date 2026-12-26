@@ -21,7 +21,7 @@ def mat(name, col, rough, tex=None, vc=False, coat=0.0, tint=None):
     if tex: i = N.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(tex); L.new(i.outputs[0], p.inputs['Base Color'])
     return m
 FUR = mat('RC_Fur', (0.5, 0.4, 0.3), 0.85, vc=True); INDIGO = mat('RC_Indigo', (0.030, 0.052, 0.120), 0.9); COT = mat('RC_Cotton', (0.80, 0.74, 0.62), 0.9); RED = mat('RC_BandRed', (0.42, 0.055, 0.035), 0.9); INK = mat('RC_Mouth', (0.050, 0.018, 0.012), 0.55); EYE = mat('RC_Eye', (0.004, 0.003, 0.003), 0.05, coat=1); NOSE = mat('RC_Nose', (0.012, 0.009, 0.008), 0.34, coat=0.5); CAKE = mat('RC_Dorayaki', (0.6, 0.4, 0.2), 0.75, vc=True); BEAN = mat('RC_Bean', (0.1, 0.03, 0.02), 0.32, vc=True)
-def part(k, m): return mesh('RC_' + k.capitalize(), D[k + '_v'], D[k + '_f'], m, D.get(k + '_c') if k + '_fur' not in D else None, None, [('_FUR', D[k + '_fur']), ('_COMB', D[k + '_comb']), ('_PAL', D[k + '_c'][:, :3]), ('_PAM', D[k + '_c'][:, 3:])] if k + '_fur' in D else ())
+def part(k, m): return mesh('RC_' + k.capitalize(), D[k + '_v'], D[k + '_f'], m, D.get(k + '_c') if k + '_fur' not in D else None, None, [('_FUR', D[k + '_fur']), ('_COMB', D[k + '_comb']), ('_PAL', D[k + '_c'][:, :3]), ('_PAM', D[k + '_c'][:, 3:])] + ([('_JAW', D[k + '_jaw'])] if k + '_jaw' in D else []) if k + '_fur' in D else ())
 def tube(name, C, r, m, close=False, seg=8, squash=1.0):
     n = len(C); P = Z(np.asarray(C)); T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
     if not close: T[0], T[-1] = P[1] - P[0], P[-1] - P[-2]
@@ -29,6 +29,8 @@ def tube(name, C, r, m, close=False, seg=8, squash=1.0):
     for i in range(n):
         ref = up if up is not None else np.array((0.03, 0.06, 1.0)); a = np.cross(T[i], ref); a /= np.linalg.norm(a); b = np.cross(a, T[i]); k = np.linspace(0, 2 * np.pi, seg, endpoint=False); V.append(P[i] + r[i] * (np.cos(k)[:, None] * a + np.sin(k)[:, None] * b * squash))
     V = np.concatenate(V); F = [(i * seg + j, ((i + 1) % n) * seg + j, ((i + 1) % n) * seg + (j + 1) % seg, i * seg + (j + 1) % seg) for i in range(n if close else n - 1) for j in range(seg)]; return mesh(name, V, F, m, conv=False)
+one = lambda k, w: [('_JAW', np.full(len(D[k + '_v']), w, np.float32))]
+for k, w, m_ in (('tongue', 1.0, INK), ('teethU', 0.0, CAKE), ('teethL', 1.0, CAKE)): mesh('RC_' + k[0].upper() + k[1:], D[k + '_v'], D[k + '_f'], m_, D.get(k + '_c'), None, one(k, w))
 body = part('body', FUR); arm = part('arm', FUR); tail = part('tail', FUR); part('nose', NOSE); part('cake', CAKE); part('bean', BEAN)
 def cloth(name, k, m, t):
     o = mesh(name, D[k + '_v'], D[k + '_f'], m, None, D[k + '_uv']); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = t; s.offset = 1; s.use_even_offset = True; b = o.modifiers.new('b', 'BEVEL'); b.width = t * 0.35; b.segments = 2; b.limit_method = 'ANGLE'; b.angle_limit = 1.0; return o
@@ -52,7 +54,11 @@ i0 = int(n * 0.085); k0 = C[i0] + DR[i0] * 0.022; tg = C[(i0 + 3) % n] - C[i0]; 
 a = np.linspace(0, 2 * np.pi, 34); kn = k0 + tg[None] * (0.026 * np.sin(a))[:, None] * 0.85 + up * (0.030 * np.cos(a))[:, None] + DR[i0] * (0.015 * np.sin(2 * a) + 0.008)[:, None]; tube('RC_Knot', kn[:-1], 0.0165, COT, True, 12)
 for s, m, dx in ((1, COT, 0.030), (-1, RED, -0.008)):
     q = np.linspace(0, 1, 16)[:, None]; end = k0 + DR[i0] * 0.018 + tg * (s * 0.012 + dx * q) + up * (0.012 + 0.080 * q - 0.045 * q * q * (1.5 - s * 0.5)) + DR[i0] * (0.034 * q); tube('RC_KnotEnd' + ('A' if s > 0 else 'B'), end, (0.0125 + 0.007 * q[:, 0]) * np.where(q[:, 0] > 0.97, 0.75, 1), m, False, 12, 0.42)
-x = np.linspace(-1, 1, len(D['mouth_c'])); tube('RC_Mouth', D['mouth_c'] + np.array((0, 0, 0.0030)), 0.0052 * (1 - 0.55 * np.abs(x) ** 3), INK); tube('RC_Seam', D['seam_c'] + np.array((0, 0, 0.0004)), 0.0030, INK)
+for nm in ('U', 'L'):
+    c_ = D['lip' + nm + '_c']; o_ = tube('RC_Lip' + nm, c_, D['lip_r'], INK, seg=10, squash=0.86)
+    if nm == 'L': a_ = np.abs(c_[:, 0]); t_ = np.clip((a_ - 0.040) / 0.069, 0, 1); w_ = 1 - t_ * t_ * (3 - 2 * t_)
+    else: w_ = np.zeros(len(c_))
+    at_ = o_.data.attributes.new('_JAW', 'FLOAT', 'POINT'); at_.data.foreach_set('value', np.repeat(w_, 10).astype(np.float32))
 for i, w in enumerate(D['whisk']): tube(f'RC_Whisk{i}', w, 0.00155 * (1 - np.linspace(0, 1, len(w)) ** 1.5 * 0.85), COT, seg=5)
 bpy.ops.object.select_all(action='DESELECT'); wk = [o for o in sc.objects if o.name.startswith('RC_Whisk')]
 for o in wk: o.select_set(True)

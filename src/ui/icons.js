@@ -1,6 +1,6 @@
 /** Which rendered picture (public/assets/ui/i_*.webp) stands for a step or an ingredient. */
 export const url = (name) => `/assets/ui/${name}.webp`;
-export const icon = (name) => url(name.startsWith('dish_') ? name : 'i_' + name);
+export const icon = (name) => url(/^(dish|g)_/.test(name) ? name : 'i_' + name);
 
 export const INGREDIENT = {
   Butter: 'butter', Eggs: 'egg', Flour: 'flour', Sugar: 'sugar', Cocoa: 'cocoa', Strawberry: 'strawpowder', ChocoChips: 'choco', Almonds: 'almond', ShiroAn: 'bowl', Lemon: 'lemon', CreamCheese: 'cheese',

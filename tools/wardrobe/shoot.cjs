@@ -8,7 +8,7 @@ const web = http.createServer((r, s) => { const u = decodeURI(r.url.split('?')[0
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 1000, height: 700 } }); p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 500)));
   try {
     await p.goto(`http://127.0.0.1:${web.address().port}/?${q}`); await p.waitForFunction(() => window.done, null, { timeout: 85000 }); const o = await p.evaluate(() => window.out);
-    if (o) { for (const k in o) fs.writeFileSync(path.join(root, 'assets_src/ui/out', `i_w_${k}.png`), Buffer.from(o[k].split(',')[1], 'base64')); console.log(Object.keys(o).length, 'pictures'); } else { await (await p.$('canvas')).screenshot({ path: shot }); console.log(shot); }
+    if (o) { for (const k in o) fs.writeFileSync(path.join(root, 'assets_src/ui/out', `i_w_${k}.png`), Buffer.from(o[k].split(',')[1], 'base64')); console.log(Object.keys(o).length, 'pictures'); } else { await (await p.$('canvas')).screenshot({ path: shot, omitBackground: true }); console.log(shot); }
   } catch (e) { console.log('FAIL', String(e).slice(0, 300)); process.exitCode = 1; } finally { await b.close(); web.close(); }
 });
 })();

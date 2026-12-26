@@ -12,7 +12,7 @@ import { WEAR, START, wearOf } from '../decor/wardrobe.js';
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), rand = (a, b) => a + Math.random() * (b - a);
 
 const POSE = /* glsl */`
-uniform float uBreath, uChew, uChewSide, uGulp, uProud, uSquash;
+uniform float uBreath, uChew, uChewSide, uJaw, uJawX, uProud, uSquash; attribute float _jaw;
 uniform vec3 uHeadR;                                 // yaw, pitch, roll
 mat3 rx(float a) { float c = cos(a), s = sin(a); return mat3(1., 0., 0., 0., c, s, 0., -s, c); }
 mat3 ry(float a) { float c = cos(a), s = sin(a); return mat3(c, 0., -s, 0., 1., 0., s, 0., c); }
@@ -27,7 +27,8 @@ vec3 posed(vec3 p) {
   // cheeks: whatever he is eating is on one side at a time
   vec3 cL = vec3(.205, .835, .13), cR = vec3(-.205, .835, .13); float gL = exp(-dot(p - cL, p - cL) / .0125), gR = exp(-dot(p - cR, p - cR) / .0125);
   p += normalize(p - vec3(0., .85, 0.)) * (gL * uChew * mix(.35, 1., uChewSide) + gR * uChew * mix(1., .35, uChewSide)) * .042;
-  float jaw = exp(-dot((p - vec3(0., .795, .23)) / vec3(.12, .05, .14), (p - vec3(0., .795, .23)) / vec3(.12, .05, .14))); p.y -= jaw * uGulp * .022;
+  // the jaw hangs on its hinge, and slides sideways when he grinds; the cheeks and throat are drawn along with it
+  if (_jaw > 0.) { float a = _jaw * (uJaw * .315 - .060); vec2 q = p.yz - vec2(.836, .070); p.yz = vec2(.836, .070) + vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a)); p.x += _jaw * uJawX * .010; }
   vec3 c = vec3(0., .72, -.01); p = mix(p, c + ry(uHeadR.x) * rx(uHeadR.y) * rz(uHeadR.z) * (p - c), h);
   p.y *= 1. - uSquash * .06; p.xz *= 1. + uSquash * .035;
   return p;
@@ -74,18 +75,18 @@ varying vec3 vRest; varying float vH, vFur;
 ` + NOISE;
 /** his skin, under the hair: the same markings, in shade */
 function skin(sh, U, rigid) {
-  Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + POSE + COAT_V + 'varying vec3 vSk;')
+  Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + POSE + COAT_V + 'attribute float _fur; varying float vWet; varying vec3 vSk;')
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n ${rigid ? '' : 'objectNormal = posedN(position, objectNormal);'}`)
-    .replace('#include <begin_vertex>', `vPal = _pal; vPam = _pam; vSk = position; vec3 transformed = position; ${rigid ? '' : 'transformed = posed(ears(transformed, position));'}`);
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COAT_F + NOISE + 'varying vec3 vSk;').replace('#include <color_fragment>', '#include <color_fragment>\n { float g = vn3(vSk * vec3(210., 90., 210.)); diffuseColor.rgb = coatOf(g) * (.50 + .30 * g); }');
+    .replace('#include <begin_vertex>', `vPal = _pal; vPam = _pam; vSk = position; vWet = clamp(-_fur, 0., 1.); vec3 transformed = position; ${rigid ? '' : 'transformed = posed(ears(transformed, position));'}`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COAT_F + NOISE + 'varying vec3 vSk; varying float vWet;').replace('#include <color_fragment>', '#include <color_fragment>\n float wet = smoothstep(.10, .55, vWet), deep = 1. - smoothstep(.13, .315, vSk.z); { float g = vn3(vSk * vec3(210., 90., 210.)); diffuseColor.rgb = mix(coatOf(g) * (.50 + .30 * g), vec3(.235, .040, .036) * (.75 + .5 * vn3(vSk * 60.)) * (1. - .86 * deep), wet); }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .66, wet);').replace('#include <opaque_fragment>', 'outgoingLight *= 1. - wet * (.34 + .58 * deep);\n#include <opaque_fragment>');
 }
 function furry(sh, U, h) {
   Object.assign(sh.uniforms, U, { uH: { value: h } }); const body = !U.uRigid?.value;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + POSE + FUR_V + COAT_V)
     .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n ${body ? 'objectNormal = posedN(position, objectNormal);' : ''}`)
-    .replace('#include <begin_vertex>', `vRest = position; vH = uH; vPal = _pal; vPam = _pam; float len_ = _fur${body ? ' * trimmed(position)' : ''}; vFur = len_;
+    .replace('#include <begin_vertex>', `vRest = position; vH = uH; vPal = _pal; vPam = _pam; float len_ = max(0., _fur)${body ? ' * trimmed(position)' : ''}; vFur = len_;
       // hair leaves the skin upright, then gives in to the way he is combed and to its own weight
-      vec3 lay = normalize(_comb + vec3(0., -.25, 0.)); vec3 transformed = position + normal * (len_ * uH * (1. - .46 * uH)) + lay * (len_ * uH * uH * .86);
+      vec3 lay = normalize(_comb + vec3(0., -.25, 0.)); float close_ = 1. - smoothstep(.014, .030, len_); vec3 transformed = position + normal * (len_ * uH * (1. - .46 * uH) * (1. - .42 * close_)) + lay * (len_ * uH * mix(uH * .86, 1.35, close_));
       ${body ? 'transformed = posed(ears(transformed, position));' : ''}`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + COAT_F + FUR_F)
     .replace('#include <color_fragment>', `#include <color_fragment>
@@ -95,13 +96,13 @@ function furry(sh, U, h) {
         // locks: neighbouring hairs lean together and end in one point
         vec3 q = R1 * vRest, lk = q * 27.; vec3 lc = floor(lk), lf = fract(lk) - .5; float lr = fh(lc + 2.7); vec3 lo = (vec3(fh(lc + 5.1), fh(lc + 8.3), lr) - .5) * .5; float edge = length(lf - lo);
         float tuft = vn3(q * 24.), tuft2 = vn3(q * 61. + 9.);
-        vec3 cp = q * DENS; cp += (lf - lo) * vH * vH * 1.9; cp.xy += (tuft2 - .5) * vH * 1.6; vec3 cell = floor(cp); float rnd = fh(cell);
+        float fine = step(vFur + (vn3(q * 40.) - .5) * .016, .023); vec3 cp = q * mix(DENS, 330., fine); cp += (lf - lo) * vH * vH * 1.9; cp.xy += (tuft2 - .5) * vH * 1.6 * (1. + fine); vec3 cell = floor(cp); float rnd = fh(cell);
         vec3 f = fract(cp) - .5 - (vec3(fh(cell + 3.1), fh(cell + 7.7), fh(cell + 1.3)) - .5) * .42;
         float len = (.56 + .44 * rnd) * (.62 + .50 * tuft) * (1.12 - .52 * smoothstep(.15, .72, edge)), k = vH / len; if (k > 1.) discard;
         float r = mix(.42, .56, fh(cell + 5.5)) * (1. - .80 * k * k), a = 1. - smoothstep(r * .50, r, length(f)); if (a < .03) discard;
         diffuseColor.a = a * (1. - .45 * k * k) * smoothstep(.003, .013, vFur);
         // deep shade at the skin, sun on the tips, and every lock a slightly different brown
-        vec3 c = coatOf(rnd); float up = pow(vH, .85), guard = step(.93, fh(cell + 11.3)) * step(.55, k);
+        vec3 c = coatOf(rnd); float up = pow(vH, .85), guard = step(.93, fh(cell + 11.3)) * step(.55, k) * (1. - fine);
         c *= mix(vec3(.36, .31, .29), vec3(1.30, 1.27, 1.20), up) * (.90 + .20 * lr) * (.92 + .16 * fh(cell + 9.2)); c *= mix(1., .80 + .32 * smoothstep(.62, .20, edge), up);
         diffuseColor.rgb = mix(c, uPal[3], guard * .16);
       }`.replace('DENS', body ? '150.' : '140.'));
@@ -121,18 +122,18 @@ export class Raccoon {
   /** on: what he is wearing today (see dress) */
   async load(on = {}) {
     const g = await loadGLTF('/assets/models/raccoon.glb'), P = {}; g.scene.traverse((o) => { if (o.isMesh) P[o.name] = o; });
-    const v = (x) => ({ value: x }), U = this.U = { uBreath: v(0), uChew: v(0), uChewSide: v(1), uGulp: v(0), uProud: v(0), uSquash: v(0), uHeadR: v(new THREE.Vector3()), uBlink: v(0), uEar: v(0), uBand: v(1), uCap: v(new THREE.Vector4()), uPal: v(wearOf(START.coat).pal.map((c) => new THREE.Color(c))) }, zero = new THREE.Vector3(), lite = this.engine.lite, N = lite ? 10 : 22;
+    const v = (x) => ({ value: x }), U = this.U = { uBreath: v(0), uChew: v(0), uChewSide: v(1), uJaw: v(0), uJawX: v(0), uProud: v(0), uSquash: v(0), uHeadR: v(new THREE.Vector3()), uBlink: v(0), uEar: v(0), uBand: v(1), uCap: v(new THREE.Vector4()), uPal: v(wearOf(START.coat).pal.map((c) => new THREE.Color(c))) }, zero = new THREE.Vector3(), lite = this.engine.lite, N = lite ? 10 : 22;
     this.inner = new THREE.Group(); this.root.add(this.inner); this.shells = [];
     const skinM = (rigid) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.92 }); m.onBeforeCompile = (sh) => skin(sh, U, rigid); m.customProgramCacheKey = () => 'rcskin' + (rigid ? 1 : 0); return m; }, shade = (m, at, key) => { m.onBeforeCompile = (sh) => pose(sh, U, at); m.customProgramCacheKey = () => 'rc' + key; return m; };
     const posedMesh = (o, m, at = zero, key = '') => { const q = new THREE.Mesh(o.geometry, shade(m, at, key)); q.position.copy(at); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.customDepthMaterial = shade(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), at, 'd' + key); this.inner.add(q); return q; };
     const shells = this.shells_ = (geo, parent, rigid, own, n = N) => { const out = [], UU = { ...U, uRigid: v(rigid), ...own }; for (let i = 1; i <= n; i++) { const h = i / n, m = new THREE.MeshStandardMaterial({ roughness: 0.86, transparent: true, depthWrite: i < n * 0.5, envMapIntensity: 0.8 }); m.onBeforeCompile = (sh) => furry(sh, UU, h); m.customProgramCacheKey = () => 'rcfur' + (rigid ? 1 : 0); const s = new THREE.Mesh(geo, m); s.renderOrder = 4 + i; s.frustumCulled = false; s.receiveShadow = true; parent.add(s); out.push(s); } return out; };
     { const b = new THREE.Mesh(P.RC_Body.geometry, skinM(false)); b.castShadow = b.receiveShadow = true; b.frustumCulled = false; b.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); b.customDepthMaterial.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + POSE).replace('#include <begin_vertex>', 'vec3 transformed = posed(ears(position, position));'); }; b.customDepthMaterial.customProgramCacheKey = () => 'rcbodyd'; this.inner.add(b); } shells(P.RC_Body.geometry, this.inner, false);
     const M = {
-      Nose: new THREE.MeshPhysicalMaterial({ color: 0x17110f, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25 }), Mouth: new THREE.MeshStandardMaterial({ color: 0x3a1a12, roughness: 0.6 }), Eye: new THREE.MeshPhysicalMaterial({ color: 0x040303, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.7 }),
+      Nose: new THREE.MeshPhysicalMaterial({ color: 0x17110f, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25 }), Mouth: new THREE.MeshStandardMaterial({ color: 0x3a1a12, roughness: 0.6 }), Lip: new THREE.MeshPhysicalMaterial({ color: 0x2a1512, roughness: 0.46, clearcoat: 0.25, clearcoatRoughness: 0.4 }), Tongue: new THREE.MeshPhysicalMaterial({ color: 0xb65a5e, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.35 }), Teeth: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.5, clearcoatRoughness: 0.2 }), Eye: new THREE.MeshPhysicalMaterial({ color: 0x040303, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.7 }),
       Indigo: cloth(0x263a66, 420), Cotton: cloth(0xeee2c8, 460), Red: cloth(0xa2362a, 460),
     };
     const S = this.parts = {}; M.Wool = new THREE.MeshStandardMaterial({ color: 0x93301f, roughness: 0.97 }); M.Wool.envMapIntensity = 0.7; M.Cord = cloth(0xa82e24, 420); M.Brass = new THREE.MeshPhysicalMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.26 }); M.Hair = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.5 });
-    for (const [n, m] of [['RC_Nose', 'Nose'], ['RC_Mouth', 'Mouth'], ['RC_Seam', 'Mouth'], ['RC_Whiskers', 'Hair'], ['RC_Stitches', 'Cotton'], ['RC_BandA', 'Cotton'], ['RC_BandB', 'Red'], ['RC_Knot', 'Cotton'], ['RC_KnotEndA', 'Cotton'], ['RC_KnotEndB', 'Red'], ['RC_CordA', 'Cord'], ['RC_Bell', 'Brass'], ['RC_BellRing', 'Brass'], ['RC_BellSlit', 'Mouth'], ['RC_ScarfRing', 'Wool'], ['RC_ScarfEnd', 'Wool']]) if (P[n]) { const mm = M[m].clone(); mm.userData.weave = M[m].userData.weave; const q = posedMesh(P[n], mm, zero, m + (mm.userData.weave || '') + (n === 'RC_ScarfEnd' ? 'e' : '')); if (/Scarf/.test(n)) knit(q.material, n === 'RC_ScarfEnd'); else if (mm.userData.weave) weave(q.material, mm.userData.weave); S[n.slice(3)] = q; if (/^RC_(Cord|Bell|Scarf)/.test(n)) q.visible = false; if (n === 'RC_Whiskers') q.castShadow = false; }
+    for (const [n, m] of [['RC_Nose', 'Nose'], ['RC_LipU', 'Lip'], ['RC_LipL', 'Lip'], ['RC_Tongue', 'Tongue'], ['RC_TeethU', 'Teeth'], ['RC_TeethL', 'Teeth'], ['RC_Whiskers', 'Hair'], ['RC_Stitches', 'Cotton'], ['RC_BandA', 'Cotton'], ['RC_BandB', 'Red'], ['RC_Knot', 'Cotton'], ['RC_KnotEndA', 'Cotton'], ['RC_KnotEndB', 'Red'], ['RC_CordA', 'Cord'], ['RC_Bell', 'Brass'], ['RC_BellRing', 'Brass'], ['RC_BellSlit', 'Mouth'], ['RC_ScarfRing', 'Wool'], ['RC_ScarfEnd', 'Wool']]) if (P[n]) { const mm = M[m].clone(); mm.userData.weave = M[m].userData.weave; const q = posedMesh(P[n], mm, zero, m + (mm.userData.weave || '') + (n === 'RC_ScarfEnd' ? 'e' : '')); if (/Scarf/.test(n)) knit(q.material, n === 'RC_ScarfEnd'); else if (mm.userData.weave) weave(q.material, mm.userData.weave); S[n.slice(3)] = q; if (/^RC_(Cord|Bell|Scarf)/.test(n)) q.visible = false; if (n === 'RC_Whiskers') q.castShadow = false; }
     this.P = P; this.posedMesh = posedMesh; this.on = {}; this.worn = {};
     for (const n of ['RC_EyeL', 'RC_EyeR']) posedMesh(P[n], M.Eye.clone(), P[n].position.clone(), n).castShadow = false;
     for (const n of ['RC_EyeL', 'RC_EyeR']) posedMesh({ geometry: new THREE.SphereGeometry(0.0050, 12, 10).scale(1.15, 1, 0.5) }, new THREE.MeshBasicMaterial({ color: 0xfff6e6 }), P[n].position.clone().add(new THREE.Vector3(-0.0068, 0.0082, 0.0112)), 'glint').castShadow = false;
@@ -181,6 +182,8 @@ export class Raccoon {
   /** pleased with you */
   cheer() { this.hop = 1; this.nod = 1.6; this.eatT = Math.max(this.eatT, 2.6); }
   shake() { this.no = 1; }
+  /** seconds of talk */
+  speak(s) { this.talking = s; }
 
   update(dt) {
     const U = this.U, t = (this.t += dt); U.uBreath.value = Math.sin(t * 1.55) * 0.5 + 0.5 * Math.sin(t * 1.55 - 0.6) ** 3;
@@ -191,7 +194,10 @@ export class Raccoon {
     this.eatT -= dt; if (this.eatT < 0 && this.eat <= 0) { this.eat = 1; this.bitten = false; }
     let up = 0; if (this.eat > 0) { this.eat -= dt / 1.9; const k = 1 - Math.max(0, this.eat); up = k < 0.4 ? THREE.MathUtils.smoothstep(k, 0, 0.36) : k < 0.58 ? 1 : 1 - THREE.MathUtils.smoothstep(k, 0.58, 1); if (k > 0.42 && !this.bitten) { this.bitten = true; this.chewing = 3.4; this.chewSide = Math.random() < 0.5 ? 0 : 1; this.onCrumbs?.(); this.onChew?.(1); } if (this.eat <= 0) this.eatT = rand(5.5, 11); }
     this.chewing = Math.max(0, this.chewing - dt); const cw = Math.min(1, this.chewing * 1.6, (3.4 - this.chewing) * 3 + 0.2) * (this.chewing > 0 ? 1 : 0), beat = Math.sin(t * 11.5); if (this.chewing > 0.3 && beat > 0 && this._b <= 0) this.onChew?.(0); this._b = beat;
-    U.uChew.value = damp(U.uChew.value, cw * (0.72 + 0.28 * beat), 18, dt); U.uChewSide.value = damp(U.uChewSide.value, this.chewSide ?? 1, 5, dt); U.uGulp.value = damp(U.uGulp.value, this.eat > 0 && !this.bitten && up > 0.7 ? 1.5 : cw * (0.5 + 0.5 * beat) * 0.55, 16, dt);
+    U.uChew.value = damp(U.uChew.value, cw * (0.72 + 0.28 * beat), 18, dt); U.uChewSide.value = damp(U.uChewSide.value, this.chewSide ?? 1, 5, dt);
+    // the mouth: opens for the bite and snaps shut on it, grinds with the lips closed, then has a word to say about it
+    this.talking = Math.max(0, (this.talking || 0) - dt); const bite = this.eat > 0 && !this.bitten ? THREE.MathUtils.smoothstep(up, 0.45, 0.95) : 0, talk = this.talking > 0 ? Math.min(1, this.talking * 5) * (0.10 + 0.34 * Math.abs(Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1.1))) : 0;
+    U.uJaw.value = this.hold ?? damp(U.uJaw.value, Math.max(bite, talk, cw * (0.5 + 0.5 * beat) * 0.13, this.hop > 0.2 ? 0.34 : 0), bite > 0 || this.bitten && this.eat > 0.4 ? 26 : 17, dt); U.uJawX.value = damp(U.uJawX.value, cw * Math.sin(t * 11.5 - 0.9) * (this.chewSide ? 1 : -1), 16, dt);
     U.uHeadR.value.set(this.yaw + (this.no > 0 ? Math.sin(this.no * 16) * 0.16 * this.no : 0), this.pitch + up * 0.17 + (this.nod > 0 ? Math.sin(this.nod * 10) * 0.07 * Math.min(1, this.nod) : 0) + cw * beat * 0.012, this.yaw * -0.16 + Math.sin(t * 0.43) * 0.025 + (this.curious || 0) * 0.13);
     this.arms.rotation.x = -up * 0.47 - U.uBreath.value * 0.015 + this.pitch * 0.02; this.arms.position.y = 0.625 + up * 0.035 + U.uBreath.value * 0.004; this.arms.position.z = 0.03 + U.uBreath.value * 0.006 - up * 0.02;
     this.blinkT -= dt; if (this.blinkT < 0) { this.blink = 1; this.blinkT = Math.random() < 0.2 ? 0.28 : rand(2, 5.5); } this.blink = Math.max(0, this.blink - dt * 6.5); U.uBlink.value = Math.max(Math.sin(this.blink * Math.PI), up > 0.6 ? 1 : 0);

@@ -1,0 +1,14 @@
+"""The app's icon: Daifuku leaning out of an indigo enamel dish.   python3 tools/make_icon.py PORTRAIT.png DISH.png
+PORTRAIT: node tools/wardrobe/shoot.cjs 'looks=[{"jaw":0.36,"turn":-0.16}]&w=1000&h=1000&cols=1&zoom=1.32&aim=0.74&clear=1' PORTRAIT.png     DISH: the interface's chip_ink, rendered large"""
+import sys
+import numpy as np
+from PIL import Image, ImageFilter, ImageDraw, ImageEnhance
+N = 1024; him = Image.open(sys.argv[1]).convert('RGBA'); dish = Image.open(sys.argv[2]).convert('RGBA'); a = np.array(dish)[..., 3] > 235; ys, xs = np.where(a); dish = dish.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)).resize((900, 900), Image.LANCZOS)
+o = Image.new('RGBA', (N, N)); at = ((N - 900) // 2, N - 900 - 14); m = Image.new('L', (N, N)); m.paste(dish.getchannel('A'), at); sh = Image.new('RGBA', (N, N), (18, 8, 3, 0)); sh.putalpha(m.filter(ImageFilter.GaussianBlur(9)).point(lambda v: int(v * .55))); o.alpha_composite(sh, (0, 10)); o.alpha_composite(dish, at)
+k = 1.0; him = him.resize((int(1000 * k),) * 2, Image.LANCZOS); him = ImageEnhance.Contrast(ImageEnhance.Color(him).enhance(1.10)).enhance(1.05); lay = Image.new('RGBA', (N, N)); top = int(np.where((np.array(him)[..., 3] > 128).any(1))[0][0]); lay.paste(him, ((N - him.width) // 2 + 6, 96 - top))
+# below the middle he stays inside the rim; above it, ears and headband come out over the edge
+c = (N / 2, at[1] + 450); yy, xx = np.mgrid[0:N, 0:N]; r = np.hypot(xx - c[0], yy - c[1]); inn = np.clip((372 - r) / 2 + .5, 0, 1); A = np.array(lay).astype(np.float32); A[..., 3] *= (xx < 905) | (r < 374); out = (A[..., 3] > 90) & (r > 374);                       # (his tail would peep out on the right)
+rows = np.where(out.any(1))[0]; gap = [y for y in range(rows[0], N) if not out[y].any()]; cut = min(gap, key=lambda y: abs(y - 470)) if gap else 470; print('leaves the rim down to row', cut, 'still outside there', int(out[cut].sum())); free = np.clip((cut - yy) / 2 + .5, 0, 1); keep = np.maximum(inn, free); A[..., 3] *= keep; edge = np.clip((r - 310) / 62, 0, 1) * (1 - free); A[..., :3] *= (1 - .55 * edge ** 2)[..., None]; lay = Image.fromarray(A.astype(np.uint8), 'RGBA')
+drop = Image.new('RGBA', (N, N), (8, 8, 20, 0)); drop.putalpha(lay.getchannel('A').filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * .6))); D = np.array(drop).astype(np.float32); D[..., 3] *= np.clip((450 - r) / 3, 0, 1); o.alpha_composite(Image.fromarray(D.astype(np.uint8), 'RGBA'), (0, 12)); o.alpha_composite(lay)
+big = o.resize((512, 512), Image.LANCZOS); big.resize((256, 256), Image.LANCZOS).save('desktop/icon.png', optimize=True)
+sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]; ims = [o.resize((s, s), Image.LANCZOS).filter(ImageFilter.UnsharpMask(.6, 70 if s < 64 else 30, 0)) for s in sizes]; ims[-1].save('desktop/icon.ico', sizes=[(s, s) for s in sizes], append_images=ims[:-1]); ims[6].save('public/icon.png', optimize=True); o.save(sys.argv[3]) if len(sys.argv) > 3 else None

@@ -194,7 +194,7 @@ def star(name, iron=False):
     p.d = d; z = np.minimum(z, round_(d, 2.6, 7) + 22 * np.clip(1 - rad / (edge + 2), 0, 1)); p.lay(d, p.iron(1.3) if iron else p.brass(1.06, 0.30), ndi.gaussian_filter(z, 0.45 * p.g)); p.save()
 
 def rounds():
-    medal('chip', KOHIKI); medal('chip_now', RED); medal('chip_done', CELADON); medal('chip_honey', HONEYG); star('star'); star('star_off', True)
+    medal('chip', KOHIKI); medal('chip_now', RED); medal('chip_done', CELADON); medal('chip_honey', HONEYG); medal('chip_ink', (0.030, 0.052, 0.100))
     w = h = 90; p = Piece('check', w, h)
     d = raster(w, h, lambda dr, s, im: (dr.line([(21 * s, 48 * s), (38 * s, 65 * s), (71 * s, 25 * s)], fill=255, width=int(11 * s), joint='curve'), [dr.ellipse([(x - 5.5) * s, (y - 5.5) * s, (x + 5.5) * s, (y + 5.5) * s], fill=255) for x, y in ((21, 48), (38, 65), (71, 25))])); p.d = d; p.lay(d, p.brass(1.1, 0.28), round_(d, 5, 7)); p.save()
     # the marker: a turned brass knob with a drop of red enamel

@@ -3,7 +3,7 @@ import { url, icon } from './icons.js';
 /** Title menu: the name in biscuit letters, three iced biscuits to press, and a soap bubble that floats up to the skill sky. */
 const ITEMS = [
   { k: 'start', en: 'Start Cooking', tint: 'berry', ico: 'whiskicon' },
-  { k: 'decorate', en: 'Decorate & Customize', tint: 'honey', ico: 'pin' },
+  { k: 'decorate', en: 'Decorate & Customize', tint: 'honey', ico: 'g_iso' },
   { k: 'community', en: 'Community', tint: 'matcha', ico: 'dish_honey' },
 ];
 
