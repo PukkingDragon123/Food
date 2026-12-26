@@ -67,6 +67,7 @@ export class Layout {
       const c = f.getCenter(new V3()), root = new THREE.Group(); root.name = 'item_' + d.id; root.position.set(c.x, d.kind === 'small' ? f.min.y : 0, c.z); this.apt.root.add(root); root.updateMatrixWorld(true); for (const o of objs) root.attach(o);
       const pad = d.pad || 0; this._add(d.id, d, root, (f.max.x - f.min.x) / 2 + pad, (f.max.z - f.min.z) / 2 + pad, b.max.y - root.position.y);
     }
+    { const c = this.items.get('cushion_a'), t = this.items.get('lowtable'); if (c && t) this.put(c, t.x - 0.63, 0, t.z + 0.06, 0.09); }      // it was half under the bed
     this.fixed = []; for (const n of FIXED) { const o = all.get(n) || stems.get(n)?.[0]?.[1]; if (!o) continue; const b = new THREE.Box3().setFromObject(o, true); this.fixed.push({ n, q: [[b.max.x, b.max.z], [b.max.x, b.min.z], [b.min.x, b.min.z], [b.min.x, b.max.z]], y0: n === 'Table_Top' ? 0 : b.min.y < 0.95 ? 0 : b.min.y, y1: b.max.y, b }); }
     for (const it of this.items.values()) if (it.kind === 'small') it.sup = this._under(it);
     this.first = this.state();

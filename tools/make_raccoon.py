@@ -42,7 +42,7 @@ def body(P):
     y = P[..., 1]; return d + 0.0045 * np.exp(-((np.linalg.norm(P - np.array((0, 0.33, 0.36), f32), axis=-1)) / 0.02) ** 2) * 0 + 0 * y
 
 def tint(a, b, k): return a * (1 - k[..., None]) + np.array(b, f32) * k[..., None]
-GREY, UNDER, MASK, CREAM, DARK, RUST = (0.300, 0.232, 0.175), (0.62, 0.520, 0.405), (0.105, 0.058, 0.036), (0.90, 0.845, 0.745), (0.045, 0.030, 0.024), (0.38, 0.225, 0.125)
+GREY, UNDER, MASK, CREAM, DARK, RUST = (0.300, 0.232, 0.175), (0.62, 0.520, 0.405), (0.235, 0.140, 0.085), (0.92, 0.865, 0.765), (0.045, 0.030, 0.024), (0.38, 0.225, 0.125)
 def coat(v, n):
     x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; wob = noise(v, 9) * 0.012 + noise(v, 26, 1) * 0.006; c = np.tile(np.array(GREY, f32), (len(v), 1)); c = c * (1 + 0.16 * noise(v, 13, 2) + 0.10 * noise(v, 40, 1))[:, None]
     c = tint(c, RUST, 0.35 * sm(noise(v, 4, 1), 0.1, 1.2) * (y < 0.8)); c = tint(c, UNDER, sm(n[:, 2] * 0.75 - x * 1.1 + 0.05, -0.05, 0.42) * (1 - sm(y, 0.66, 0.78)))

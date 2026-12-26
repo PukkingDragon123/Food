@@ -28,7 +28,7 @@ def tube(name, C, r, m, close=False, seg=8, squash=1.0):
     T /= np.linalg.norm(T, axis=-1, keepdims=True); up = np.array((0.02, -1, 0.05)) if not close else None; V = []; r = np.broadcast_to(r, (n,))
     for i in range(n):
         ref = up if up is not None else np.array((0, 0, 1.0)); a = np.cross(T[i], ref); a /= np.linalg.norm(a); b = np.cross(a, T[i]); k = np.linspace(0, 2 * np.pi, seg, endpoint=False); V.append(P[i] + r[i] * (np.cos(k)[:, None] * a + np.sin(k)[:, None] * b * squash))
-    V = np.concatenate(V); F = [(i * seg + j, i * seg + (j + 1) % seg, ((i + 1) % n) * seg + (j + 1) % seg, ((i + 1) % n) * seg + j) for i in range(n if close else n - 1) for j in range(seg)]; return mesh(name, V, F, m, conv=False)
+    V = np.concatenate(V); F = [(i * seg + j, ((i + 1) % n) * seg + j, ((i + 1) % n) * seg + (j + 1) % seg, i * seg + (j + 1) % seg) for i in range(n if close else n - 1) for j in range(seg)]; return mesh(name, V, F, m, conv=False)
 body = part('body', FUR); arm = part('arm', FUR); tail = part('tail', FUR); part('nose', NOSE); part('cake', CAKE); part('bean', BEAN)
 def cloth(name, k, m, t):
     o = mesh(name, D[k + '_v'], D[k + '_f'], m, None, D[k + '_uv']); s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = t; s.offset = 1; s.use_even_offset = True; b = o.modifiers.new('b', 'BEVEL'); b.width = t * 0.35; b.segments = 2; b.limit_method = 'ANGLE'; b.angle_limit = 1.0; return o
@@ -52,7 +52,7 @@ i0 = int(n * 0.085); k0 = C[i0] + DR[i0] * 0.022; tg = C[(i0 + 3) % n] - C[i0]; 
 a = np.linspace(0, 2 * np.pi, 34); kn = k0 + tg[None] * (0.026 * np.sin(a))[:, None] * 0.85 + up * (0.030 * np.cos(a))[:, None] + DR[i0] * (0.015 * np.sin(2 * a) + 0.008)[:, None]; tube('RC_Knot', kn[:-1], 0.0165, COT, True, 12)
 for s, m, dx in ((1, COT, 0.030), (-1, RED, -0.008)):
     q = np.linspace(0, 1, 16)[:, None]; end = k0 + DR[i0] * 0.018 + tg * (s * 0.012 + dx * q) + up * (0.012 + 0.080 * q - 0.045 * q * q * (1.5 - s * 0.5)) + DR[i0] * (0.034 * q); tube('RC_KnotEnd' + ('A' if s > 0 else 'B'), end, (0.0125 + 0.007 * q[:, 0]) * np.where(q[:, 0] > 0.97, 0.75, 1), m, False, 12, 0.42)
-x = np.linspace(-1, 1, len(D['mouth_c'])); tube('RC_Mouth', D['mouth_c'] + np.array((0, 0, 0.0012)), 0.0052 * (1 - 0.55 * np.abs(x) ** 3), INK); tube('RC_Seam', D['seam_c'] + np.array((0, 0, 0.0004)), 0.0030, INK)
+x = np.linspace(-1, 1, len(D['mouth_c'])); tube('RC_Mouth', D['mouth_c'] + np.array((0, 0, 0.0030)), 0.0052 * (1 - 0.55 * np.abs(x) ** 3), INK); tube('RC_Seam', D['seam_c'] + np.array((0, 0, 0.0004)), 0.0030, INK)
 for i, p in enumerate(D['eyes']):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=18, radius=0.0215); o = bpy.context.object; o.name = 'RC_Eye' + 'LR'[i]; o.scale = (1, 0.62, 1.10); bpy.ops.object.transform_apply(scale=True); bpy.ops.object.shade_smooth(); o.data.materials.append(EYE); o.location = Z((p + np.array((0, 0, 0.004)))[None])[0].tolist()
 for o in bpy.data.objects: o.select_set(True)

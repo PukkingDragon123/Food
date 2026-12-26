@@ -12,15 +12,15 @@ from craft import jitter
 WHAT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else 'stall'
 reset(); R = np.random.default_rng(7)
 M = dict(post=mat('StallPost', tex='oak_veneer_01', normal=0.9, tint=(0.36, 0.22, 0.14)), board=mat('StallBoard', tex='oak_veneer_02', normal=0.9, tint=(0.50, 0.33, 0.21)), pale=mat('StallPale', tex='white_oak_veneer', normal=0.8, tint=(0.80, 0.62, 0.42)), top=mat('StallTop', tex='oak_veneer_01', normal=0.8, tint=(0.62, 0.40, 0.25)), back=mat('StallBack', tex='oak_veneer_01', normal=0.9, tint=(0.24, 0.15, 0.10)),
-         noren=mat('StallNoren', tex='rough_linen', normal=1.0, tint=(0.085, 0.130, 0.260)), white=mat('StallWhite', tex='rough_linen', normal=1.0, tint=(0.92, 0.87, 0.76)), red=mat('StallRed', tex='rough_linen', normal=1.0, tint=(0.56, 0.10, 0.07)), paper=mat('StallPaper', (0.96, 0.86, 0.66), 0.9), rib=mat('Bamboo', (0.42, 0.29, 0.16), 0.6), lac=mat('StallLacquer', (0.028, 0.018, 0.015), 0.32, coat=0.4, coat_rough=0.2), brass=mat('StallBrass', tex='metal_brushed', normal=0.4, tint=(0.80, 0.56, 0.24), metal=1.0), iron=mat('StallIron', (0.05, 0.045, 0.042), 0.55, 0.9), rope=mat('StallRope', (0.52, 0.38, 0.21), 0.95), washi=mat('StallWashi', (0.90, 0.84, 0.70), 0.95), bulb=mat('BulbWarm', (1, 0.9, 0.7), 0.3, emission=(1.0, 0.72, 0.40), emit_strength=6.0), wall=mat('Wall', (0.93, 0.89, 0.80), 0.9))
+         noren=mat('StallNoren', tex='rough_linen', normal=1.0, tint=(0.050, 0.080, 0.185)), white=mat('StallWhite', tex='rough_linen', normal=1.0, tint=(0.92, 0.87, 0.76)), red=mat('StallRed', tex='rough_linen', normal=1.0, tint=(0.56, 0.10, 0.07)), paper=mat('StallPaper', (0.96, 0.86, 0.66), 0.9), rib=mat('Bamboo', (0.42, 0.29, 0.16), 0.6), lac=mat('StallLacquer', (0.028, 0.018, 0.015), 0.32, coat=0.4, coat_rough=0.2), brass=mat('StallBrass', tex='metal_brushed', normal=0.4, tint=(0.80, 0.56, 0.24), metal=1.0), iron=mat('StallIron', (0.05, 0.045, 0.042), 0.55, 0.9), rope=mat('StallRope', (0.52, 0.38, 0.21), 0.95), washi=mat('StallWashi', (0.90, 0.84, 0.70), 0.95), bulb=mat('BulbWarm', (1, 0.9, 0.7), 0.3, emission=(1.0, 0.72, 0.40), emit_strength=6.0), wall=mat('Wall', (0.93, 0.89, 0.80), 0.9))
 
-def grid(name, fn, nu, nv, m, uv=None, thick=0, smooth=True):
+def grid(name, fn, nu, nv, m, uv=None, thick=0, smooth=True, flip=False):
     """a sheet from a function (u, v) -> point; uv in metres"""
     bm = bmesh.new(); L = bm.loops.layers.uv.new('UVMap'); P = [[bm.verts.new(fn(i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
     for j in range(nv):
         for i in range(nu):
-            f = bm.faces.new((P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i])); f.smooth = smooth
-            for l, (a, b) in zip(f.loops, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))): l[L].uv = uv(a / nu, b / nv) if uv else (a / nu, b / nv)
+            q = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)); q = q[::-1] if flip else q; f = bm.faces.new([P[b][a] for a, b in q]); f.smooth = smooth
+            for l, (a, b) in zip(f.loops, q): l[L].uv = uv(a / nu, b / nv) if uv else (a / nu, b / nv)
     o = mesh_obj(name, bm); 
     if m: o.data.materials.append(m)
     if thick: solidify(o, thick, 0); apply_mods(o)
@@ -34,17 +34,18 @@ def plank(name, a, b, w, t, m, up=(0, 0, 1), wear=1.0, cup=0.0):
         if y == 1 and x == 1: prof += [(w / 2 * (1 - 2 * q / 6) , t / 2) for q in range(1, 6)]
     c = len(prof); bm = bmesh.new(); UV = bm.loops.layers.uv.new('UVMap'); rings = []; per = [0]
     for i in range(c): p, q = prof[i], prof[(i + 1) % c]; per.append(per[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+    ds = sorted({0, 0.0012, 0.0035, 0.007, L, L - 0.0012, L - 0.0035, L - 0.007, *[0.012 + (L - 0.024) * k / n for k in range(n + 1)]}); n = len(ds) - 1
     for i in range(n + 1):
-        q = i / n; r = []; end = 1 - 0.010 / max(w, 0.02) * (i in (0, n)) * 2
+        q = ds[i] / L; r = []; h = min(ds[i], L - ds[i]) / 0.007; ins = 0.0055 * (1 - math.sqrt(max(0, 1 - (1 - h) ** 2))) if h < 1 else 0; ex, ey = 1 - 2 * ins / w, 1 - 1.3 * ins / t
         for (x, y) in prof:
             f = noise.noise(Vector((q * L * 3.1, x * 9, s))) * 0.0022 + noise.noise(Vector((q * L * 17, x * 30, s + 5 + y * 40))) * 0.0009; edge = max(0, abs(x) / (w / 2) - 0.75) * 4; bite = max(0, noise.noise(Vector((q * L * 9, s * 2, x * 3))) - 0.25) * 0.012 * edge * wear
-            p = a + d * (q * L + noise.noise(Vector((x * 25, y * 25, s))) * 0.003 * (i in (0, n))) + sd * (x * end + noise.noise(Vector((q * L * 1.3, s, 1))) * 0.003) + up * (y * end + f * wear + cup * (1 - (2 * x / w) ** 2) - bite * (1 if y > 0 else -1) + noise.noise(Vector((q * L * 0.9, s, 7))) * 0.0025); r.append(bm.verts.new(p))
+            p = a + d * (q * L + noise.noise(Vector((x * 25, y * 25, s))) * 0.003 * (i in (0, n))) + sd * (x * ex + noise.noise(Vector((q * L * 1.3, s, 1))) * 0.003) + up * (y * ey + f * wear + cup * (1 - (2 * x / w) ** 2) - bite * (1 if y > 0 else -1) + noise.noise(Vector((q * L * 0.9, s, 7))) * 0.0025); r.append(bm.verts.new(p))
         rings.append(r)
     ou, ov = R.uniform(0, 5), R.uniform(0, 5)
     for i in range(n):
         for j in range(c):
             j2 = (j + 1) % c; f = bm.faces.new((rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j])); f.smooth = True
-            for l, (u, v) in zip(f.loops, ((per[j], i), (per[j + 1], i), (per[j + 1], i + 1), (per[j], i + 1))): l[UV].uv = (ou + u * 1.6, ov + v / n * L * 0.9)
+            for l, (u, v) in zip(f.loops, ((per[j], i), (per[j + 1], i), (per[j + 1], i + 1), (per[j], i + 1))): l[UV].uv = (ou + u * 1.6, ov + ds[v] * 0.9)
     for r in (rings[0][::-1], rings[-1]):
         f = bm.faces.new(r)
         for l in f.loops: co = l.vert.co; l[UV].uv = (ou + co.dot(sd) * 1.6, ov + co.dot(up) * 1.6)
@@ -104,8 +105,8 @@ if WHAT == 'stall':
     for i in range(5):
         x0 = -1.15 + i * W
         def f(u, v, o=0.0, i=i, x0=x0): a = u * W * 0.985; sw = math.sin(u * 7 + i * 2.1) * 0.011 * (0.25 + v) + math.sin(u * 17 + i) * 0.004 * v + 0.035 * v * v * math.sin(i * 1.7 + 0.4); return (x0 + a + 0.010 * v * math.sin(i * 2.3), -0.452 - 0.013 + sw - o, 1.945 - v * 0.315 + 0.006 * math.sin(u * 5 + i) * v)
-        grid(f'Noren{i}', f, 34, 24, M['noren'], uv=lambda u, v, i=i: (i * 0.7 + u * W * 2.4, -v * 0.31 * 2.4), thick=0.0022)
-        grid(f'NorenLine{i}', lambda u, v, f=f: f(u, 0.86 + v * 0.055, 0.0021), 34, 2, M['white'], uv=lambda u, v: (u * W * 2.4, v * 0.04))
+        grid(f'Noren{i}', f, 34, 24, M['noren'], uv=lambda u, v, i=i: (i * 0.7 + u * W * 2.4, -v * 0.31 * 2.4), thick=0.0022, flip=True)
+        grid(f'NorenLine{i}', lambda u, v, f=f: f(u, 0.86 + v * 0.055, 0.0021), 34, 2, M['white'], uv=lambda u, v: (u * W * 2.4, v * 0.04), flip=True)
         def disc(u, v, f=f): r = v * 0.29; a = u * math.tau; return f(0.5 + r * math.cos(a) * 0.62, 0.45 + r * math.sin(a) * 0.90, 0.0021)
         if i % 2 == 0: grid(f'NorenMoon{i}', disc, 40, 8, M['white'], uv=lambda u, v: (0.5 + v * 0.2 * math.cos(u * math.tau), 0.5 + v * 0.2 * math.sin(u * math.tau)))
         for k in range(3): cx = x0 + W * (0.12 + 0.38 * k); grid('NorenLoop', lambda u, v, cx=cx: (cx - 0.016 + v * 0.032, -0.452 - 0.0165 * math.cos(u * math.tau), 1.955 + 0.0165 * math.sin(u * math.tau) - 0.004), 18, 1, M['noren'], thick=0.0018)
@@ -117,11 +118,12 @@ if WHAT == 'stall':
     for a in (('book_encyclopedia_set_01', (-0.86, 0.96, 1.063), 0.05, 0.20), ('mantel_clock_01', (-0.42, 0.96, 1.063), 0.06, 0.21), ('ceramic_vase_02', (0.80, 0.98, 1.063), 0.4, 0.27), ('ceramic_vase_04', (0.98, 0.94, 1.063), 0.9, 0.19), ('boombox', (-0.82, 0.97, 1.443), 0.03, 0.20), ('alarm_clock_01', (-0.40, 0.93, 1.443), -0.25, 0.125), ('concrete_cat_statue', (-0.20, 0.95, 1.443), 0.35, 0.21), ('vintage_oil_lamp', (0.84, 0.95, 1.443), 0, 0.31), ('modified_thermos', (1.03, 0.96, 1.443), 1.0, 0.26), ('Camera_01', (0.60, 0.92, 1.443), -0.30, 0.095), ('wicker_basket_02', (-0.85, 0.97, 1.813), 0.2, 0.20), ('wooden_bowl_01', (-0.44, 0.96, 1.813), 0.6, 0.085), ('jug_01', (0.62, 0.96, 1.813), 0.7, 0.21), ('metal_jug', (0.92, 0.95, 1.813), 2.4, 0.22), ('rubber_duck_toy', (-0.60, 0.90, 1.063), 0.5, 0.075), ('carved_wooden_elephant', (0.42, 0.93, 1.443), 0.9, 0.12)): ph(a[0], a[1], a[2], a[3])
     ph('wooden_lantern_01', (1.02, -0.20, Z0), 0.5, 0.30)
     # what he is really selling: whatever he has not finished yet
-    ph('croissant', (0.66, -0.30, Z0 + 0.004), 0.5, 0.050); ph('croissant', (0.74, -0.215, Z0 + 0.004), 2.3, 0.048); ph('carrot_cake', (0.84, -0.33, Z0 + 0.003), -0.4, 0.085); ph('strawberry_chocolate_cake', (-0.92, -0.22, Z0 + 0.003), 0.3, 0.115); ph('food_apple_01', (-1.13, -0.31, Z0), 0.2, 0.070); ph('food_pears_asian_01', (-1.08, -0.38, Z0), 1.2, 0.075); ph('brass_pot_01', (-1.06, 0.55, 0.92), 0.4, 0.20)
+    ph('croissant', (0.66, -0.30, Z0 + 0.004), 0.5, 0.050); ph('croissant', (0.74, -0.215, Z0 + 0.004), 2.3, 0.048); ph('carrot_cake', (0.84, -0.33, Z0 + 0.003), -0.4, 0.085); ph('strawberry_chocolate_cake', (-0.92, -0.22, Z0 + 0.003), 0.3, 0.115); ph('food_apple_01', (-1.13, -0.31, Z0), 0.2, 0.070); ph('food_pears_asian_01', (-1.08, -0.38, Z0), 1.2, 0.075); [plank(f'Side{k}', (-1.20, 0.50 + 0.155 * k, 0.845), (-0.34, 0.50 + 0.155 * k, 0.845), 0.15, 0.028, M['board'], wear=1.2) for k in range(2)]; [plank('SideLeg', (sx, 0.58, 0), (sx, 0.58, 0.83), 0.06, 0.05, M['post'], up=(0, -1, 0)) for sx in (-1.12, -0.42)]; ph('brass_pot_01', (-0.98, 0.58, 0.860), 0.4, 0.22); ph('wicker_basket_01', (-0.58, 0.58, 0.860), 0.25, 0.115)
     # crates he stands on, sacks and jars behind him
-    ph('wooden_crate_01', (0.30, 0.34, 0.0), 0.06, 0.40); plank('Step', (0.02, 0.34, 0.545), (0.58, 0.34, 0.545), 0.44, 0.03, M['board']); ph('wicker_basket_01', (-0.62, 0.62, 0.62), 0.5, 0.30)
+    ph('wooden_crate_01', (0.30, 0.34, 0.0), 0.06, 0.40); plank('Step', (0.02, 0.34, 0.545), (0.58, 0.34, 0.545), 0.44, 0.03, M['board'])
     # paper strips with nothing for sale on them yet, stuck along the shelf edge, curling
-    for i, (px, z) in enumerate(((-1.02, 1.36), (-0.64, 1.37), (0.98, 1.35), (0.70, 1.73), (-0.98, 1.74))): grid(f'Strip{i}', lambda u, v, px=px, z=z, i=i: (px + (u - 0.5) * 0.062, 0.848 - 0.018 * v * v * (1 + 0.5 * math.sin(i)) - 0.004 * math.sin(u * 3.1), z + 0.055 - v * 0.17), 5, 10, M['washi'], thick=0.0004)
+    im = bpy.data.materials.new('StallStrips'); im.use_nodes = True; tn = im.node_tree.nodes.new('ShaderNodeTexImage'); tn.image = bpy.data.images.load(os.environ['STRIPS']); im.node_tree.links.new(tn.outputs[0], im.node_tree.nodes['Principled BSDF'].inputs['Base Color']); im.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.95
+    for i, (px, z) in enumerate(((-1.02, 1.36), (-0.64, 1.37), (0.98, 1.35), (0.70, 1.73), (-0.98, 1.74))): grid(f'Strip{i}', lambda u, v, px=px, z=z, i=i: (px + (u - 0.5) * 0.062, 0.848 - 0.018 * v * v * (1 + 0.5 * math.sin(i)) - 0.004 * math.sin(u * 3.1), z + 0.055 - v * 0.17), 5, 10, im, uv=lambda u, v, i=i: ((i + u) / 5, 1 - v), flip=True)
     # a garland of small bulbs along the beam
     pts = [(-1.24 + 2.48 * q, -0.47 - 0.01 * math.sin(q * 9), 2.00 - 0.085 * (1 - (((q * 4) % 1) * 2 - 1) ** 2)) for q in np.linspace(0, 1, 90)]; tube('Flex', pts, 0.0026, M['lac'], res=2)
     for i in range(3, 90, 11): p = pts[i]; lathe('FlexCap', [(0, 0), (0.0075, 0), (0.0085, -0.004), (0.0080, -0.020), (0, -0.020)], p, M['lac'], steps=14); lathe('FlexBulb', [(0, 0), (0.0060, -0.001), (0.0125, -0.014), (0.0130, -0.024), (0.0080, -0.034), (0, -0.0365)], (p[0], p[1], p[2] - 0.019), M['bulb'], steps=16)
@@ -130,7 +132,8 @@ else:
     # the tool wall: a walnut board on warm plaster, brass rail and hooks, a deep maple bench under it
     grid('Wall', lambda u, v: (-1.7 + u * 3.4, 0.30 + 0.004 * noise.noise(Vector((u * 9, v * 7, 1))), 0.4 + v * 2.2), 80, 56, M['wall'], uv=lambda u, v: (u * 3.4, v * 2.2))
     x = -0.93
-    for i, w in enumerate((0.31, 0.34, 0.28, 0.33, 0.30, 0.30)): plank(f'Panel{i}', (x + w / 2, 0.275, 1.045), (x + w / 2, 0.275, 1.925), w - 0.003, 0.026, M['post'], up=(0, -1, 0)); x += w
+    for zz in (1.12, 1.85): plank('Batten', (-0.92, 0.291, zz), (0.92, 0.291, zz), 0.07, 0.012, M['post'], up=(0, -1, 0))
+    for i, w in enumerate((0.31, 0.34, 0.28, 0.33, 0.30, 0.30)): plank(f'Panel{i}', (x + w / 2, 0.275, 1.045 + 0.004 * math.sin(i * 2.3)), (x + w / 2, 0.275, 1.925), w - 0.0015, 0.026, M['post'], up=(0, -1, 0)); x += w
     plank('Panel_Cap', (-0.97, 0.262, 1.937), (0.97, 0.262, 1.937), 0.070, 0.026, M['post']); plank('Ledge', (-0.95, 0.205, 1.325), (0.95, 0.205, 1.325), 0.135, 0.024, M['pale'], wear=1.2)
     for i, (y, w) in enumerate(((-0.26, 0.20), (-0.055, 0.20), (0.15, 0.205))): plank(f'Bench{i}', (-1.7, y, 0.90), (1.7, y, 0.90), w, 0.045, M['pale'], wear=1.2, cup=0.001)
     plank('Bench_Lip', (-1.7, -0.368, 0.872), (1.7, -0.368, 0.872), 0.085, 0.020, M['pale'], up=(0, -1, 0))
@@ -139,6 +142,6 @@ else:
     for i, sx in enumerate((-0.72, -0.50, -0.14, 0.10, 0.52, 0.74)): tube(f'Hook{i}', [(sx, 0.205 + 0.0095 * math.cos(a), 1.800 + 0.0095 * math.sin(a)) for a in np.linspace(-0.5, 3.4, 12)] + [(sx, 0.194, 1.780), (sx, 0.194, 1.755), (sx, 0.190, 1.741), (sx, 0.180, 1.735), (sx, 0.170, 1.741), (sx, 0.167, 1.752)], 0.0024, M['brass'], res=4)
     for sx in (-0.70, 0.70): tube('Ledge_Bracket', [(sx, 0.258, 1.215), (sx, 0.250, 1.262), (sx, 0.205, 1.303), (sx, 0.150, 1.311)], 0.0050, M['brass'], res=8)
     ph('potted_plant_04', (1.22, 0.10, 0.9225), 0.4, 0.36); ph('ceramic_vase_02', (-1.20, 0.12, 0.9225), 0.2, 0.26); ph('oil_tin', (-1.02, 0.03, 0.9225), 0.5, 0.15) if False else None
-    ph('wooden_bowl_02', (0.80, 0.20, 1.3385), 0.3, 0.075); ph('periwinkle_plant', (-0.84, 0.205, 1.3385), 0.3, 0.13)
+    ph('wooden_bowl_02', (0.80, 0.20, 1.3385), 0.3, 0.075); ph('potted_plant_04', (-0.80, 0.205, 1.3385), 0.3, 0.17)
     for nm, loc in (('Slot_whisk', (-0.50, 0.168, 1.741)), ('Slot_spatula', (-0.14, 0.168, 1.741)), ('Slot_knife', (0.10, 0.168, 1.741)), ('Slot_cutter', (0.52, 0.168, 1.741)), ('Slot_board', (0.52, 0.165, 0.9225)), ('Slot_bowl', (-0.05, -0.05, 0.9225)), ('Slot_pin', (-0.48, 0.02, 0.9225))): empty(nm, loc)
 name = {'stall': 'stall', 'shelf': 'toolshelf'}[WHAT]; out = os.path.join(ROOT, 'public/assets/models', name + '.glb'); export_glb(out); print('SET', name, len(bpy.data.objects), 'objects', os.path.getsize(out) // 1024, 'KB', flush=True)

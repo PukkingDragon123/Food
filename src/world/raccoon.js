@@ -68,10 +68,10 @@ function furry(sh, U, h) {
         vec3 f = fract(cp) - .5 - (vec3(fh(cell + 3.1), fh(cell + 7.7), fh(cell + 1.3)) - .5) * .5;
         float len = (.42 + .58 * rnd) * (.60 + .55 * tuft) * (.78 + .34 * tuft2), k = vH / len; if (k > 1.) discard;
         float r = mix(.36, .50, fh(cell + 5.5)) * (1. - .75 * k * k), a = 1. - smoothstep(r * .45, r, length(f)); if (a < .03) discard;
-        diffuseColor.a = a * (1. - .55 * k * k);
+        diffuseColor.a = a * (1. - .55 * k * k) * smoothstep(.003, .013, vFur);
         // dense shade at the skin, light on the tips; now and then a pale guard hair
         float guard = step(.90, fh(cell + 11.3)) * step(.45, k);
-        diffuseColor.rgb *= mix(vec3(.34, .29, .26), vec3(1.34, 1.30, 1.22), pow(vH, .75)) * (.84 + .32 * fh(cell + 9.2)) * (.86 + .28 * tuft); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .79, .68), guard * .45);
+        diffuseColor.rgb *= mix(vec3(.50, .45, .42), vec3(1.36, 1.33, 1.27), pow(vH, .75)) * (.84 + .32 * fh(cell + 9.2)) * (.86 + .28 * tuft); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .79, .68), guard * .20);
       }`);
 }
 
@@ -82,13 +82,13 @@ export class Raccoon {
     const g = await loadGLTF('/assets/models/raccoon.glb'), P = {}; g.scene.traverse((o) => { if (o.isMesh) P[o.name] = o; });
     const v = (x) => ({ value: x }), U = this.U = { uBreath: v(0), uChew: v(0), uChewSide: v(1), uGulp: v(0), uProud: v(0), uSquash: v(0), uHeadR: v(new THREE.Vector3()), uBlink: v(0) }, zero = new THREE.Vector3(), lite = this.engine.lite, N = lite ? 9 : 20;
     this.inner = new THREE.Group(); this.root.add(this.inner); this.shells = [];
-    const skinM = () => new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x9a8a7c, roughness: 0.95 }), shade = (m, at, key) => { m.onBeforeCompile = (sh) => pose(sh, U, at); m.customProgramCacheKey = () => 'rc' + key; return m; };
+    const skinM = () => new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xcbbcac, roughness: 0.95 }), shade = (m, at, key) => { m.onBeforeCompile = (sh) => pose(sh, U, at); m.customProgramCacheKey = () => 'rc' + key; return m; };
     const posedMesh = (o, m, at = zero, key = '') => { const q = new THREE.Mesh(o.geometry, shade(m, at, key)); q.position.copy(at); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; q.customDepthMaterial = shade(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), at, 'd' + key); this.inner.add(q); return q; };
     const shells = (geo, parent, rigid) => { const UU = { ...U, uRigid: v(rigid) }; for (let i = 1; i <= N; i++) { const h = i / N, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, transparent: true, depthWrite: i < N * 0.5, envMapIntensity: 0.8 }); m.onBeforeCompile = (sh) => furry(sh, UU, h); m.customProgramCacheKey = () => 'rcfur' + (rigid ? 1 : 0); const s = new THREE.Mesh(geo, m); s.renderOrder = 4 + i; s.frustumCulled = false; s.receiveShadow = true; parent.add(s); this.shells.push(s); } };
     posedMesh(P.RC_Body, skinM()); shells(P.RC_Body.geometry, this.inner, false);
     const M = {
       Nose: new THREE.MeshPhysicalMaterial({ color: 0x17110f, roughness: 0.36, clearcoat: 0.6, clearcoatRoughness: 0.25 }), Mouth: new THREE.MeshStandardMaterial({ color: 0x3a1a12, roughness: 0.6 }), Eye: new THREE.MeshPhysicalMaterial({ color: 0x040303, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.7 }),
-      Indigo: cloth(0x2b3f6b, 210), Cotton: cloth(0xeee2c8, 260), Red: cloth(0xa2362a, 260),
+      Indigo: cloth(0x263a66, 420), Cotton: cloth(0xeee2c8, 460), Red: cloth(0xa2362a, 460),
     };
     for (const [n, m] of [['RC_Nose', 'Nose'], ['RC_Mouth', 'Mouth'], ['RC_Seam', 'Mouth'], ['RC_Apron', 'Indigo'], ['RC_Pocket', 'Indigo'], ['RC_Stitches', 'Cotton'], ['RC_BandA', 'Cotton'], ['RC_BandB', 'Red'], ['RC_Knot', 'Cotton'], ['RC_KnotEndA', 'Cotton'], ['RC_KnotEndB', 'Red']]) if (P[n]) { const mm = M[m].clone(); mm.userData.weave = M[m].userData.weave; const q = posedMesh(P[n], mm, zero, m + (mm.userData.weave || '')); if (mm.userData.weave) weave(q.material, mm.userData.weave); }
     for (const n of ['RC_EyeL', 'RC_EyeR']) posedMesh(P[n], M.Eye.clone(), P[n].position.clone(), n).castShadow = false;
