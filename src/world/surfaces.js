@@ -61,6 +61,9 @@ const F = {
   foil:    { layer: 'smudge', s: 9, k: 0.12, bump: 0.05, rough: [0.34, 0.16], wash: 0.2, edge: [0, 0.5] },
   chrome:  { layer: 'smudge', s: 6, k: 0.4, bump: 0.06, rough: [0.2, 0.22], wash: 0.15, edge: [0, 0.4] },
   brass:   { layer: 'smudge', s: 5, k: 1, bump: 0.2, rough: [0.42, 0.3], wash: 0.9, edge: [0, 0.8] },
+  // a pancake that is somebody's hand: fine lace on top, pores where it is pale
+  sponge:  { layer: 'plaster', s: 11, k: 0.35, bump: 0.42, rough: [0.60, 0.16], wash: 0.35, edge: [0, 0.35], tint: [1.0, 0.985, 0.95] },
+  indigo:  { layer: 'cloth', s: 8.5, k: 1.0, bump: 0.95, rough: [0.94, 0.05], wash: 0.75, edge: [0.9, 0.5], chip: [0.42, 0.50, 0.66], tint: [1.25, 1.22, 1.15] },
   cloth:   { layer: 'cloth', s: 5.5, k: 0.85, bump: 0.7, rough: [0.94, 0.05], wash: 0.6, edge: [0.4, 0.4] },
   // handmade tiles: each one its own batch of glaze, not quite flat, not quite square to its neighbour
   tile:    { layer: 'wash', s: 3, k: 0.45, bump: 0.2, rough: [0.22, 0.2], wash: 0.5, edge: [0.35, 0.9], chip: [0.66, 0.48, 0.33], cell: true },

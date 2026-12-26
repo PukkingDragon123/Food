@@ -253,8 +253,8 @@ export class CookieSession {
   // ------------------------------------------------------------------ phases: gather
   holdBasket() {
     const b = this.k.p.Basket, cam = this.game.engine.camera;
-    const pose = () => ({ pos: cam.localToWorld(new THREE.Vector3(0.2, -0.36, -0.62)),
-      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.62, -0.25, 0.04))) });
+    const pose = () => ({ pos: cam.localToWorld(new THREE.Vector3(-0.27, -0.43, -0.66)),
+      quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.60, 0.28, -0.04))) });
     this.basketSlots = [];
     return arc(b, pose, { dur: 0.9, height: 0.25, squash: 0 }).then(() => {
       cam.attach(b);

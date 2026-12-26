@@ -39,7 +39,10 @@ const _q = new THREE.Quaternion();
  * {pos, quat} so the target can move (e.g. a basket held by the camera). Lands with a soft squash.
  * The object is re-parented to the scene root for the flight; callers attach() it where it lands.
  */
+/** Told about everything that is picked up or put somewhere (play/hands.js listens). */
+export const moving = { on: null };
 export function arc(obj, to, { dur = 0.7, height = 0.12, spin = 0, squash = 0.07, onLand } = {}) {
+  moving.on?.(obj, dur);
   obj.userData.body?.free();                  // physics lets go of what a hand takes
   obj.updateMatrixWorld(true);
   const p0 = obj.getWorldPosition(new THREE.Vector3());

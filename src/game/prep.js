@@ -262,7 +262,7 @@ export async function phaseEgg(s) {
     if (!eggs.length) { for (const o of Object.values(pack.parts)) if (o.userData.egg != null) o.visible = true; eggs = Object.values(pack.parts).filter((o) => o.userData.egg != null); s.say('Neighbour lent us a new pack. Do not tell them why.', 'お隣さんが新しいのくれた。理由は秘密'); }
     const egg = eggs[eggs.length - 1], held = new THREE.Group();
     s.k.scene.add(held); egg.getWorldPosition(held.position);
-    const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false;
+    const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false; s.game.hands?.keep(held, 'Egg');
     await arc(held, { pos: above, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)) }, { dur: 0.75, height: 0.08, squash: 0 });
     h = s.hint('click on the amber, or flick it down', 'こはく色で、コンッ', () => held.position, { offset: [-60, 96] });
     const dial = new EggDial(s.ov, s.game.engine, () => C.clone().add(new THREE.Vector3(-0.02, 0.09, 0)));
@@ -317,7 +317,7 @@ export async function phaseEgg(s) {
     const rough = out.how !== 'crack';
     s.audio.play('egg_crack', { vol: rough ? 1 : 0.8, rate: rough ? 0.9 : 1 }); s.game.rig.shake(rough ? 0.008 : 0.004);
     const [top, bot] = Bowl.shellHalves(em); if (rough) shards = Bowl.shards(em, 3 + Math.min(3, Math.floor(out.v)));
-    held.remove(em); held.add(top, bot);
+    held.remove(em); held.add(top, bot); s.game.hands?.keep(held, 'Shell');
     const part = (k) => { top.rotation.z = k * 0.9; top.position.set(-k * 0.012, k * 0.012, 0); bot.rotation.z = -k * 0.7; bot.position.set(k * 0.014, -k * 0.004, 0); };
     if (!rough) await pullOpen(s, held, part);
     dial.open(); setTimeout(() => dial.remove(), 900);
@@ -333,7 +333,7 @@ export async function phaseEgg(s) {
       const p0 = f.position.clone(), q0 = f.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.9, Math.random() * 6, (Math.random() - 0.5) * 0.9));
       tween(0.3 + i * 0.05, (k) => { f.position.lerpVectors(p0, w, k); f.quaternion.slerpQuaternions(q0, q1, k); }, ease.in);
     });
-    await arc(held, { pos: shellSpot.clone().add(new THREE.Vector3(0, 0.012, 0)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.2, 0.15)) }, { dur: 0.8, height: 0.08, squash: 0.05 });
+    await arc(held, { pos: shellSpot.clone().add(new THREE.Vector3(0, 0.012, 0)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1.2, 0.15)) }, { dur: 0.8, height: 0.08, squash: 0.05 }); s.game.hands?.drop(held);
     break;
   }
   if (shards.length) {

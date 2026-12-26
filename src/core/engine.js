@@ -38,7 +38,7 @@ export class Engine {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.02, 80);
     this.timer = new THREE.Timer();
-    this.updaters = new Set();
+    this.updaters = new Set(); this.late = new Set();          // late: runs when everything else has moved (hands, for one)
     this.held = qp.has('hold');      // ?hold: the clock only moves when a test steps it
     this.time = 0;
 
@@ -109,6 +109,7 @@ export class Engine {
   step(dt = 1 / 60, draw = true) {
     this.time += dt;
     for (const fn of this.updaters) fn(dt, this.time);
+    for (const fn of this.late) fn(dt, this.time);
     if (!draw) return;
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render(dt);
@@ -120,6 +121,7 @@ export class Engine {
     const dt = Math.min(raw, this.maxDt);
     this.time += dt;
     for (const fn of this.updaters) fn(dt, this.time);
+    for (const fn of this.late) fn(dt, this.time);
     if (this.camera.aspect !== this.width / this.height) { this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix(); }
     if (isAwake() || this._frame % (this.adaptive ? 3 : 24) === 0) this.renderer.shadowMap.needsUpdate = true;
     this._frame++;
