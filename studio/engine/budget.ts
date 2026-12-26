@@ -3,7 +3,7 @@ import type { Limits, Settings, Tokens } from '../shared/types';
 
 export const DEFAULTS: Settings = {
   setup: false, account: 'env', limits: { message: 2, session: 10, project: 60, daily: 15, warnAt: 0.8, confirmOver: 1 }, credit: { amount: 0, resetDay: 1, setAt: 0, baseline: 0, label: '', account: 'env' },
-  background: false, sounds: 0.5, reduced: false, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, notify: true, utility: 'claude-haiku-5-5', roots: [],
+  background: false, sounds: 0.5, reduced: false, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [],
 };
 export class BudgetError extends Error { constructor(public scope: string, public spent: number, public limit: number) { super(`The ${scope} limit of $${limit.toFixed(2)} is reached ($${spent.toFixed(2)} used). Raise it in Spending to go on.`); this.name = 'BudgetError'; } }
 

@@ -1,0 +1,20 @@
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { Readable } from 'node:stream'; import { pipeline } from 'node:stream/promises'; import { id } from './db';
+/** The open internet, as the agents may use it. Everything here can be switched off in Settings, Safety. */
+export interface Page { url: string; title: string; text: string; links: { text: string; url: string }[]; picture?: string; mime?: string }
+export interface Browser { page(a: { url: string; look?: boolean; scroll?: number }): Promise<Page>; shot(a: { url: string }): Promise<{ path: string; title: string; url: string; w: number; h: number }> }
+export const DOWNLOAD = 'mcp__studio__download', WEB = /^(WebSearch|WebFetch|mcp__studio__(open_page|pin_reference|download))$/;
+
+/** Where an address leads: the public web, this computer (your own dev server), or something private on the home network. */
+export function place(u: string): 'web' | 'here' | 'home' | 'bad' {
+  let x: URL; try { x = new URL(/^[a-z][a-z\d+.-]*:/i.test(u) && !/^[\w.-]+:\d+(\/|$)/.test(u) ? u : `https://${u}`); } catch { return 'bad'; } if (!/^https?:$/.test(x.protocol)) return 'bad'; const h = x.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (h === 'localhost' || h.endsWith('.localhost') || h === '::1' || /^127\./.test(h)) return 'here'; const m = /^(?:::ffff:)?(\d+)\.(\d+)\.\d+\.\d+$/.exec(h); if (m) { const a = +m[1], b = +m[2]; return a === 10 || a === 0 || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b < 128) ? 'home' : 'web'; }
+  if (h.includes(':')) return /^(f[cd]|fe[89ab]|::)/.test(h) ? 'home' : 'web'; return !h.includes('.') || /\.(local|lan|home|internal|intranet)$/.test(h) ? 'home' : 'web';
+}
+const KIND: [RegExp, string][] = [[/png/, '.png'], [/jpe?g/, '.jpg'], [/webp/, '.webp'], [/gif/, '.gif'], [/avif/, '.avif'], [/svg/, '.svg'], [/mp4/, '.mp4'], [/webm/, '.webm'], [/pdf/, '.pdf'], [/gltf-binary/, '.glb'], [/mpeg/, '.mp3'], [/ogg/, '.ogg'], [/wav/, '.wav']], MAX = 400e6;
+/** Fetches one file, following each hop itself so a public link can't lead somewhere private. */
+export async function grab(url: string, to?: string, signal?: AbortSignal): Promise<{ file: string; type: string; size: number; url: string }> {
+  let u = url, r!: Response; const first = place(url); for (let i = 0; ; i++) { const at = place(u); if (at === 'bad') throw new Error('Only http and https addresses work.'); if (at !== 'web' && at !== first) throw new Error('That link leads to a private address, so it was not followed.'); if (i > 8) throw new Error('That address keeps sending the visitor somewhere else.'); r = await fetch(u, { redirect: 'manual', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180e3)]) : AbortSignal.timeout(180e3) }); const next = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!next) break; await r.body?.cancel(); u = new URL(next, u).toString(); }
+  if (!r.ok || !r.body) throw new Error(`The site answered ${r.status}${r.statusText ? ` ${r.statusText}` : ''}.`); if (Number(r.headers.get('content-length')) > MAX) { await r.body.cancel(); throw new Error('That file is over 400 MB. Download it yourself if it is really needed.'); }
+  const type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), named = path.extname(new URL(u).pathname).toLowerCase(), file = to || path.join(os.tmpdir(), `crumb-${id()}${/^\.[a-z\d]{2,5}$/.test(named) ? named : KIND.find(([re]) => re.test(type))?.[1] || ''}`), part = `${file}.part`; let size = 0; await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  try { await pipeline(Readable.fromWeb(r.body as any), async function* (src: AsyncIterable<Buffer>) { for await (const c of src) { size += c.length; if (size > MAX) throw new Error('That file is over 400 MB.'); yield c; } }, fs.createWriteStream(part)); await fs.promises.rename(part, file); } catch (e) { await fs.promises.rm(part, { force: true }); throw e; } return { file, type, size, url: u };
+}

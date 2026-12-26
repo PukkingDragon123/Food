@@ -59,5 +59,5 @@ export interface Checkpoint { id: string; projectId: string; convId: string | nu
 export interface Estimate { model: string; tier: Tier; effort: Effort; low: number; high: number; ctx: number; reasons: string[]; blocked?: string; warn?: string; plan?: boolean; switching?: string }
 export interface Settings {
   setup: boolean; account: string; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string; account: string };
-  background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; notify: boolean; utility: string; roots: string[];
+  background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[];
 }

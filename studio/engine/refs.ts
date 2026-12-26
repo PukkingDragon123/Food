@@ -21,6 +21,8 @@ export class Refs {
     const ref: Ref = { id: id(), projectId: o.projectId || null, kind, title: o.title || path.basename(file).replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), source: o.source || file, file: dst, thumb: o.thumb || thumb, hash, w: o.w || w, h: o.h || hh, palette: o.palette || known?.palette || [], tags: o.tags || [], license: o.license || (await nearLicense(file)), notes: o.notes || '', collection: o.collection || '', studies: known?.studies || {}, created: now() };
     this.db.insert('refs', ref); return { ref, fresh: true };
   }
+  /** How a written reference begins. */
+  async peek(k: string) { const f = await fsp.open(this.get(k).file, 'r'); try { const b = Buffer.alloc(1200), { bytesRead } = await f.read(b, 0, 1200, 0); return b.toString('utf8', 0, bytesRead).replace(/<[^>]+>/g, ' ').replace(/^#+\s*/gm, '').replace(/\n{2,}/g, '\n').trim().slice(0, 420); } finally { await f.close(); } }
   update(k: string, p: Partial<Ref>) { const c: any = {}; for (const f of ['title', 'tags', 'license', 'notes', 'collection', 'projectId', 'w', 'h', 'palette', 'thumb', 'studies'] as const) if (f in p) c[f] = p[f]; this.db.update('refs', k, c); return this.get(k); }
   /** Thumbnails, frames and colors are made in the window (it has a canvas) and handed back here. */
   async saveThumb(k: string, dataUrl: string, extra: Partial<Ref>) { const r = this.get(k), m = /^data:image\/(\w+);base64,(.+)$/.exec(dataUrl); if (!m) return r; const f = r.file.replace(/\.[^.]+$/, `.thumb.${m[1] === 'jpeg' ? 'jpg' : m[1]}`); await fsp.writeFile(f, Buffer.from(m[2], 'base64')); return this.update(k, { ...extra, thumb: f }); }
