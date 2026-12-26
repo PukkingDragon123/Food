@@ -46,10 +46,10 @@ export async function opening(game, ses) {
   // nothing is unpacked yet: the table is bare
   const away = Object.values(k.p).filter((o) => o.visible && o.parent === scene && o.position.y > 0.6 && o.position.y < 1.0 && o.position.x > 0.85 && o.position.x < 2.25 && o.position.z < -0.75 && o.position.z > -1.8); for (const o of away) o.visible = false;
   const bagG = await loadGLTF('/assets/models/bag.glb'), hh = await loadGLTF('/assets/models/hedgehog.glb').catch(() => null);
-  const bag = new THREE.Group(); bag.position.copy(B(1.63, 1.27, TOP)); bag.rotation.y = 0.24; root.add(bag); let u = null; bagG.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; u = paper(o.material); } }); bag.add(bagG.scene);
+  const bag = new THREE.Group(); bag.position.copy(B(1.70, 1.04, TOP)); bag.rotation.y = 0.30; root.add(bag); let u = null; bagG.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; u = paper(o.material); } }); bag.add(bagG.scene);
   // what you bought, sticking out of the top
   const put = (n, x, y, z, ry, rz, s = 1) => { if (!k.kit.src[n]) return null; const o = k.kit.make(n); o.position.set(x, y, z); o.rotation.set(0, ry, rz); o.scale.setScalar(s); bag.add(o); return o; };
-  const flour = put('Flour', -0.062, 0.135, -0.012, 0.3, 0.10), choc = put('ChocoChips', 0.058, 0.150, -0.022, -0.25, -0.13);
+  const flour = put('Flour', -0.052, 0.098, -0.014, 0.12, 0.05), choc = put('ChocoChips', 0.044, 0.125, -0.026, 0.0, -0.05);
   // the only part of her you get to see
   const bow = new THREE.Group(); const parts = []; hh?.scene.updateMatrixWorld(true); hh?.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('HH_Bow')) parts.push(o); });
   if (parts.length) {
@@ -64,6 +64,9 @@ export async function opening(game, ses) {
     for (const o of [flour, choc]) if (o) o.rotation.x = lean.y * 2 + Math.sin(t * 27) * shake * 0.03;
     bow.rotation.set(rest.x + Math.sin(t * 13) * talk * 0.10 - 0.12, Math.sin(t * 2.1) * 0.12 + Math.sin(t * 9) * talk * 0.10, Math.sin(t * 17) * talk * 0.09 + lean.x * 6);
   });
+  // the lantern seen from inside its own light: softer than the evening lamp, and the paper shade glows onto the near side of things
+  const glow = new THREE.PointLight(0xffc185, 0, 3.2, 1.6); glow.position.copy(B(2.02, 0.62, 1.28)); root.add(glow);
+  const lamp = (on) => { apt.lampOn(!!on, true); if (on) { apt.pendant.intensity = 2.5; apt.pendantFill.intensity = 0.7; } glow.intensity = on ? 0.62 : 0; };
   const rustle = (a, v = 0.5) => { shake = Math.max(shake, a); poke.set((Math.random() - 0.5) * 0.5 * a, (Math.random() - 0.5) * 0.3 * a); audio.play('paper_bag', { vol: v, rate: 0.95 + Math.random() * 0.25 }); };
   const mouth = () => bag.localToWorld(new V3(0.05, 0.39, 0.02)), say = (en, jp) => { talk = 1; shake = Math.max(shake, 0.25); audio.play('squeak', { vol: 0.16, rate: 1.1 }); return ov.say(en, { jp, anchor: mouth, voice: 'squeak' }); };
   const click = (obj, en, jp, o) => new Promise((res) => { let undo; const h = ov.hint(en, { jp, anchor: o.at, circle: o.circle, offset: o.offset }); undo = k.clickable(obj, { label: en, jp, lift: 0, onClick: () => { undo(); h.remove(); res(); } }); skip.then(() => { undo(); h.remove(); }); });
@@ -73,26 +76,28 @@ export async function opening(game, ses) {
   let done = false;
   const play = async () => {
     // 1 the door, the dark, the boxes
-    const S = apt.stations; rig.set(B(6.05, 0.72, 1.42), B(3.6, 1.35, 0.62), 46); rig.update(0); game.engine.focus(3, 2.5, 0.6);
-    veil.style.setProperty('--veil', '2.2s'); veil.classList.remove('on'); audio.play('door_open', { vol: 0.5 }); ov.caption('Moving day', '引っ越しの日', 3.2);
+    const S = apt.stations; rig.set(B(5.72, 1.42, 1.30), B(6.98, 1.98, 1.20), 40); rig.update(0); game.engine.focus(1.3, 0.7, 1);        // first, the rain running down the balcony door
+    ov.fader.style.transitionDuration = '0s'; ov.fader.classList.add('on'); veil.style.setProperty('--veil', '0s'); veil.classList.remove('on'); await wait(0.1); ov.fade(false, 1800); rig.goTo(B(5.60, 1.30, 1.32), B(6.98, 1.72, 1.16), { duration: 5.2, fov: 42, lift: 0 });
+    await wait(1.2); if (skipped) return; ov.caption('Moving day', '引っ越しの日', 2.8); await wait(3.6); if (skipped) return; await or(ov.fade(true, 600)); if (skipped) return;
+    rig.set(B(6.05, 0.72, 1.42), B(3.6, 1.35, 0.62), 46); rig.update(0); game.engine.focus(3, 2.5, 0.6); audio.play('door_open', { vol: 0.5 }); ov.fade(false, 900);
     rig.goTo(B(3.95, 0.52, 1.46), B(1.9, 1.5, 0.86), { duration: 7.5, fov: 46, lift: 0 }); for (let i = 0; i < 6; i++) { audio.play('footsteps', { vol: 0.16, dur: 0.5, rate: 0.9 + Math.random() * 0.1 }); await wait(1.05); if (skipped) return; }
     // 2 find the light
-    await or(rig.goTo(B(2.42, 0.42, 1.36), B(1.6, 1.3, 1.02), { duration: 2.4, fov: 44 })); if (skipped) return;
-    const lantern = apt.nodes.Light_Pendant; await or(click(lantern, 'turn on the lantern', '明かりをつける', { at: () => B(1.6, 1.3, 1.36), circle: 62, offset: [40, -30] })); if (skipped) return;
-    audio.play('lighter_click', { vol: 0.5, rate: 0.8 }); for (const on of [1, 0, 1]) { apt.lampOn(!!on, true); await wait(on ? 0.09 : 0.12); } apt.lampOn(true, true); game.engine.focus(1.1, 0.8, 0.8); await wait(0.9); if (skipped) return;
+    await or(rig.goTo(B(2.42, 0.42, 1.36), B(1.6, 1.3, 1.13), { duration: 2.4, fov: 46 })); if (skipped) return;
+    const lantern = apt.nodes.Light_Pendant; await or(click(lantern, 'turn on the lantern', '明かりをつける', { at: () => B(1.6, 1.3, 1.36), circle: 104, offset: [142, 20] })); if (skipped) return;
+    audio.play('lighter_click', { vol: 0.5, rate: 0.8 }); for (const on of [1, 0, 1]) { lamp(on); await wait(on ? 0.09 : 0.12); } lamp(1); game.engine.focus(1.1, 0.8, 0.8); await wait(0.9); if (skipped) return;
     // 3 the bag
-    rustle(0.7, 0.45); await or(rig.goTo(B(1.86, 0.50, 1.10), B(1.62, 1.28, 0.905), { duration: 1.9, fov: 36 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
+    rustle(0.7, 0.45); await or(rig.goTo(B(2.14, 0.34, 1.16), B(1.68, 1.08, 0.905), { duration: 1.9, fov: 38 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
     for (let i = 0; i < 3; i++) {
       await wait(0.35); rustle(0.5 + i * 0.25, 0.4); await or(click(bag, N[i][0], N[i][1], { at: () => bag.localToWorld(new V3(0.02, 0.17, 0.08)), circle: 58, offset: [70, 10] })); if (skipped) return;
       rustle(1.1 + i * 0.3, 0.65); const p = ov.project(bag.localToWorld(new V3(0, 0.3, 0))); ov.burst(p.x, p.y, 'star', 4 + i * 2, 90); await wait(0.55); if (skipped) return;
     }
     // 4 she has been in there since the shop
-    await wait(0.7); rustle(1.5, 0.6); await or(tween(0.55, (e) => { bow.position.y = lerp(bowIn, bowOut, e); }, ease.backOut || ease.out)); if (skipped) return;
+    await wait(0.7); rustle(1.5, 0.6); await or(tween(0.55, (e) => { bow.position.y = lerp(bowIn, bowOut, e); }, ease.back)); if (skipped) return;
     await wait(0.4); await or(say("Oh. You're finally here.", 'あ。やっと来た')); if (skipped) return; await wait(0.9);
-    rig.goTo(B(1.79, 0.62, 1.09), B(1.625, 1.28, 0.985), { duration: 1.6, fov: 33 }); await or(say('What? Never seen a hedgehog before?', 'なに？ハリネズミ、見たことないの？')); if (skipped) return;
+    rig.goTo(B(2.04, 0.46, 1.17), B(1.69, 1.06, 0.985), { duration: 1.6, fov: 34 }); await or(say('What? Never seen a hedgehog before?', 'なに？ハリネズミ、見たことないの？')); if (skipped) return;
     // 5 a recipe is pushed at you
     rustle(1.2, 0.55); magnet.visible = true; magnet.position.copy(bag.localToWorld(new V3(0.0, 0.29, 0.03))); magnet.quaternion.setFromEuler(new THREE.Euler(-0.2, 0.2, 0.3)); magnet.scale.setScalar(0.6);
-    rig.goTo(B(1.80, 0.52, 1.09), B(1.62, 1.18, 0.83), { duration: 1.3, fov: 36 }); tween(0.6, (e) => magnet.scale.setScalar(0.6 + 0.4 * e)); await or(arc(magnet, { pos: B(1.66, 1.075, TOP + 0.004), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.10, 'YXZ')) }, { dur: 0.75, height: 0.12, squash: 0.1 })); if (skipped) return; audio.play('wood_tap', { vol: 0.5, rate: 1.2 });
+    rig.goTo(B(2.02, 0.30, 1.14), B(1.70, 0.98, 0.83), { duration: 1.3, fov: 38 }); tween(0.6, (e) => magnet.scale.setScalar(0.6 + 0.4 * e)); await or(arc(magnet, { pos: B(1.80, 0.86, TOP + 0.004), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.10, 'YXZ')) }, { dur: 0.75, height: 0.12, squash: 0.1 })); if (skipped) return; audio.play('wood_tap', { vol: 0.5, rate: 1.2 });
     await or(say("Anyway, I'm hungry.", 'とにかく、おなかすいた')); if (skipped) return;
     await or(click(magnet, 'take the recipe', 'レシピを受けとる', { at: () => magnet.position.clone(), circle: 62, offset: [70, -30] })); if (skipped) return; audio.play('page_turn', { vol: 0.2 });
     // 6 the rain stops for it
@@ -105,7 +110,7 @@ export async function opening(game, ses) {
   await play();
   if (!done) { veil.style.setProperty('--veil', '.45s'); veil.classList.add('on'); await new Promise((r) => setTimeout(r, 480)); rig.set(apt.stations.overview.pos, apt.stations.overview.target, apt.stations.overview.fov); }
   // hand the flat over exactly as the kitchen expects it
-  skipped = true; w.set(1); apt.rain = 0; apt.lampOn(true); ov.clearHints?.(); for (const o of away) o.visible = true; bear.visible = true; off(); scene.remove(root); bagG.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); rain.stop(1); btn.remove(); removeEventListener('keydown', esc);
+  skipped = true; ov.fade(false, 300); w.set(1); apt.rain = 0; apt.lampOn(true); ov.clearHints?.(); for (const o of away) o.visible = true; bear.visible = true; off(); scene.remove(root); bagG.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); rain.stop(1); btn.remove(); removeEventListener('keydown', esc);
   profile.data.introDone = true; await profile.store(); if (!done) { veil.style.setProperty('--veil', '1s'); veil.classList.remove('on'); }
 }
 export { url };

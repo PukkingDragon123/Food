@@ -1,6 +1,6 @@
 /** Which rendered picture (public/assets/ui/i_*.webp) stands for a step or an ingredient. */
 export const url = (name) => `/assets/ui/${name}.webp`;
-export const icon = (name) => url('i_' + name);
+export const icon = (name) => url(name.startsWith('dish_') ? name : 'i_' + name);
 
 export const INGREDIENT = {
   Butter: 'butter', Eggs: 'egg', Flour: 'flour', Sugar: 'sugar', Cocoa: 'cocoa', Strawberry: 'strawpowder', ChocoChips: 'choco', Almonds: 'almond', ShiroAn: 'bowl', Lemon: 'lemon', CreamCheese: 'cheese',
@@ -8,11 +8,11 @@ export const INGREDIENT = {
 };
 /** One picture per phase of play, with a few that differ by recipe. */
 const PHASE = {
-  recipe: 'basket', gather: 'basket', unpack: 'basket', cream: 'butter', egg: 'egg', flour: 'flour', knead: 'bowl', roll: 'pin', cut: 'cutter', shape: 'skewer', almonds: 'almond', decorate: 'skewer', bake: 'tray', plate: 'plate', photo: 'plate', eat: 'plate',
+  recipe: 'basket', gather: 'basket', unpack: 'basket', cream: 'butter', egg: 'egg', flour: 'flour', knead: 'bowl', roll: 'pin', cut: 'cutter', shape: 'pin', almonds: 'almond', decorate: 'choco', bake: 'tray', plate: 'plate', photo: 'plate', eat: 'plate',
   scoop: 'spoon', divide: 'scale', halve: 'knife', hollow: 'spoon', mix: 'whiskicon', fill: 'piping', chill: 'jug', choux: 'pan', pipe: 'piping', craquelin: 'pin', whip: 'whiskicon', line: 'tin', berries: 'strawberry', honey: 'dipper', batter: 'spatula', pour: 'hexmold', trim: 'knife', unmold: 'plate', bees: 'choco',
 };
 const OWN = { lemon: { fill: 'spoon' }, puff: { cut: 'knife' }, tartcat: { berries: 'blueberry' }, tartgrape: { berries: 'muscat' }, tartmango: { berries: 'mango' } };
-export const phaseIcon = (recipe, ph) => OWN[recipe]?.[ph] || PHASE[ph] || 'bowl';
+export const phaseIcon = (recipe, ph) => ['plate', 'photo', 'eat'].includes(ph) ? 'dish_' + recipe : OWN[recipe]?.[ph] || PHASE[ph] || 'bowl';
 
 /** Finds the ingredient picture for a line on a recipe by its English name. */
 export function itemIcon(en) {

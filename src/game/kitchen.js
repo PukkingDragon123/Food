@@ -66,7 +66,7 @@ export class Kitchen {
     // ten iced biscuits on the freezer door, one per recipe
     this.cards = new Map();
     const pin = (id, col, row) => {
-      const card = makeMagnet(id); card.position.copy(B(2.475 + col * 0.165, 2.5535, 1.372 - row * 0.122)); card.rotation.z = ((id.charCodeAt(0) * 7 + id.length * 5) % 9 - 4) * 0.012;
+      const card = makeMagnet(id); card.position.copy(B(2.475 + col * 0.165, 2.5535, 1.387 - row * 0.108)); card.rotation.z = ((id.charCodeAt(0) * 7 + id.length * 5) % 9 - 4) * 0.012;
       this.scene.add(card);
       const door = ['Fridge_FreezerDoor', 'Fridge_Door'].map((n) => apt.nodes[n]).find((d) => d && new THREE.Box3().setFromObject(d).expandByScalar(0.02).containsPoint(card.position));
       if (door) door.attach(card);
@@ -125,7 +125,7 @@ export class Kitchen {
       place('HexMold', B(2.77, 0.085, 0.876), 4);
       place('HoneyDipper', B(2.95, 0.075, 0.876), -4);
       place('SquarePlate', B(3.08, 0.285, 0.876), 4);
-      pin('honey', 1, 3.05);
+      pin('honey', 1, 3);
     }
     if (this.kit.src.ShiroAn) {
       // homemade black sesame paste: the same canister, charcoal paste

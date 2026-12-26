@@ -263,7 +263,7 @@ export async function phaseEgg(s) {
     s.k.scene.add(held); egg.getWorldPosition(held.position);
     const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false;
     await arc(held, { pos: above, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)) }, { dur: 0.75, height: 0.08, squash: 0 });
-    h = s.hint('click on the honey, or flick it down', 'はちみつ色で、コンッ', () => held.position, { offset: [30, -40] });
+    h = s.hint('click on the honey, or flick it down', 'はちみつ色で、コンッ', () => held.position, { offset: [-60, 96] });
     const dial = new EggDial(s.ov, s.game.engine, () => C.clone().add(new THREE.Vector3(-0.02, 0.09, 0)));
     const n = s.game.engine.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), pos = above.clone(), vel = new THREE.Vector3(), prev = pos.clone(), hitV = new THREE.Vector3(), up0 = held.quaternion.clone();
     const out = { how: null, v: 0, best: false }; let taps = 0, lock = 0, grace = 0.3, base = null, dip = null;

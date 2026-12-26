@@ -114,7 +114,7 @@ export class Overlay {
   }
 
   _hint(it, s, dt) {
-    const x = s.x + it.offset[0], y = s.y + it.offset[1], vis = s.behind ? 0 : 1; it.t0 += dt;
+    const vis = s.behind ? 0 : 1, w = (it.w ||= it.el.offsetWidth), near = s.x + it.offset[0], x = Math.max(12, Math.min(innerWidth - w - 14, near)), y = Math.max(near + w > innerWidth - 330 || near < 520 ? 178 : 60, Math.min(innerHeight - 50, s.y + it.offset[1])); it.t0 += dt;
     it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 24 + Math.sin(it.t * 2.1) * 2).toFixed(1)}px)`; it.el.style.opacity = vis;
     if (it.spot) {
       const r = it.circle * 2.5 * (1 + Math.sin(it.t * 3) * 0.05) * Math.min(1, it.t0 * 4);

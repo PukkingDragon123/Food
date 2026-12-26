@@ -127,8 +127,8 @@ export class CookieSession {
   /** The row of biscuits at the top: one per step of the recipe, the current one iced in honey. */
   note(i) { this.noteIdx = i; this.ov.setStep(i); }
   showSteps() {
-    const N = NOTES[this.recipe], steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps];
-    this.ov.setRecipe(steps.map(([jp, en], i) => ({ jp, en, icon: phaseIcon(this.recipe, i === 0 ? 'gather' : this.phases.find((p) => N[p] === i)) })));
+    const N = NOTES[this.recipe], steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps, ['いただきます', 'plate it, eat it']]; this.lastStep = steps.length - 1;
+    this.ov.setRecipe(steps.map(([jp, en], i) => ({ jp, en, icon: phaseIcon(this.recipe, i === 0 ? 'gather' : i === steps.length - 1 ? 'eat' : this.phases.find((p) => N[p] === i)) })));
     this.ov.setStep(this.noteIdx || 0); this.ov.showYen(this.game.profile.data.yen);
   }
 
@@ -151,7 +151,7 @@ export class CookieSession {
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
       this.phase = ph;
-      this.note(NOTES[this.recipe][ph]);
+      this.note(['plate', 'photo', 'eat'].includes(ph) && this.lastStep ? this.lastStep : NOTES[this.recipe][ph]);
       window.__phase = ph;
       this.ov.keepClear([]);
       await this['phase_' + ph]();

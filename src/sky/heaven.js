@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { thaw } from '../food/frozen.js';
+import { thaw, bareDish } from '../food/frozen.js';
 import { loadTex } from '../core/assets.js';
 import { SKILLS, stateOf } from './skills.js';
 import { url } from '../ui/icons.js';
@@ -39,13 +39,19 @@ void main() {
   float th = .55 + sw * 1.15 + f * 1.25 - vP.y * .32;                                       // the film is thinner at the top
   vec3 irid = .5 + .5 * cos(6.2831 * (th * vec3(1., 1.18, 1.42) + vec3(.02, .30, .62))); irid = mix(vec3(dot(irid, vec3(.33))), irid, 1.35);
   vec3 R = reflect(-V, N); float key = smoothstep(.945, .975, dot(R, uSun)), k2 = smoothstep(.985, .995, dot(R, normalize(vec3(.55, -.62, .56))));
-  float rim = pow(f, 2.6), a = .055 + rim * .82; vec3 c = irid * (1.05 + rim * .55) + vec3(1., .97, .92) * pow(f, 7.) * .5;
-  c = mix(c, vec3(.93, .96, 1.), uMilk * .72); a = mix(a, .34 + rim * .5, uMilk);
+  float rim = pow(f, 2.6), a = .018 + rim * .86; vec3 c = irid * (1.05 + rim * .55) + vec3(1., .97, .92) * pow(f, 7.) * .5;
+  c = mix(c, vec3(.88, .94, 1.08), uMilk * .55); a = mix(a, .13 + rim * .62, uMilk);
   c = mix(c, vec3(1.35, .92, .36), uGlow * rim); a = max(a, uGlow * rim);
   c += vec3(1., .96, .88) * (key * 2.4 + k2 * 1.1); a = clamp(a + key * .85 + k2 * .5, 0., 1.);
   gl_FragColor = vec4(c, a * uFade);
 }`;
 const film = (o = {}) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: { value: 0 }, uSun: { value: SUN }, uWob: { value: 0.012 }, uSeed: { value: Math.random() }, uMilk: { value: 0 }, uGlow: { value: 0 }, uFade: { value: 1 }, ...o }, vertexShader: 'uniform float uWob, uSeed;\n' + FILM_V, fragmentShader: FILM_F });
+
+/** Clouds: the volume render gives the form; its shade becomes a painter's lavender and peach, its light a warm cream. */
+const cloudMat = (map, o, far) => { const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: o }), u = { value: far };
+  m.onBeforeCompile = (sh) => { sh.uniforms.uFar = u; sh.fragmentShader = 'uniform float uFar;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    { float l = clamp(dot(diffuseColor.rgb, vec3(.333)), 0., 1.), k = smoothstep(.40, .97, l), up = vMapUv.y; vec3 shade = mix(vec3(.90, .46, .42), vec3(.40, .45, .84), smoothstep(.12, .55, up)), lit = mix(vec3(.96, .80, .70), vec3(.98, .945, .90), k);
+      vec3 c = mix(shade, lit, smoothstep(.0, .95, k) * .90 + .10) * mix(.80, 1., smoothstep(.15, .7, up)); diffuseColor.rgb = mix(c, c * vec3(.62, .80, 1.06) + vec3(.04, .08, .12), uFar); }`); }; return m; };
 
 export class Heaven {
   constructor(game, kit) {
@@ -58,7 +64,7 @@ export class Heaven {
     s.add(this._dome());
     const sun = new THREE.DirectionalLight(0xffe6c4, 3.6); sun.position.copy(SUN).multiplyScalar(30); const fill = new THREE.DirectionalLight(0xa9c4ff, 0.9); fill.position.set(9, -4, 8); s.add(sun, fill, new THREE.HemisphereLight(0xbcd6ff, 0xffd9bc, 1.15));
     // everything edible reflects the sky it hangs in
-    const pm = new THREE.PMREMGenerator(this.engine.renderer), env = new THREE.Scene(); env.add(this._dome()); s.environment = pm.fromScene(env, 0.02, 0.1, 500).texture; s.environmentIntensity = 0.75; pm.dispose();
+    const pm = new THREE.PMREMGenerator(this.engine.renderer), env = new THREE.Scene(); env.add(this._dome()); s.environment = pm.fromScene(env, 0.02, 0.1, 500).texture; s.environmentIntensity = 0.6; pm.dispose();
     this.clouds = await Promise.all([0, 1, 2].map((i) => loadTex(url('cloud_' + i))));
     this._clouds(r); this._rays(); this._bubbles(r); this._links();
     for (const k of SKILLS) this._node(k);
@@ -68,14 +74,14 @@ export class Heaven {
 
   _dome() {
     return new THREE.Mesh(new THREE.SphereGeometry(180, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uSun: { value: SUN.clone().setZ(-0.5).normalize() } }, vertexShader: 'varying vec3 d; void main() { d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 uSun; void main() { vec3 n = normalize(d); float y = n.y; vec3 c = mix(vec3(1.0, .70, .50), vec3(1.0, .86, .70), smoothstep(-.32, -.04, y)); c = mix(c, vec3(.44, .70, .95), smoothstep(-.03, .22, y)); c = mix(c, vec3(.12, .32, .74), smoothstep(.16, .62, y));
+      fragmentShader: `varying vec3 d; uniform vec3 uSun; void main() { vec3 n = normalize(d); float y = n.y; vec3 c = mix(vec3(1.0, .52, .42), vec3(1.0, .74, .55), smoothstep(-.34, -.14, y)); c = mix(c, vec3(.42, .72, .96), smoothstep(-.17, .05, y)); c = mix(c, vec3(.075, .30, .80), smoothstep(.0, .40, y));
         float s = max(dot(n, uSun), 0.); c += vec3(1., .78, .50) * (pow(s, 6.) * .28 + pow(s, 60.) * .7 + pow(s, 900.) * 6.); gl_FragColor = vec4(c, 1.); }` }));
   }
 
   _clouds(r) {
     this.cloudGroup = new THREE.Group(); this.scene.add(this.cloudGroup);
     const add = (x, y, z, w, i, warm, o = 1, flip = 1) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), new THREE.MeshBasicMaterial({ map: this.clouds[i], transparent: true, depthWrite: false, opacity: o, color: new THREE.Color(1.06, 1.0, 0.95).lerp(new THREE.Color(0.80, 0.89, 1.08), warm) })); m.position.set(x, y, z); m.scale.x = flip; m.renderOrder = -200 + z; m.userData = { x, v: 0.05 + r() * 0.09, bob: r() * 6 }; this.cloudGroup.add(m);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 2), cloudMat(this.clouds[i], o, warm)); m.position.set(x, y, z); m.scale.x = flip; m.renderOrder = -200 + z; m.userData = { x, v: 0.05 + r() * 0.09, bob: r() * 6 }; this.cloudGroup.add(m);
     };
     for (let i = 0; i < 9; i++) add((r() - 0.5) * 120, 6 + r() * 34, -62 - r() * 30, 30 + r() * 26, i % 3, 0.75, 0.8, r() < 0.5 ? -1 : 1);     // far towers, already blue
     for (let i = 0; i < 9; i++) add((r() - 0.5) * 58, -2 + r() * 17, -13 - r() * 20, 11 + r() * 11, i % 3, 0.32, 0.92, r() < 0.5 ? -1 : 1);
@@ -117,7 +123,7 @@ export class Heaven {
     const root = new THREE.Group(); root.position.set(...k.at, 0); const mat = film(), bub = new THREE.Mesh(this.bubGeo ||= new THREE.SphereGeometry(1.22, 72, 48), mat); bub.renderOrder = 60; root.add(bub);
     const food = new THREE.Group(); food.rotation.x = k.model.startsWith('dish') ? 0.62 : 0.28; root.add(food); this.films.push(mat); this.scene.add(root);
     const n = { k, root, bub, mat, food, ph: Math.random() * 6.28, hov: 0, spin: 0, burst: 0 }; this.nodes.push(n);
-    if (!k.model.startsWith('dish')) { const p = this.prop(k.model, 0.78); if (p) food.add(p); }
+    if (!k.model.startsWith('dish')) { const p = this.prop(k.model, 0.92); if (p) food.add(p); }
   }
 
   /** Finished dishes are heavy; they arrive one by one while you look around. */
@@ -125,15 +131,20 @@ export class Heaven {
     for (const n of this.nodes) {
       if (!n.k.model.startsWith('dish') || this.gone) continue;
       const d = await fetch(`/assets/dishes/${n.k.model.slice(5)}.dish`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null); if (!d || this.gone) continue;
-      const o = await thaw(d, this.kit); const h = this._fit(o, 0.98); h.scale.setScalar(0.001); n.food.add(h); n.grow = h; await new Promise((r) => setTimeout(r, 60));
+      const o = bareDish(await thaw(d, this.kit)); const h = this._fit(o, 0.98); h.scale.setScalar(0.001); n.food.add(h); n.grow = h; await new Promise((r) => setTimeout(r, 60));
     }
   }
 
   /** Loose ingredients drifting between the clouds. */
   _drift(r) {
-    const L = [['FreshStrawberry', 'tart'], ['Blueberry'], ['Lemon'], ['Cherry'], ['Muscat'], ['FreshMango'], ['HoneyDipper'], ['Bee'], ['Butter'], ['CreamCheese'], ['RollingPin'], ['Spatula'], ['Egg'], ['MangoBall'], ['HoneyJar'], ['Spoon'], ['Flour'], ['CreamJug']].map((x) => x[0]).filter((n) => this.kit.src[n]);
-    const spots = []; for (let i = 0; i < 34; i++) { const z = -2.5 - r() * 13, w = 13 + -z * 0.62; spots.push([(r() - 0.5) * 2 * w, -3 + r() * 18, z]); }
-    spots.forEach(([x, y, z], i) => { const h = this.prop(L[i % L.length], 0.34 + r() * 0.5); if (!h) return; h.position.set(x, y, z); h.rotation.set(r() * 6, r() * 6, r() * 6); this.adrift.push({ h, x, y, p: r() * 6.28, sx: (r() - 0.5) * 0.4, sy: (r() - 0.5) * 0.5 }); this.scene.add(h); });
+    const L = ['FreshStrawberry', 'Cherry', 'Muscat', 'Lemon', 'Blueberry', 'MangoBlock0', 'FreshStrawberry', 'Bee', 'MangoBall', 'Cherry', 'HoneyDipper', 'FreshStrawberry', 'Blueberry', 'Lemon', 'Muscat', 'HoneyJar', 'Butter', 'CreamJug', 'FreshStrawberry', 'Spatula', 'Cherry', 'MangoBlock1', 'RollingPin', 'Muscat'].filter((n) => this.kit.src[n]);
+    const big = { HoneyJar: 1.3, Butter: 1.2, CreamJug: 1.3, Lemon: 1.2, HoneyDipper: 1.4, RollingPin: 1.7, Spatula: 1.5, Bee: 0.9, Blueberry: 0.62, Cherry: 1.05 };
+    // a jittered grid, so the sky is full everywhere and nothing piles up
+    for (let i = 0, n = 0; i < 9; i++) for (let j = 0; j < 7; j++) {
+      const z = -1.9 - r() * 9.5, w = 12.5 + -z * 0.62, x = ((i + 0.15 + r() * 0.7) / 9 - 0.5) * 2 * w, y = -4.2 + ((j + 0.15 + r() * 0.7) / 7) * 20; if (r() < 0.1) continue;
+      const name = L[n++ % L.length], h = this.prop(name, (0.30 + r() * 0.30) * (big[name] || 1)); if (!h) continue;
+      h.position.set(x, y, z); h.rotation.set(r() * 6, r() * 6, r() * 6); this.adrift.push({ h, x, y, p: r() * 6.28, sx: (r() - 0.5) * 0.4, sy: (r() - 0.5) * 0.5 }); this.scene.add(h);
+    }
   }
 
   refresh() {

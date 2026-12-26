@@ -95,3 +95,6 @@ export async function thaw(data, kit) {
   }
   return root;
 }
+
+/** Only the food: the plate and what is scattered on it are put away. */
+export function bareDish(d) { d.traverse((o) => { if (o.isMesh && /Plate|Kohaku/i.test(o.name)) o.visible = false; }); return d; }

@@ -14,12 +14,12 @@ export async function loadMagnets() {
 }
 
 export function makeMagnet(id) {
-  const W = 680, H = 460, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const W = 680, H = 460, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.flipY = false;
   const paint = async () => {
     if (flat) x.drawImage(flat, 0, 0, W, H); const d = await image(url('dish_' + id));
     if (d) { const k = Math.min(400 / d.width, 262 / d.height); x.save(); x.shadowColor = 'rgba(80,40,18,.45)'; x.shadowBlur = 16; x.shadowOffsetY = 9; x.drawImage(d, W / 2 - d.width * k / 2, 176 - d.height * k / 2, d.width * k, d.height * k); x.restore(); }
     await document.fonts.load('50px Bomb'); let s = 58; do { x.font = `${--s}px Bomb`; } while (x.measureText(NAMES[id]).width > 540); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#b8323e'; x.fillText(NAMES[id], W / 2, 366); tex.needsUpdate = true;
   };
   paint();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 })), root = new THREE.Group(); m.scale.setScalar(0.45); m.castShadow = m.receiveShadow = true; root.add(m); root.name = 'Magnet_' + id; root.userData.recipe = id; return root;
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62 })), root = new THREE.Group(); m.scale.setScalar(0.43); m.castShadow = m.receiveShadow = true; root.add(m); root.name = 'Magnet_' + id; root.userData.recipe = id; return root;
 }

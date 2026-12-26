@@ -23,7 +23,7 @@ export async function openSky(game, kit) {
     info.classList.toggle('off', !n); if (!n) return; const [a, b] = n.k.need(profile.data), par = SKILLS.find((s) => s.id === n.k.parent);
     info.firstElementChild.innerHTML = `<h3>${n.k.name}<small>${n.k.jp}</small></h3><p>${n.state === 'locked' ? `Pop “${par.name}” first.` : n.k.line}${n.k.perk ? `<br>${n.k.perk}.` : ''}</p><div class="row"><div class="bar"><span style="--p:${Math.max(4, a / b * 100)}%"></span></div>${a} / ${b}<span style="color:var(--berry)">${n.state === 'done' ? 'Popped' : '+' + n.k.yen + ' yen'}</span></div>`;
   };
-  const tick = engine.add(() => { sky.nodes.forEach((n, i) => { const p = ov.project(new THREE.Vector3(n.root.position.x, n.root.position.y - 1.42 * n.root.scale.x, 0), sky.cam); tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, 0)`; }); });
+  const tick = engine.add(() => { sky.nodes.forEach((n, i) => { const p = ov.project(new THREE.Vector3(n.root.position.x, n.root.position.y - 1.42 * n.root.scale.x, 0), sky.cam); tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, 0)`; tags[i].style.opacity = Math.max(0, Math.min(1, (p.y - 118) / 40)) * (n.state === 'locked' ? 0.75 : 1); }); });
   let drag = null, moved = 0; const clampW = () => { sky.want.x = THREE.MathUtils.clamp(sky.want.x, -8, 8); sky.want.y = THREE.MathUtils.clamp(sky.want.y, 0.5, 11.6); };
   const hover = (n) => { if (sky.hot === n) return; sky.hot = n; cursor.classList.toggle('hover', !!n); show(n); if (n) audio.play('ceramic_clink', { vol: 0.08, rate: 1.7 }); };
   el.onpointermove = (e) => {

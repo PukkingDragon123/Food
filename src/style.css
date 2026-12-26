@@ -77,7 +77,7 @@ button { all: unset; cursor: none; }
 .steps { position: absolute; left: 24px; top: 18px; display: flex; align-items: center; pointer-events: auto; transition: translate .7s var(--soft), opacity .4s; }
 .steps.off { translate: 0 -140px; opacity: 0; }
 .steps .st { position: relative; width: 50px; height: 50px; margin-right: -7px; background: url('/assets/ui/chip.webp') center / contain no-repeat; transition: width .45s var(--spring), height .45s var(--spring), translate .3s var(--spring); filter: drop-shadow(0 4px 4px rgba(40, 18, 8, .3)); }
-.steps .st i { position: absolute; inset: 21%; background: center / contain no-repeat; opacity: .5; transition: opacity .3s; }
+.steps .st i { position: absolute; inset: 17%; background: center / contain no-repeat; opacity: .92; transition: opacity .3s; filter: drop-shadow(0 1px 1px rgba(70, 34, 14, .75)); }
 .steps .st:hover { translate: 0 5px; }
 .steps .done { background-image: url('/assets/ui/chip_done.webp'); }
 .steps .done i { inset: 22%; background-image: url('/assets/ui/check.webp') !important; opacity: 1; }
@@ -151,6 +151,7 @@ button { all: unset; cursor: none; }
 .qte .base { background-image: url('/assets/ui/dial.webp'); filter: drop-shadow(0 14px 14px rgba(40, 18, 8, .35)); }
 .qte .good, .qte .best, .qte .bad { -webkit-mask: conic-gradient(from calc(var(--a) * 1deg), #000 calc(var(--w) * 1deg), transparent 0); mask: conic-gradient(from calc(var(--a) * 1deg), #000 calc(var(--w) * 1deg), transparent 0); }
 .qte .good { background-image: url('/assets/ui/dial_good.webp'); } .qte .best { background-image: url('/assets/ui/dial_best.webp'); } .qte .bad { background-image: url('/assets/ui/dial_bad.webp'); }
+#world-ui .pin3 { position: absolute; left: 0; top: 0; width: 74px; height: 74px; margin: -40px 0 0 -37px; background: url('/assets/ui/heart.webp') center / contain no-repeat; filter: drop-shadow(0 6px 5px rgba(40, 18, 8, .5)); transition: opacity .2s; } .pin3.lost { opacity: .72; }
 .qte .pin { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px; background: url('/assets/ui/heart.webp') center / contain no-repeat; filter: drop-shadow(0 6px 5px rgba(40, 18, 8, .5)); }
 .qte .art { position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px; background: center / contain no-repeat; filter: drop-shadow(0 16px 12px rgba(40, 18, 8, .4)); }
 .qte .art.hit { animation: thump .32s var(--spring); } .qte .art.idle { animation: sway 1.9s ease-in-out infinite; }
@@ -162,7 +163,7 @@ button { all: unset; cursor: none; }
 .meter { position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: flex; align-items: center; transition: translate .5s var(--soft), opacity .3s; filter: drop-shadow(0 8px 8px rgba(40, 18, 8, .35)); }
 .meter.off { translate: -50% 160px; opacity: 0; }
 .meter .bowl { position: relative; width: 132px; height: 132px; margin-right: -24px; z-index: 2; } .meter .bowl i { position: absolute; inset: 0; background: center / contain no-repeat; transition: opacity .6s; }
-.meter .bowl .wsk { inset: -22%; transition: none; }
+.meter .bowl .wsk { inset: auto; left: 17%; bottom: 33%; width: 66%; height: 112%; background-position: center bottom; transition: none; transform-origin: 50% 90%; filter: drop-shadow(0 5px 3px rgba(40, 18, 8, .35)); }
 .meter .bar { position: relative; width: 420px; aspect-ratio: 460 / 74; background: url('/assets/ui/bar.webp') center / 100% 100%; }
 .meter .bar span { position: absolute; inset: 0; background: url('/assets/ui/bar_fill.webp') center / 100% 100%; clip-path: inset(0 calc(100% - var(--p, 6%)) 0 0); }
 .meter .cap { position: absolute; left: 128px; top: -9px; font: 400 22px/1 var(--big); } .meter .combo { position: absolute; right: -8px; top: -30px; font: 400 40px/1 var(--big); color: #ffd166; } .meter .combo.hit { animation: jelly .4s; }
@@ -213,7 +214,7 @@ button { all: unset; cursor: none; }
 
 /* ---------------------------------------------------------------- skill sky */
 .sky { position: absolute; inset: 0; z-index: 15; }
-.sky .head { position: absolute; left: 50%; top: 24px; translate: -50% 0; font: 400 46px/1 var(--big); white-space: nowrap; }
+.sky .head { position: absolute; left: 50%; top: 24px; translate: -50% 0; font: 400 46px/1 var(--big); white-space: nowrap;  text-align: center; }
 .sky .head small { display: block; margin-top: 8px; text-align: center; font: 400 15px/1 var(--txt); }
 .sky .backbtn { position: absolute; left: 26px; top: 22px; }
 .sky .tag { position: absolute; left: 0; top: 0; text-align: center; white-space: nowrap; font: 400 19px/1 var(--big); transition: opacity .3s; } .sky .tag.dim { opacity: .75; font-size: 16px; }

@@ -32,6 +32,7 @@ if (import.meta.env.DEV) {
   window.THREE = THREE;
   // dev: keep the plate in front of the camera as a file (public/assets/dishes), for the title table
   game.freezePlate = async () => { const { freeze } = await import('./food/frozen.js'); const s = game.session; return freeze(s.state.plateObj, s.k.kit); };
+  game.portrait = async (id, o) => (await import('./dev/portrait.js')).portrait(game, typeof id === 'string' ? await fetch(`/assets/dishes/${id}.dish`).then((r) => r.arrayBuffer()) : id, o);
 }
 
 const bar = document.querySelector('.loader-bar span');
