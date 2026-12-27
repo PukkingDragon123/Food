@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { DB } from '../engine/db'; import { Shop } from '../engine/shop'; import { DEFAULTS } from '../engine/budget'; import { LESSONS, STAMP_MON, lesson, nextLesson, tidyTour } from '../shared/tour';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tour-')); test.after(() => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* still open on Windows */ } });
+test('every chapter has a stamp, a room that exists, and steps somebody can do', () => {
+  assert.equal(new Set(LESSONS.map((l) => l.id)).size, LESSONS.length); const nav = fs.readFileSync(path.join(process.cwd(), 'src/ui/nav.tsx'), 'utf8');
+  for (const l of LESSONS) { assert.ok(fs.existsSync(path.join(process.cwd(), `art/stamps/${l.id}.webp`)), `${l.id} has no stamp`); if (l.room) assert.ok(nav.includes(`id: '${l.room}'`), `${l.room} is no room`); assert.ok(l.steps.length > 1); assert.ok(l.steps.some((s) => !s.live), `${l.id} is empty where the flat is not drawn live`); for (const s of l.steps) { assert.ok(s.say || s.todo); if (s.until) assert.ok(s.todo, `${s.title}: it waits without saying for what`); if (s.pays) assert.ok(s.maybe, 'what costs money can always be left out'); if (s.room) assert.ok(nav.includes(`id: '${s.room}'`)); } }
+});
+test('a stamp pays once, and the book remembers where you stopped', async () => {
+  const db = new DB(path.join(dir, 'a.db')); let set: any = { ...DEFAULTS }; const shop = new Shop(db, () => set, () => {}, async (p) => (set = { ...set, ...p })), api: any = new Proxy({}, { get: (t: any, k) => t[k] ?? (async () => null), has: () => true }); shop.attach(api); const had = shop.mon();
+  const a = await api['tour.stamp']({ id: 'flat' }); assert.equal(a.mon, STAMP_MON); assert.equal(shop.mon(), had + STAMP_MON); assert.deepEqual(set.tour.done, ['flat']); assert.equal((await api['tour.stamp']({ id: 'flat' })).mon, 0); assert.equal(shop.mon(), had + STAMP_MON); assert.deepEqual(set.tour.done, ['flat']); await assert.rejects(() => api['tour.stamp']({ id: 'nowhere' }), /no such stamp/);
+  assert.equal(nextLesson(['flat'], 'flat')!.id, LESSONS[1].id); assert.equal(nextLesson(LESSONS.map((l) => l.id)), undefined); assert.equal(nextLesson(LESSONS.slice(0, -1).map((l) => l.id), 'build')!.id, LESSONS.at(-1)!.id);
+  assert.deepEqual(tidyTour({ asked: 1, done: ['flat', 'flat', 'gone', 7], at: 5 }), { asked: true, done: ['flat'], at: '' }); assert.deepEqual(tidyTour(null), { asked: false, done: [], at: '' }); assert.ok(lesson('money'));
+});

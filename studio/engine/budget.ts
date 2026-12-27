@@ -3,7 +3,7 @@ import type { Limits, Settings, Tokens } from '../shared/types';
 
 export const DEFAULTS: Settings = {
   setup: false, account: 'env', limits: { message: 2, session: 10, project: 60, daily: 15, warnAt: 0.8, confirmOver: 1 }, credit: { amount: 0, resetDay: 1, setAt: 0, baseline: 0, label: '', account: 'env' },
-  background: false, sounds: 0.5, reduced: false, roam: true, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [], light: 'auto', room: [], proof: true, opening: 'stay', openProjects: false, atOnce: 3, handin: { auto: true, read: false, again: 0 },
+  background: false, sounds: 0.5, reduced: false, roam: true, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [], light: 'auto', room: [], proof: true, opening: 'stay', openProjects: false, atOnce: 3, handin: { auto: true, read: false, again: 0 }, tour: { asked: false, done: [], at: '' },
 };
 export class BudgetError extends Error { constructor(public scope: string, public spent: number, public limit: number) { super(scope === 'big job' ? `This big job has used up its $${limit.toFixed(2)} ($${spent.toFixed(2)} spent). Give it more on the Board to go on.` : `The ${scope} limit of $${limit.toFixed(2)} is reached ($${spent.toFixed(2)} used). Raise it in Spending to go on.`); this.name = 'BudgetError'; } }
 
