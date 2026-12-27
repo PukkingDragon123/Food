@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { B } from '../core/assets.js';
+import { Body } from './body.js';
 
 /**
  * Your own two feet. Walks the flat at the height of a small person, bumps softly into whatever really stands there
@@ -56,7 +57,7 @@ export class Walker {
     this.game = game; this.on = false; this.pos = new THREE.Vector2(1.85, 0.55); this.vel = new THREE.Vector2();
     this.yaw = 0; this.pitch = 0; this.lookYaw = 0; this.lookPitch = 0; this.stride = 0; this.bob = 0; this.floor = 0; this.step = 0; this.lean = 0;
     this.set = { look: 1, bob: 1, fov: FOV, invert: false, ...(game.profile.data.settings?.walk || {}) };
-    game.engine.add((dt) => this.update(dt));
+    game.engine.add((dt) => { this.update(dt); this.body?.update(dt, this); }); new Body(game).load().then((b) => { this.body = b; }, (e) => console.error('body', e));
     game.input.on((t, e) => {
       if (!this.on || this.still) return;
       if (t === 'look') this._look(e.movementX, e.movementY);

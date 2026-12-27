@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { loadGLTF, loadTex } from '../core/assets.js';
+import { POSE, mix } from './grasp.js';
+import { bareHand, curl, doughSkin } from './skin.js';
 
 /**
  * You, after the contract: a dorayaki in a festival coat with cotton-candy hair (tools/ui/hero.py, tools/blender/build_hero.py).
@@ -38,14 +40,14 @@ function dough(U, off) {
 }
 
 /** indigo cotton with a white mountain hem, cream collar, red sash; paulownia clogs; hands and feet of plain dough */
-function cloth(U, arm = false) {
+export function cloth(U, arm = false) {
   const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.92, sheen: 0.5, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.55, 0.65, 0.9) });
   m.onBeforeCompile = (sh) => {
     // without the coat there are only limbs of dough: the sleeve shrinks onto the arm inside it
     Object.assign(sh.uniforms, U); vert(sh, arm ? 'if (uBare > .001) { vec3 ax = normalize(vec3(.62, -.60, .06)); float al = dot(position, ax); vec3 rad = position - ax * al; float rl = length(rad) + 1e-5, lim = .085 + .03 * smoothstep(.45, .75, al); transformed = mix(transformed, ax * al + rad * (min(rl, lim) / rl), uBare * (1. - smoothstep(.3, .7, _stuff.w))); }' : ''); sh.vertexShader = 'uniform float uBare;\n' + sh.vertexShader;
     sh.fragmentShader = VARY + 'uniform float uBare; uniform vec3 uCoat, uTrim, uSash; float H_ = 0., R_ = .9;\n' + NOISE + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        { float ao = vColor.r, trim = smoothstep(.45, .55, vS.x), sash = smoothstep(.45, .55, vS.y), wood = smoothstep(.45, .55, vS.z), skin = max(smoothstep(.45, .55, vS.w), ${arm ? 'uBare' : '0.'}); ${arm ? 'ao = mix(ao, 1., uBare * .7);' : ''} vec3 p = vO; float a = atan(p.x, p.z), r = length(p.xz);
+        { float ao = vColor.r, trim = smoothstep(.45, .55, vS.x), sash = smoothstep(.45, .55, vS.y), wood = smoothstep(.45, .55, vS.z), skin = max(smoothstep(.45, .55, vS.w), ${arm ? 'uBare' : '0.'}); ${arm ? 'ao = mix(ao, 1., uBare * .7);' : ''} vec3 p = vO; float a = atan(p.x, p.z), r = length(p.xz);${arm ? '' : ' { float belt = step(abs(p.y + 1.172), .058) * step(-.05, p.z) * step(wood + skin, .5); trim *= 1. - belt; sash = max(sash, belt); }'}
           vec2 t = vec2(a * r * 78., p.y * 78.); float over = step(.5, fract((floor(t.x) + floor(t.y)) * .5)), weave = mix(mix(abs(sin(t.x * 3.1416)), abs(sin(t.y * 3.1416)), over), .637, smoothstep(.22, .7, max(length(vec2(dFdx(p.y), dFdy(p.y))), .5 * length(fwidth(p))) * 78.)), slub = hn(vec3(a * 9., p.y * 46., 1.)) * .5 + hn(vec3(a * 60., p.y * 7., 5.)) * .5;
           vec3 c = uCoat * (.72 + .5 * slub) * (.80 + .3 * weave);
           // the hem: a row of white mountains, as on a festival coat, with a thin line above
@@ -54,7 +56,7 @@ function cloth(U, arm = false) {
           vec2 b = vec2(p.x, p.y + .945) / .150; float l = length(b), ring = smoothstep(.05, .02, abs(l - .88) - .07) + smoothstep(.03, 0., length(vec2(abs(b.x) - .34, b.y - .06)) - .115) + smoothstep(.03, 0., max(abs(b.x) - .16, abs(b.y + .22) - .045)); c = mix(c, uTrim * (.86 + .2 * weave), clamp(ring, 0., 1.) * step(p.z, -.05));
           c = mix(c, uTrim * (.80 + .26 * weave) * (.9 + .15 * slub), trim); c = mix(c, uSash * (.70 + .45 * weave), sash);
           float gr = hn(vec3(p.x * 34., p.y * 60., p.z * 5.)); vec3 wd = mix(vec3(.50, .29, .13), vec3(.68, .44, .22), gr); c = mix(c, wd, wood); float n = hn(p * 30.) * .6 + hn(p * 70.) * .4; c = mix(c, vec3(.93, .58, .17) * (.84 + .26 * n), skin);
-          diffuseColor.rgb = c * mix(.42, 1., ao); H_ = mix(weave * .004 + slub * .004, n * .012, skin) * (1. - wood * .7); R_ = mix(mix(.94, .55, wood), .76, skin); }`)
+          ${arm ? 'if (vS.w > .5) discard;' : ''} diffuseColor.rgb = c * mix(.42, 1., ao); H_ = mix(weave * .004 + slub * .004, n * .012, skin) * (1. - wood * .7); R_ = mix(mix(.94, .55, wood), .76, skin); }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = R_;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = rough_(normal, -vViewPosition, H_ * .5);');
   };
@@ -81,6 +83,11 @@ export function floss(kind, geo, n = 14) {
   const U = { uDeep: { value: new THREE.Color(HAIR[kind].deep) }, uTip: { value: new THREE.Color(HAIR[kind].tip) }, uSway: { value: new THREE.Vector2() } }, g = new THREE.Group(); g.userData.U = U; for (let i = 0; i <= n; i++) { const q = new THREE.Mesh(geo, sugar(U, i / n)); q.renderOrder = 3 + i; q.castShadow = i === 0; g.add(q); } return g;
 }
 
+// the arm in its own frame: where it points, and where the wrist comes out of the cuff
+const ARM = new THREE.Vector3(0.7444, -0.6569, 0.1204), WRIST = ARM.clone().multiplyScalar(0.500), HAND = 2.55, _v = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
+/** fingers for each mood, and which way the palm looks (for your left hand; the right one mirrors it) */
+const FIST = mix(POSE.relaxed, POSE.closed, 0.62), GRIP = { still: [POSE.relaxed, [-1, 0, 0.15]], panic: [POSE.open, [0, 0.1, 1]], touch: [POSE.flat, [-0.62, 0.05, -0.78]], proud: [FIST, [-0.7, 0, -0.7]], run: [FIST, [-1, 0, 0]] };
+
 export class Hero {
   constructor() { this.root = new THREE.Group(); this.root.name = 'You'; this.t = 0; this.blinkT = 2; this.blink = 0; this.gasp = 0; this.gaspTo = 0; this.look = new THREE.Vector2(); this.head = new THREE.Vector2(); this.v = new THREE.Vector2(); this.mood = 'still'; this.w = {}; }
 
@@ -95,6 +102,8 @@ export class Hero {
     for (const s of [1, -1]) {
       const arm = new THREE.Group(), leg = new THREE.Group(); arm.position.set(s * 0.30, -0.905, -0.02); leg.position.set(s * 0.215, -1.42, -0.02); B.add(arm, leg); const a = put(P.Hero_Arm, sm, arm), l = put(P.Hero_Leg, cm, leg); a.scale.x = l.scale.x = s; this.arms.push(arm); this.legs.push(leg);
     }
+    // five fingers on each: the very hands you cook with
+    const dskin = doughSkin({ plump: 0.0042 }); this.hands = await Promise.all([-1, 1].map((side) => bareHand(side, dskin))); this.hands.forEach((h, i) => { const s = i ? -1 : 1; h.root.scale.setScalar(HAND); h.root.position.copy(WRIST).multiply(_v.set(s, 1, 1)); this.arms[i].add(h.root); h.pose = POSE.relaxed.slice(); h.palm = new THREE.Vector3(-s, 0, 0); });
     this.hairs = {}; const N = lite ? 9 : 18; for (const k of ['blue', 'pink']) { const h = this.hairs[k] = new THREE.Group(), geo = P[k === 'blue' ? 'Hero_HairBlue' : 'Hero_HairPink']; for (let i = 0; i <= N; i++) { const q = put(geo, sugar(U, i / N), h); q.castShadow = i === 0; q.renderOrder = 3 + i; } h.visible = false; neck.add(h); }
     this.root.traverse((o) => o.layers.set(HERO_LAYER)); return this;
   }
@@ -112,13 +121,18 @@ export class Hero {
     const sw = U.uSway.value, f = new THREE.Vector2(-(this.head.x - old.x) * 9, (this.head.y - old.y) * 9); this.v.addScaledVector(sw, -90 * dt).multiplyScalar(Math.exp(-6 * dt)).add(f); sw.addScaledVector(this.v, dt); sw.clampLength(0, 0.4);
     const hop = m === 'panic' ? Math.abs(Math.sin(t * 11)) * 0.05 : m === 'run' ? Math.abs(Math.sin(t * 13)) * 0.07 : 0; const bk = this.bareK = damp(this.bareK ?? 0, this.bare || 0, 6, dt); U.uBare.value = Math.min(1, bk * 1.2); this.body.position.y = hop + Math.sin(t * 1.7) * 0.006 - bk * 0.47; this.body.scale.y = 1 + Math.sin(t * 1.7) * 0.006;
     // arms: [out to the side, forward, twist]
-    const A = { still: [0.05 + Math.sin(t * 1.7) * 0.03, 0.05, 0], panic: [1.18 + Math.sin(t * 19) * 0.30, 0.2, 0], touch: [2.22 + Math.sin(t * 3) * 0.03, 0.10, 0], proud: [0.30, -0.15, 0], run: [0.35, 0, 0] }[m], w = this.w; for (let i = 0; i < 3; i++) w[i] = damp(w[i] ?? A[i], A[i], 11, dt);
+    const A = { still: [0.05 + Math.sin(t * 1.7) * 0.03, 0.05, 0], panic: [1.18 + Math.sin(t * 19) * 0.30, 0.2, 0], touch: [2.22 + Math.sin(t * 3) * 0.03, 0.10, 0], proud: [0.42, 0.10, 0], run: [0.35, 0, 0] }[m], w = this.w; for (let i = 0; i < 3; i++) w[i] = damp(w[i] ?? A[i], A[i], 11, dt);
     // the shoulders are where the mood needs them: out in a fright, in front to hold your own cheeks
-    const Sh = { panic: [0.50, -0.80, 0.06], touch: [0.88, -0.50, 0.08] }[m] || (this.bare ? [0.50, -0.70, 0.02] : [0.30, -0.905, -0.02]), sh = this.shoulder ||= new THREE.Vector3(...Sh); sh.set(damp(sh.x, Sh[0], 9, dt), damp(sh.y, Sh[1], 9, dt), damp(sh.z, Sh[2], 9, dt));
+    const Sh = { panic: [0.50, -0.80, 0.06], touch: [0.96, -0.52, 0.30] }[m] || (this.bare ? [0.50, -0.70, 0.02] : [0.30, -0.905, -0.02]), sh = this.shoulder ||= new THREE.Vector3(...Sh); sh.set(damp(sh.x, Sh[0], 9, dt), damp(sh.y, Sh[1], 9, dt), damp(sh.z, Sh[2], 9, dt));
     const tk = this.touchK = damp(this.touchK || 0, m === 'touch' ? 1 : 0, 10, dt), qa = new THREE.Quaternion(), d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
     this.arms.forEach((a, i) => { const s = i ? -1 : 1; a.position.set(s * sh.x, sh.y, sh.z); const swing = m === 'run' ? Math.sin(t * 13 + i * Math.PI) * 0.9 : m === 'panic' ? Math.sin(t * 19 + i * 2) * 0.25 : 0; a.rotation.set(-w[1] + swing, 0, s * w[0], 'ZXY');
       // both hands on your cheeks, from the sides
-      if (tk > 0.01) { qa.setFromUnitVectors(d0.set(s * 0.717, -0.694, 0.069), d1.set(s * (0.60 + 0.012 * Math.sin(t * 5)) - s * sh.x, -0.13 - sh.y, 0.64 - sh.z).normalize()); a.quaternion.slerp(qa, tk); } });
+      if (tk > 0.01) { qa.setFromUnitVectors(d0.set(s * 0.717, -0.694, 0.069), d1.set(s * (0.70 + 0.012 * Math.sin(t * 5)) - s * sh.x, -0.10 - sh.y, 0.80 - sh.z).normalize()); a.quaternion.slerp(qa, tk); } });
+    const G = GRIP[m]; this.hands.forEach((h, i) => {
+      const s = i ? -1 : 1, k = 1 - Math.exp(-dt * 12), arm = this.arms[i]; for (let n = 0; n < 21; n++) h.pose[n] += (G[0][n] + (m === 'panic' ? Math.sin(t * 23 + n * 1.7 + i) * 0.10 : Math.sin(t * 1.3 + (n >> 2) * 0.8 + i) * 0.03) - h.pose[n]) * k; curl(h.bones, h.pose);
+      h.palm.lerp(_v.set(G[1][0] * s, G[1][1], G[1][2]), k).normalize(); _z.copy(ARM).multiply(_v.set(s, 1, 1)).applyQuaternion(arm.quaternion).negate(); _y.copy(h.palm).negate().addScaledVector(_z, h.palm.dot(_z)).normalize(); _x.crossVectors(_y, _z);
+      h.root.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)).premultiply(_q.copy(arm.quaternion).invert());
+    });
     this.legs.forEach((l, i) => { l.position.y = -1.42 + bk * 0.47; l.rotation.x = m === 'run' ? Math.sin(t * 13 + (i ? 0 : Math.PI)) * 0.8 : m === 'panic' ? Math.sin(t * 22 + i * Math.PI) * 0.22 : 0; });
   }
   dispose() { this.root.traverse((o) => { if (o.isMesh) o.material.dispose(); }); this.root.removeFromParent(); }

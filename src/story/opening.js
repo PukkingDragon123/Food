@@ -11,7 +11,7 @@ import { Puffs } from '../fx/puffs.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, UP = new V3(0, 1, 0);
 const TOP = 0.3425, YOURS = Math.PI / 2;                                          // the low table's top; things turned to face you
-const SHEET = B(5.335, 1.64, TOP), SIT = B(5.96, 1.65, 0.95), ACROSS = B(4.62, 1.63, 0.62), PANE = 1.06, GLASS = B(6.16, PANE, 1.0), LOW_ = B(6.16, PANE, 0.86);
+const SHEET = B(5.335, 1.64, TOP), SIT = B(5.96, 1.65, 0.95), ACROSS = B(4.62, 1.63, 0.62), PANE = 1.22, LOW_ = B(5.90, PANE, 0.86), LOOK = B(7.6, PANE, 0.74);
 const small = 0.5;                                                                // how tall a dorayaki is, against the model
 
 /**
@@ -30,7 +30,7 @@ export async function opening(game, ses) {
   const flame = makeFlame(), sparks = makeSparks(), wick = candle.userData.flame ?? 0.209; flame.position.set(0, wick - 0.004, 0); candle.add(flame); cam.add(sparks); sparks.position.set(0, -0.12, -0.62); if (cam.parent !== scene) scene.add(cam);
   const L = (c, i, d, p) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.copy(p); root.add(l); return l; }, glow = L(0xffb06a, 0, 5, B(5.02, 1.30, TOP + 0.27)), rim = L(0xffe3bd, 0, 2.6, B(6.86, PANE + 0.42, 1.50)), gold = L(0xffb04a, 0, 3, B(5.75, 1.65, 0.9));
   const key = new THREE.SpotLight(0xffc48a, 0, 2.6, 0.95, 0.9, 1.6); key.position.copy(B(5.04, 1.27, TOP + 0.62)); key.target.position.copy(B(5.36, 1.72, TOP)); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.camera.near = 0.08; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.002; key.shadow.radius = 5; root.add(key, key.target);
-  const mirror = new WindowMirror({ at: B(7.022, 1.60, 1.02), normal: B(-1, 0, 0), w: 2.36, h: 1.98 }); root.add(mirror.mesh); mirror.hide = [sparks]; you.root.scale.setScalar(small); you.root.visible = false; you.dressed(false); you.hair(null); root.add(you.root);
+  const mirror = new WindowMirror({ at: B(7.022, 1.60, 1.02), normal: B(-1, 0, 0), w: 2.36, h: 1.98 }); root.add(mirror.mesh); mirror.hide = [sparks]; you.root.scale.setScalar(small); you.root.visible = false; you.dressed(true); you.hair(null); root.add(you.root);
 
   const smoke = new Puffs(scene, apt.sunDir); let t = 0, burn = 0, fl = 0, lit = 0, drawn = 0; const S = { warm: 0, run: 0, fly: null, held: null }, off = engine.add((dt) => {
     t += dt; lit = lerp(lit, burn, 1 - Math.exp(-dt * 5)); fl = 0.90 + 0.07 * Math.sin(t * 9) * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 23); flame.userData.u.uT.value = t; flame.userData.u.uK.value = lit; glow.intensity = lit * fl * 1.15; key.intensity = lit * fl * 1.75; sparks.userData.u.uT.value = t;
@@ -101,22 +101,21 @@ export async function opening(game, ses) {
     him.nod = 1.4; await say('Oh, lovely. Golden on both sides.'); him.curious = 1; await say('There is a window behind you. I would not run.'); him.curious = 0;
     // ---- the window
     const pane = mirror.mesh; await or(go(low, B(7.0, PANE, 0.9), 0.9, 46)); await click(pane, 'look at yourself', () => B(7.0, PANE, 1.12)); tween(0.7, (e) => { mirror.strength = e; rim.intensity = e * 1.5; }); steps(5, 0.2); S.held = () => { rig.pos.y += Math.abs(Math.sin(t * 15)) * 0.0; };
-    await or(go(LOW_, B(7.6, PANE, 0.80), 1.15, 47)); S.held = null; snd('squeak', 0.3, 1.5); you.gaspTo = 1; engine.focus(1.7, 0.9, 0.5); await wait(2.6);
-    you.gaspTo = 0.25; await or(new Promise((res) => { let n = 0; const h = ov.hint('poke your cheeks', { anchor: () => B(7.0, PANE, 0.50) }), undo = input.register(pane, { cursor: 'hover', onDown: () => { n++; you.mood = 'touch'; you.squish?.(); snd('squeak', 0.22, 1.3 + n * 0.12); snd('squeeze', 0.2, 1.4); if (n >= 3) end(); } }); const end = () => { undo(); h.remove(); res(); }; skip.then(end); pause(14).then(end); })); await wait(0.5); you.mood = 'still'; you.gaspTo = 0;
-    lord.gaze = () => cam.position; await say('It suits you. You smell wonderful.'); await say('But my bakers have hair. Pick one.');
+    await or(go(LOW_, LOOK, 1.15, 48)); S.held = null; snd('squeak', 0.3, 1.5); you.gaspTo = 1; input.hideCursor?.(true); engine.focus(2.1, 1.0, 0.4); await wait(2.6);
+    you.gaspTo = 0.25; input.hideCursor?.(false); await or(new Promise((res) => { let n = 0; const h = ov.hint('poke your cheeks', { anchor: () => B(7.0, PANE, 0.50) }), undo = input.register(pane, { cursor: 'hover', onDown: () => { n++; you.mood = 'touch'; you.squish?.(); snd('squeak', 0.22, 1.3 + n * 0.12); snd('squeeze', 0.2, 1.4); if (n >= 3) end(); } }); const end = () => { undo(); h.remove(); res(); }; skip.then(end); pause(14).then(end); })); await wait(0.5); you.mood = 'still'; you.gaspTo = 0;
+    lord.gaze = () => cam.position; await say('It suits you. The coat is free. You smell wonderful.'); await say('But my bakers have hair. Pick one.');
     // ---- hair, off a stick
     const puffs = ['blue', 'pink'].map((kind, i) => { const g = new THREE.Group(), f = floss(kind, papers.floss.getObjectByName('Floss_Sugar').geometry), st = papers.floss.getObjectByName('Floss_Stick').clone(); g.add(f, st); g.scale.setScalar(0.001); g.userData = { kind, home: B(6.66, PANE + (i ? 0.27 : -0.27), 0.70) }; g.position.copy(g.userData.home); root.add(g); return g; });
     S.fly = (dt) => puffs.forEach((g, i) => { if (g.userData.gone) return; g.position.y = g.userData.home.y + Math.sin(t * 1.6 + i * 2) * 0.012; g.rotation.y += dt * 0.5; g.rotation.z = Math.sin(t * 1.1 + i) * 0.06; }); puffs.forEach((g, i) => pause(i * 0.18).then(() => { snd('furin', 0.25, 1.2 + i * 0.2); return tween(0.7, (e) => g.scale.setScalar(0.10 * e + 0.0001), ease.back); }));
     await wait(0.8); const kind = await or(new Promise((res) => {
       const undo = puffs.map((g) => k.clickable(g, { label: '', lift: 0, onClick: () => end(g.userData.kind) })), H = puffs.map((g) => ov.hint(g.userData.kind, { anchor: () => g.position.clone().add(new V3(0, -0.10, 0)), choice: () => end(g.userData.kind) })), end = (v) => { undo.forEach((u) => u()); H.forEach((h) => h.remove()); res(v); }; skip.then(() => end(null));
     }));
-    const [mine, other] = puffs[0].userData.kind === kind ? puffs : [puffs[1], puffs[0]]; mine.userData.gone = other.userData.gone = true; tween(0.5, (e) => other.scale.setScalar(0.10 * (1 - e) + 0.0001)); snd('cloth', 0.3, 1.4); const from = mine.position.clone(), to = rig.pos.clone().add(new V3(0.10, 0.36, 0)); await or(tween(0.7, (e) => { mine.position.lerpVectors(from, to, e); mine.scale.setScalar(0.10 * (1 - 0.6 * e)); }, ease.in)); mine.visible = other.visible = false;
+    input.hideCursor?.(true); const [mine, other] = puffs[0].userData.kind === kind ? puffs : [puffs[1], puffs[0]]; mine.userData.gone = other.userData.gone = true; tween(0.5, (e) => other.scale.setScalar(0.10 * (1 - e) + 0.0001)); snd('cloth', 0.3, 1.4); const from = mine.position.clone(), to = rig.pos.clone().add(new V3(0.10, 0.36, 0)); await or(tween(0.7, (e) => { mine.position.lerpVectors(from, to, e); mine.scale.setScalar(0.10 * (1 - 0.6 * e)); }, ease.in)); mine.visible = other.visible = false;
     smoke.spawn('steam', to, 10, 0.2, { scale: 2 }); snd('dough_slap', 0.4, 1.4); you.hair(kind); profile.data.hair = kind; const H = you.hairs[kind]; you.gaspTo = 0.6; await or(tween(0.6, (e) => H.scale.set(1.25 - 0.25 * e, Math.max(0.01, e), 1.25 - 0.25 * e), ease.back)); await wait(0.9); you.gaspTo = 0;
-    await say('And a coat. We are not animals.'); sparks.userData.u.uK.value = 0.6; tween(1.4, (e) => { sparks.userData.u.uK.value = 0.6 * (1 - e); }); snd('cloth', 0.5, 0.8); you.dressed(true); go(GLASS, B(7.6, PANE, 0.90), 0.9, 47); await or(tween(0.5, (e) => you.coat.scale.set(lerp(1.3, 1, e), lerp(0.6, 1, e), lerp(1.3, 1, e)), ease.back)); snd('curtain', 0.3, 1.5); you.mood = 'proud'; await wait(1.6);
-    await say('There. Now you look like someone who owns a whisk.'); await say('One of the cupboards here goes to a market. I forget which.');
+    you.mood = 'proud'; snd('cloth', 0.3, 1.2); await wait(1.1); await say('There. Now you look like someone who owns a whisk.'); await say('One of the cupboards here goes to a market. I forget which.');
     // ---- morning
     await or(ov.fade(true, 1300)); rain.stop(1.2); mirror.strength = 0; rim.intensity = 0; you.root.visible = false; tidy(); w.set(1); w.out.visible = false; apt.lampOn(true); const birds = audio.loop('birds', { vol: 0.16, fadeIn: 1.5, lowpass: 6000 }); setTimeout(() => birds.stop(4), 11000);
-    rig.set(B(5.96, 1.35, 1.10), ACROSS, 42); rig.update(0); focus(face(), 1, 0.7); lord.gaze = null; await wait(0.5); ov.fade(false, 1300); await wait(1.0); await say('Good morning. I would like a dorayaki.'); him.nod = 1; await say('The recipe is on the freezer. Take your time, I live here.'); done = true;
+    rig.set(B(5.96, 1.35, 1.10), ACROSS, 42); rig.update(0); focus(face(), 1, 0.7); lord.gaze = null; await wait(0.5); ov.fade(false, 1300); await wait(1.0); await say('Good morning. I would like a dorayaki.'); him.nod = 1; await say('I left you a note on the freezer. Take your time, I live here.'); done = true;
   };
   let boilOver = null;
 

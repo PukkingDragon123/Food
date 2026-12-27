@@ -3,6 +3,7 @@ import { loadGLTF } from '../core/assets.js';
 import { TABLE_Y } from '../game/kitchen.js';
 import { finish } from '../world/surfaces.js';
 import { moving } from '../game/motion.js';
+import { curl, doughSkin } from './skin.js';
 import { Shape, Skeleton, POSE, mix, line, pinches, pinchAt, v3 as v } from './grasp.js';
 
 /**
@@ -29,8 +30,6 @@ const HOLD = {
   Bowl: { wall: 0.052, two: true }, Tray: { edge: 0.012, two: true, tool: 1 }, Board: { edge: 0.010, two: true }, PlateRinka: { edge: 0.018, two: true }, GlassPlate: { edge: 0.016, two: true }, SquarePlate: { edge: 0.008, two: true },
   Steady: { steady: 0.022 }, Treat: { treat: true, tool: 2 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
-// Hands come in for what takes a whole hand; everything finer is the tool itself, the pointer and its dial.
-const BIG = new Set(['Tray', 'Basket', 'RollingPin', 'Board', 'PlateRinka', 'GlassPlate', 'SquarePlate']);
 const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36, -0.84], [0.62, -0.92], [0.24, -0.95]];
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 
@@ -50,8 +49,7 @@ class Hand {
   fingers(dt) {
     this.t += dt; const n = Math.min(8, Math.max(1, Math.ceil(dt * 120))), h = dt / n;
     for (let i = 0; i < 21; i++) { const f = i < 16 ? i >> 2 : 0, w = 2 * Math.PI * (5.4 - f * 0.55 - (i % 4 === 2 && i < 16 ? 0.5 : 0)), life = this.still ? 0 : Math.sin(this.t * (0.9 + f * 0.17) + f * 1.3) * 0.018 * (i % 4 === 3 ? 0 : 1); for (let s = 0; s < n; s++) { this.vel[i] += ((this.want[i] + life - this.pose[i]) * w * w - this.vel[i] * 1.75 * w) * h; this.pose[i] += this.vel[i] * h; } }
-    const B = this.bones, f = this.pose, turn = (n, x, y, z) => { const b = B[n]; b.o.quaternion.copy(b.q).multiply(_q.setFromEuler(_e.set(x, y, z))); };
-    ['index', 'middle', 'ring', 'little'].forEach((n, i) => { const a = i * 4; turn(n + 1, -f[a], 0, f[a + 3]); turn(n + 2, -f[a + 1], 0, 0); turn(n + 3, -f[a + 2], 0, 0); }); turn('thumb1', -f[16], f[18], f[17]); turn('thumb2', -f[19], 0, 0); turn('thumb3', -f[20], 0, 0);
+    curl(this.bones, this.pose);
   }
   /** The skin behind the wrist goes with the arm, half way first, so a bent wrist is round and the sleeve always closes on it. */
   wrist(hand, arm, upper, long = 1) {
@@ -62,12 +60,11 @@ class Hand {
 }
 
 export class Hands {
-  constructor(game) { this.game = game; this.POSE = POSE; this.heat = new Map(); this.last = new WeakMap(); this.shapes = new WeakMap(); this.rests = new WeakMap(); this.acts = []; this.few = true; this.wish = null; this.time = 0; this.near = []; game.hands = this; }
+  constructor(game) { this.game = game; this.POSE = POSE; this.heat = new Map(); this.last = new WeakMap(); this.shapes = new WeakMap(); this.rests = new WeakMap(); this.acts = []; this.few = true /* hands are there while they hold something, and gone when they do not */; this.wish = null; this.time = 0; this.near = []; game.hands = this; }
 
   async load() {
     const g = await loadGLTF('/assets/models/hands.glb'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), mats = {};
-    g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (!mats[m.name]) { const skin = /Dorayaki/.test(m.name), p = new THREE.MeshPhysicalMaterial({ name: m.name, color: m.color, vertexColors: skin, roughness: m.roughness });
-      if (skin) { p.sheen = 0.30; p.sheenRoughness = 0.65; p.sheenColor.setRGB(1.0, 0.70, 0.52); p.specularIntensity = 0.55; p.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', 'roughnessFactor *= vColor.a;\n#include <lights_physical_fragment>'); }; p.customProgramCacheKey = () => 'nails'; finish(p, 'skin'); } else finish(p, /Indigo/.test(m.name) ? 'indigo' : 'cloth'); mats[m.name] = p; } });
+    g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (!mats[m.name]) { if (/Dorayaki/.test(m.name)) { mats[m.name] = doughSkin(); o.material = m; return; } const p = new THREE.MeshPhysicalMaterial({ name: m.name, color: m.color, roughness: m.roughness }); finish(p, /Indigo/.test(m.name) ? 'indigo' : 'cloth'); mats[m.name] = p; } });
     this.pair = [1, -1].map((side) => { const s = clone(g.scene), rig = s.getObjectByName('HD_Rig'); s.traverse((o) => { if (o.isMesh) { o.material = mats[o.material.name]; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } }); return new Hand({ rig }, side); });
     [this.right, this.left] = this.pair; for (const h of this.pair) (this.scene || this.game.apartment.scene).add(h.root);
     const R = g.scene.getObjectByName('HD_Rig'), ud = R.userData; this.S = new Skeleton(R, ud.radii, ud.tips); this.pinch = pinches(this.S);
@@ -366,7 +363,7 @@ export class Hands {
 
     if (table && this._job) for (const h of this.pair) { const J = this._job(h.side); if (J) plan.set(h, { free: { job: J, p: J.at, n: UP } }); }
 
-    if (this.few) for (const [h, P] of [...plan]) if (!(P.act && (P.act.kind === 'swing' || walker?.on) || P.it && BIG.has(P.it.name) || P.free && (P.free.job || this.both && this.mood === 'palm' && input.down))) plan.delete(h);
+    if (this.few) for (const [h, P] of [...plan]) if (!(P.act && (P.act.kind === 'swing' || walker?.on) || P.it || P.free && (P.free.job || this.both && this.mood === 'palm' && input.down))) plan.delete(h);
     if (live && !this.few) for (const h of this.pair) if (!plan.has(h)) plan.set(h, { ready: true });
     const aim = walker?.on && input.hovered;
 
