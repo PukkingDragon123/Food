@@ -11,10 +11,12 @@ class Stage {
       r.shadowMap.enabled = !lite; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0; r.setPixelRatio(Math.min(devicePixelRatio, lite ? 1 : 2)); this.env = sky(r); this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.fail(); });
     } catch { this.dead = true; } return !this.dead;
   }
-  private fail() { this.dead = true; cancelAnimationFrame(this.raf); this.raf = 0; this.host?.classList.remove('live3d'); this.cv.remove(); }
-  mount(el: HTMLElement, act: Act) { if (!this.make()) return false; if (this.host) { this.ro.unobserve(this.host); this.host.classList.remove('live3d'); } if (this.act !== act) { this.act?.exit?.(); this.act = act; act.enter?.(); } this.host = el; el.prepend(this.cv); this.ro.observe(el); this.size(); this.wake(); return true; }
-  ready() { this.host?.classList.add('live3d'); }
-  leave(el: HTMLElement) { if (this.host !== el) return; this.ro.unobserve(el); el.classList.remove('live3d'); this.act?.exit?.(); this.act = null; this.host = null; this.cv.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
+  /** Told when the drawing stops for good, so a photograph can take over with everybody in it. */
+  onFail: () => void = () => {};
+  private fail() { this.dead = true; cancelAnimationFrame(this.raf); this.raf = 0; this.host?.removeAttribute('data-live'); this.cv.remove(); this.onFail(); }
+  mount(el: HTMLElement, act: Act) { if (!this.make()) return false; if (this.host) { this.ro.unobserve(this.host); this.host.removeAttribute('data-live'); } if (this.act !== act) { this.act?.exit?.(); this.act = act; act.enter?.(); } this.host = el; el.prepend(this.cv); this.ro.observe(el); this.size(); this.wake(); return true; }
+  ready() { this.host?.setAttribute('data-live', ''); }
+  leave(el: HTMLElement) { if (this.host !== el) return; this.ro.unobserve(el); el.removeAttribute('data-live'); this.act?.exit?.(); this.act = null; this.host = null; this.cv.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
   size() { const h = this.host, a = this.act; if (!h || !a) return; const w = h.clientWidth, y = h.clientHeight; if (!w || !y) return; this.r.setSize(w, y, false); a.cam.aspect = w / y; a.fit?.(w, y); if (!a.own) a.cam.updateProjectionMatrix(); this.draw(0); }
   wake() { if (!this.raf && this.host && !this.dead) { this.last = performance.now(); this.raf = requestAnimationFrame(this.tick); } }
   private tick = (n: number) => { this.raf = 0; if (!this.host || this.dead || !S.seen || document.hidden) return; this.raf = requestAnimationFrame(this.tick); const gap = S.settings.quality === 'low' || document.documentElement.classList.contains('still') ? 45 : 14; if (n - this.last < gap) return; const ms = n - this.last; this.last = n; this.draw(Math.min(.06, ms / 1000)); this.slow = this.slow * .96 + ms * .04; if (this.slow > 60 && S.settings.quality === 'auto') { if (this.r.getPixelRatio() > 1) { this.r.setPixelRatio(1); this.slow = 25; this.size(); } else if (this.slow > 140) this.fail(); } };

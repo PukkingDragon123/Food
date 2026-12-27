@@ -1,0 +1,16 @@
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'; import { home } from '../three/home'; import { Floor } from '../three/play'; import type { Little } from '../three/brood'; import * as THREE from 'three';
+/** The small ones over the photograph, for a computer without a graphics card: the same floor and the same free time, as pictures that hop from place to place. */
+export type Tot = Little;
+const look = (t: Tot, going: boolean, nap: boolean) => `/assets/baby/${t.color}${t.doing === 'play' ? (nap ? '_sleep' : going ? '_play' : '') : ['done', 'stopped', 'wait'].includes(t.doing) ? '' : '_work'}.webp`;
+function One({ t, i, n, floor, view }: { t: Tot; i: number; n: number; floor: Floor; view: RefObject<HTMLDivElement | null> }) {
+  const at = useRef(new THREE.Vector3()), first = useRef(true), [s, setS] = useState({ x: 0, y: 0, h: 0, z: 0, ms: 0, left: false }), [going, setGoing] = useState(false), [nap, setNap] = useState(false), free = t.doing === 'play';
+  useEffect(() => {
+    let live = true, timer = 0; const put = (p: THREE.Vector3, ms: number) => { const b = view.current; if (!b || !live) return; const h = home(), w = b.clientWidth, y = b.clientHeight, [px, foot] = h.place([p.x, 0, p.z], w, y), [, head] = h.place([p.x, .42, p.z], w, y); setS((o) => ({ x: px, y: foot, h: foot - head, z: Math.round(p.z * 100), ms, left: px < o.x })); at.current.copy(p); };
+    const still = document.documentElement.classList.contains('still'), work = () => new THREE.Vector3(-.28 + (i - (n - 1) / 2) * .42, 0, 1.5);
+    if (first.current) { first.current = false; put(free ? floor.random(new THREE.Vector3(0, 0, 1), .3, 3) : work(), 0); } if (!free || still) { setNap(false); setGoing(false); if (!free) put(work(), 0); return () => { live = false; }; }
+    const next = () => { if (!live) return; if (Math.random() < .14) { setNap(true); timer = window.setTimeout(() => { setNap(false); next(); }, 9000 + Math.random() * 8000); return; } let p = at.current; for (let k = 0; k < 12; k++) { const q = floor.random(at.current, .5, 2.4); if (floor.clear(at.current, q)) { p = q; break; } } const ms = (p.distanceTo(at.current) / 1.05) * 1000; setGoing(true); put(p, ms); timer = window.setTimeout(() => { setGoing(false); timer = window.setTimeout(next, 900 + Math.random() * 4200); }, ms); };
+    timer = window.setTimeout(next, 300 + Math.random() * 3000); const o = new ResizeObserver(() => put(at.current.clone(), 0)); if (view.current) o.observe(view.current); return () => { live = false; clearTimeout(timer); o.disconnect(); };
+  }, [free, i, n, floor]);
+  return <span className="tot2" title={free ? `${t.name} is free` : `${t.name} is at work`} style={{ transform: `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`, transitionDuration: `${s.ms}ms`, zIndex: 100 + s.z, '--h': `${s.h.toFixed(1)}px`, '--turn': s.left ? -1 : 1 } as any}><img className={going ? 'go' : ''} src={look(t, going, nap)} alt="" draggable={false} /></span>;
+}
+export function Tots({ list, view }: { list: Tot[]; view: RefObject<HTMLDivElement | null> }) { const floor = useMemo(() => new Floor(), []), busy = list.filter((t) => t.doing !== 'play'); return <div className="tots2">{list.map((t) => <One key={t.id} t={t} i={Math.max(0, busy.indexOf(t))} n={busy.length} floor={floor} view={view} />)}</div>; }
