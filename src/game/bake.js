@@ -69,7 +69,11 @@ export async function phaseBake(s) {
   const handle = () => door.localToWorld(new THREE.Vector3(0, 0.18, 0.03));
   let h = s.hint('open the door', '扉をあける', handle, { offset: [-150, -40] });
   const g = s.ov.gesture('drag-down', { anchor: handle, size: 34 });
-  await s.click(door, 'oven door', 'トースターの扉');
+  // the door comes down with your hand; let go past the middle and it falls open by itself (a click does it too)
+  await new Promise((res) => {
+    let y0 = 0; const H = apt.hinges.Oven_Door, by = () => (s.input.px.y - y0) / (innerHeight * 0.24);
+    const off = k.clickable(door, { label: 'oven door', jp: 'トースターの扉', lift: 0, onDown: () => { y0 = s.input.px.y; }, onDrag: () => H.set(H.max * THREE.MathUtils.clamp(by(), 0, 1)), onUp: () => { if (by() > 0.3 || Math.abs(by()) < 0.04) { off(); res(); } else H.set(0); } });
+  });
   h.remove(); g.remove();
   apt.hinges.Oven_Door.toggle(true);
   await wait(0.5);

@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import {
-  SHALF, COCOA_DOUGH, boardFrame, rayHit, clickOn, makeSheet, traySlots, trayToTable, squash, toLocal as boardLocal,
+  SHALF, COCOA_DOUGH, boardFrame, rayHit, makeSheet, traySlots, trayToTable, squash, tearOff, carry, workIn, onPieces,
 } from './board.js';
-import { domeOf, toLocal } from './hedgehogCookie.js';
+import { domeOf, toLocal, rubbing, unroll } from './hedgehogCookie.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
 
@@ -48,6 +48,7 @@ export async function phaseScoop(s) {
   await arc(jar, { pos: jarAt, quat: yaw(10) }, { dur: 0.8, height: 0.06, squash: 0.02 });
   k.scene.attach(jar);
   s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.4 });
+  s.view(k.frame(center.clone().add(new V3(0.035, 0.012, -0.085)), { back: 0.30, up: 0.32, fov: 38 }), { duration: 1.2 });
   const lid = jar.parts.ShiroAn_Lid;
   if (lid) {
     s.audio.play('cardboard', { vol: 0.2, rate: 1.7 });
@@ -56,75 +57,70 @@ export async function phaseScoop(s) {
     await arc(lid, { pos: center.clone().add(new V3(0.16, 0, -0.2)).setY(TABLE_Y + 0.0143), quat: flip }, { dur: 0.7, height: 0.05, squash: 0 });
     s.audio.play('wood_tap', { vol: 0.25, rate: 1.3 });
   }
-  const paste = jar.parts.ShiroAn_Paste;
-  s.say('Scoop out about a hundred and fifty grams.', '150gくらいすくって');
-  h = s.hint('scoop', 'すくう', () => jar.getWorldPosition(new V3()).add(new V3(0, 0.09, 0)), { circle: 40 });
-  await clickOn(s, () => rayHit(s, paste ? [paste] : [jar.body]));
-  h.remove();
-  // spatula: in, lift, over the board, tap it off
-  const v = makeSheet(s);
-  const r = ballR(SCOOP_G) * 1.02;
-  s.state.dough = { V: (SCOOP_G / PASTE_DENSITY) * 1e-6, color: PASTE };
-  if (spat) {
-    const home = { pos: spat.position.clone(), quat: spat.quaternion.clone() };
-    const dip = jar.getWorldPosition(new V3()).add(new V3(0, 0.07, 0));
-    const q = (x) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, 0.5, 0, 'YXZ'));
-    const steep = q(-1.2), flat = q(-0.16), tipL = new V3(0, 0.011, -0.07);
-    const at = (tip, quat) => ({ pos: tip.clone().sub(tipL.clone().applyQuaternion(quat)), quat });
-    const g = s.sheetPivot, base = g.position.clone(), n = new V3();
-    // the lump rides on the blade: its middle sits just off the silicone, whichever way the spatula is turned
-    const ride = () => { n.set(0, 1, 0).applyQuaternion(spat.quaternion); g.position.copy(g.parent.worldToLocal(spat.localToWorld(tipL.clone()).addScaledVector(n, r * (0.94 - 0.24 * n.y)).add(new V3(0, -r * 0.7, 0)))); };
-    await arc(spat, at(dip.clone().add(new V3(0, 0.06, 0)), steep), { dur: 0.7, height: 0.08, squash: 0 });
-    const push = (a, b) => (e) => { const o = at(dip.clone().add(new V3(0, a + (b - a) * e, 0)), steep); spat.position.copy(o.pos); if (g.visible) ride(); };
-    g.visible = false;
-    await tween(0.32, push(0.06, -0.03), ease.in);
-    s.audio.play('squeeze', { vol: 0.45, rate: 0.75 });
-    await v.create([{ op: 'ball', c: [SHALF, r * 0.7, SHALF], r: [r, r * 0.74, r * 0.92], color: PASTE, lump: 0.0016, k: 0, flatBottom: 0.0006, seed: Math.random() * 60 }]);
-    pasteLook(v);
-    if (paste) paste.position.y -= 0.009;                                  // the level in the jar drops by a spoonful
-    g.visible = true; ride();
-    await tween(0.45, push(-0.03, 0.075), ease.out);
-    const off = s.game.engine.add(ride);
-    await arc(spat, at(center.clone().add(new V3(0, 0.075, 0)), flat), { dur: 0.75, height: 0.04, squash: 0 });
-    off();
-    // tip the blade and it lets go, all at once
-    const f0 = g.position.clone(), q0 = spat.quaternion.clone(), p0 = spat.position.clone(), tipped = q(-0.95), up = at(center.clone().add(new V3(0, 0.085, 0)), tipped);
-    await tween(0.34, (e) => { spat.quaternion.slerpQuaternions(q0, tipped, Math.min(1, e * 1.5)); spat.position.lerpVectors(p0, up.pos, Math.min(1, e * 1.5)); g.position.lerpVectors(f0, base, e * e); }, ease.linear);
-    g.position.copy(base);
-    s.audio.play('knead', { vol: 0.75, rate: 0.7 });
-    squash(g, 0.24, 0.65);
-    await tween(0.14, (e) => { spat.position.y = up.pos.y - Math.sin(e * Math.PI) * 0.012; }, ease.linear);
-    s.audio.play('wood_tap', { vol: 0.25, rate: 1.6 });
-    arc(spat, home, { dur: 0.8, height: 0.08, squash: 0.02 });
-  } else {
-    if (paste) paste.position.y -= 0.009;
-    await v.create([{ op: 'ball', c: [SHALF, r * 0.7, SHALF], r: [r, r * 0.74, r * 0.92], color: PASTE, lump: 0.0016, k: 0, flatBottom: 0.0006, seed: 3 }]);
-    pasteLook(v);
-    squash(s.sheetPivot, 0.24, 0.65);
-  }
+  const paste = jar.parts.ShiroAn_Paste, v = makeSheet(s), pv = s.sheetPivot, base = pv.position.clone(), n = new V3(), r = ballR(SCOOP_G) * 1.02;
+  const lump = (g) => { const R = r * Math.cbrt(g / SCOOP_G); return [{ op: 'ball', c: [SHALF, R * 0.7, SHALF], r: [R, R * 0.74, R * 0.92], color: PASTE, lump: 0.0016, k: 0, flatBottom: 0.0006, seed: 23 }]; };
+  await v.create(lump(SCOOP_G)); pasteLook(v); pv.visible = false;
+  // the spatula is yours: press it into the jar, keep pressing for more, carry it over the board and let go
+  const home = { pos: spat.position.clone(), quat: spat.quaternion.clone() }, q = (x) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, 0.5, 0, 'YXZ')), steep = q(-1.2), flat = q(-0.16), tipL = new V3(0, 0.011, -0.07);
+  const mouth = jar.getWorldPosition(new V3()).add(new V3(0, 0.07, 0)), tip = mouth.clone().add(new V3(0, 0.06, 0)), quat = steep.clone(), to = new V3(), pose = () => { spat.quaternion.copy(quat); spat.position.copy(tip).sub(n.copy(tipL).applyQuaternion(quat)); };
+  // the lump rides on the blade: its middle sits just off the silicone, whichever way the spatula is turned
+  const ride = (g) => { const R = r * Math.cbrt(g / SCOOP_G); n.set(0, 1, 0).applyQuaternion(quat); pv.position.copy(tip).addScaledVector(n, R * (0.94 - 0.24 * n.y)); pv.position.y -= R * 0.7; };
+  await arc(spat, { pos: tip.clone().sub(tipL.clone().applyQuaternion(steep)), quat: steep }, { dur: 0.7, height: 0.08, squash: 0 });
+  s.say('Scoop some out. One spatula, heaped.', 'ひとすくい、山もりで');
+  const lip = () => mouth.clone().add(new V3(0, 0.012, 0)), gd = s.ov.gesture('drag-down', { anchor: lip, size: 26 }); h = s.hint('press into the jar', '瓶におしこむ', lip, { offset: [70, -30] });
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05, rate: 0.8 }), y0 = paste?.position.y ?? 0;
+  let g = 0, dig = 0, digging = false, full = false, was = true, out = false;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const down = s.input.down, p = s.input.planeHit(UP, to.set(0, center.y + 0.05, 0))?.clone(), m = s.ov.project(mouth), px = s.input.px, by = Math.hypot(px.x - m.x, (px.y - m.y) * 0.8) / innerHeight, inJar = by < 0.15, K = (w) => 1 - Math.exp(-dt * w);
+      if (down && !was && inJar && !out) { digging = true; gd.remove(); s.audio.play('squeeze', { vol: 0.45, rate: 0.75 }); } was = down;
+      if (digging && !down && g >= 120 || (digging && !inJar && g >= 120)) { digging = false; out = true; h.remove(); h = s.hint('let go over the board', '台の上ではなす', () => center.clone().add(new V3(-0.02, 0.01, 0.0)), { offset: [-150, 40] }); }
+      dig += ((digging ? 1 : 0) - dig) * K(9);
+      if (digging && dig > 0.6) { g = Math.min(172, g + dt * (g < 120 ? 190 : 48)); if (paste) paste.position.y = y0 - 0.009 * g / SCOOP_G; if (!pv.visible) { pv.visible = true; h.remove(); } if (g > 140 && !full) { full = true; s.audio.play('knead', { vol: 0.4, rate: 1.35 }); } }      // heaped: it is heard and felt, no number needed
+      loop.set(digging && g < 172 ? 0.5 : 0, 0.06);
+      // in the jar it stands steep; carried, it lies flat under its load
+      if (out && p) { to.set(THREE.MathUtils.clamp(p.x, center.x - 0.13, center.x + 0.15), center.y + 0.072, THREE.MathUtils.clamp(p.z, center.z - 0.2, center.z + 0.10)); if (Math.hypot(to.x - mouth.x, to.z - mouth.z) < 0.07) to.y = mouth.y + 0.055; tip.lerp(to, K(9)); quat.slerp(flat, K(7)); }
+      else { to.copy(mouth).y += 0.055 - dig * 0.085 - (full && digging ? Math.sin(Math.min(1, (g - 140) / 14) * Math.PI) * 0.008 : 0); if (p && !digging) { to.x += THREE.MathUtils.clamp((px.x - m.x) / innerHeight, -0.1, 0.1) * 0.12; } if (digging) { to.x += Math.sin(g * 0.13) * 0.006; } tip.lerp(to, K(14)); quat.slerp(steep, K(9)); }
+      pose(); if (pv.visible) { pv.scale.setScalar(Math.cbrt(Math.max(4, g) / SCOOP_G)); ride(g); }
+      if (out && !down && tip.y < mouth.y + 0.03 && Math.abs(tip.x - center.x) < 0.10 && Math.abs(tip.z - center.z) < 0.07) { off(); res(); }
+    });
+  });
+  loop.stop(0.1); h.remove(); g = Math.round(g); const near = g > 140 && g < 160;
+  s.state.dough = { V: (g / PASTE_DENSITY) * 1e-6, color: PASTE }; await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0016 }]);
+  // tip the blade and it lets go, all at once
+  const f0 = pv.position.clone(), q0 = quat.clone(), p0 = tip.clone(), tipped = q(-0.95), land = base.clone().add(new V3(THREE.MathUtils.clamp(tip.x - base.x, -0.02, 0.02), 0, THREE.MathUtils.clamp(tip.z - base.z, -0.015, 0.02))), sc = pv.scale.x;
+  await tween(0.32, (e) => { quat.slerpQuaternions(q0, tipped, Math.min(1, e * 1.5)); tip.copy(p0).y += Math.min(1, e * 1.5) * 0.022; pose(); pv.position.lerpVectors(f0, land, e * e); }, ease.linear);
+  pv.position.copy(land); s.audio.play('knead', { vol: 0.75, rate: 0.7 }); s.rig.shake(0.004);
+  if (near) { const c = s.ov.project(land); s.ov.word('nice', c.x, c.y - innerHeight * 0.16, 84); s.ov.burst(c.x, c.y, 'star', 6, 120); }
+  tween(0.6, (e, t) => { const w = Math.sin(t * Math.PI * 2.4) * Math.exp(-t * 4.2) * 0.26; pv.scale.set(sc * (1 + w * 0.55), sc * (1 - w), sc * (1 + w * 0.55)); }, ease.linear).then(() => v.create(lump(g))).then(() => { pasteLook(v); pv.scale.set(1, 1, 1); s.audio.play('wood_tap', { vol: 0.2, rate: 1.6 }); });
+  await arc(spat, home, { dur: 0.75, height: 0.08, squash: 0.02 });
+  tween(0.3, (e) => pv.position.lerpVectors(land, base, e));
   s.say('Cold and stiff. Knead it and it goes silky.', '冷たくてかたい。こねるとなめらかになるよ');
+  await wait(0.35);
 }
 
 // ------------------------------------------------------------------ divide
-async function spawnPiece(s, at, slot, g = PIECE_G, seed = 1, kind = 'seal') {
-  const tray = s.k.p.Tray;
+/** A piece of paste, hidden until it is torn off. */
+async function makePiece(s, g = PIECE_G, seed = 1, kind = 'seal') {
   const ck = new DoughVolume([PN, kind === 'penguin' ? CNY : PNY, PN], PH);
   const holder = new THREE.Group();
-  holder.position.copy(at);
+  holder.visible = false;
   s.k.scene.add(holder);
   holder.add(ck.group);
   ck.group.position.set(-PHALF, 0, -PHALF);
   const r = ballR(g);
-  await ck.create([{ op: 'ball', c: [PHALF, r * 0.62, PHALF], r: [r * 1.05, r * 0.66, r], color: kind === 'penguin' ? GREY : s.state.dough?.color || PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed }]);
+  await ck.create([...[1, 2, 3].map((n) => ({ op: 'tint', color: kind === 'penguin' ? GREY : PASTE, t: 1, seed: n * 7 })), { op: 'ball', c: [PHALF, r * 0.62, PHALF], r: [r * 1.05, r * 0.66, r], color: kind === 'penguin' ? GREY : s.state.dough?.color || PASTE, lump: 0.0012, k: 0, flatBottom: 0.0005, seed }]);
   pasteLook(ck);
-  const cookie = { vol: ck, holder, shape: kind };
+  return { vol: ck, holder, shape: kind, weight: g };
+}
+/** Off to its place on the tray. */
+async function trayUp(s, cookie, slot) {
+  const { holder } = cookie, tray = s.k.p.Tray;
   slot.used = true;
   const tq = tray.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw((Math.random() - 0.5) * 30));
-  await arc(holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq }), { dur: 0.7, height: 0.1, squash: 0.12 });
+  await arc(holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq }), { dur: 0.55, height: 0.07, squash: 0.14 });
   tray.attach(holder);
   s.audio.play('knead', { vol: 0.25, rate: 1.6 });
-  s.state.cookies.push(cookie);
-  return cookie;
 }
 
 const SLOTS = [3, 4, 5];   // the middle row of the tray
@@ -133,30 +129,24 @@ const CHICK_SLOTS = [6, 7, 8];
 export async function phaseDivide(s) {
   const k = s.k, v = s.sheet;
   await trayToTable(s);
-  const { center } = boardFrame(s);
-  const tc = k.p.Tray.getWorldPosition(new V3());
+  const { center } = boardFrame(s), tc = k.p.Tray.getWorldPosition(new V3());
   const slots = traySlots(s);
   s.ov.keepClear(SLOTS.map((i) => () => k.p.Tray.localToWorld(slots[i].local.clone())));
-  await s.view(k.frame(center.clone().lerp(tc, 0.5), { back: 0.44, up: 0.5, fov: 40 }), { duration: 1.2 });
-  s.say('Pinch off three pieces. Twenty-five grams each, roughly.', '3つにちぎって。ひとつ25gくらい');
-  const meter = new Meter(s.ov, { icon: 'i_scale', beads: PIECES + CHICKS, cap: `${PIECE_G} g` });
-  let h = s.hint('pinch off a piece', 'ちぎる', () => s.sheetPivot.position.clone().add(new V3(0.03, 0.035, 0.02)), { offset: [20, -30] });
-  for (let i = 0; i < PIECES; i++) {
-    const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
-    if (i === 0) { h.remove(); h = null; }
-    s.audio.play('squeeze', { vol: 0.4, rate: 1.15 + i * 0.08 });
-    const pL = boardLocal(v, hit.point);
-    const piece = spawnPiece(s, hit.point.clone(), slots[SLOTS[i]], PIECE_G, i * 13 + 5);
-    // the piece comes away from where you pinched; the rest is pressed back together into a smaller mound
-    await v.ops([{ op: 'carve', a: [pL.x, pL.y - 0.006, pL.z], b: [pL.x, pL.y + 0.006, pL.z], r: 0.0165, k: 0.005 }]);
-    await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0007 }, { op: 'press', c: [SHALF, 0, SHALF], r: 0.05, amt: 0.28, floor: 0 },
-      { op: 'smooth', c: [SHALF, 0.008, SHALF], r: 0.06, s: 0.3 }]);
-    squash(s.sheetPivot, 0.12, 0.45);
-    const c = await piece;
-    if (i === 0) s.say('Like that. A bit of a stretch as it lets go.', 'そう。ちぎるとき少しのびるでしょ');
-    c.weight = PIECE_G; meter.count(i + 1);
-  }
-  // black sesame through the rest: a dab, then fold and press until the streaks are gone
+  const work = k.frame(center.clone().lerp(tc, 0.30).add(new V3(0, 0, 0.062)), { back: 0.27, up: 0.36, fov: 40 }), pv = s.sheetPivot;
+  await s.view(work, { duration: 1.2 });
+  s.say('Tear off three pieces. Twenty-five grams each, roughly.', '3つにちぎって。ひとつ25gくらい');
+  const meter = new Meter(s.ov, { icon: 'i_scale', beads: PIECES + CHICKS, cap: `${PIECE_G} g` }), flying = [];
+  const edge = (dx) => () => pv.position.clone().add(new V3(0.03 + dx, 0.028, 0.004));
+  let h = s.hint('pinch and pull', 'つまんでひっぱる', edge(0), { offset: [-40, -84] }), gp = s.ov.gesture('drag-right', { anchor: edge(0.035), size: 52 });
+  const off = () => { h?.remove(); gp?.remove(); h = gp = null; };
+  // one after another off the same lump: it stretches, it tears, you set it down on the tray
+  const tear = async (i, slot, r, g, seed, kind) => {
+    const c = await tearOff(s, { r, make: () => makePiece(s, g, seed, kind), first: off });
+    s.state.cookies.push(c); meter.count(i + 1); meter.bump(); flying.push(carry(s, c.holder).then(() => trayUp(s, c, slot))); return c;
+  };
+  for (let i = 0; i < PIECES; i++) { await tear(i, slots[SLOTS[i]], 0.0165, PIECE_G, i * 13 + 5, 'seal'); if (i === 0) s.say('Like that. See it stretch before it lets go?', 'そう。ちぎれる前にのびるでしょ'); }
+  await Promise.all(flying);
+  // black sesame through the rest: a dab, then rub it about until the streaks are gone
   const kg = k.p.KuroGoma;
   s.say('Now the penguins. A dab of black sesame in what is left.', 'つぎはペンギン。残りに黒ごまを少し');
   if (kg) {
@@ -175,27 +165,16 @@ export async function phaseDivide(s) {
     await arc(kg, home, { dur: 0.8, height: 0.06, squash: 0.02 });
     if (lid) lid.visible = true;
   }
-  s.game.hands?.use('palm', true);
-  s.say('Fold it through. Streaky is fine. Then it is not.', 'まぜこんで。しましまが消えるまで');
-  h = s.hint('fold and press', 'たたんで押す', () => s.sheetPivot.position.clone().add(new V3(0.03, 0.035, 0.02)), { offset: [20, -30] });
-  for (const t of [0.28, 0.5, 0.76, 1]) {
-    await clickOn(s, () => rayHit(s, [v.mesh]));
-    h?.remove(); h = null;
-    s.audio.play('knead', { vol: 0.55, rate: 0.9 + t * 0.2 });
-    await v.ops([{ op: 'tint', color: GREY, t, seed: 3 }, { op: 'press', c: [SHALF + (Math.random() - 0.5) * 0.02, 0, SHALF], r: 0.04, amt: 0.25, floor: 0 }, { op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0009 }]);
-    squash(s.sheetPivot, 0.16, 0.45);
-  }
+  s.game.hands?.use('off');
+  await s.view(k.frame(pv.position.clone().add(new V3(0.012, 0.006, 0.012)), { back: 0.175, up: 0.215, fov: 38 }), { duration: 0.9 });
+  s.say('Rub it through. Streaky is fine. Then it is not.', 'まぜこんで。しましまが消えるまで');
+  const on = () => pv.position.clone().add(new V3(0, 0.024, 0)); h = s.hint('hold and rub', '押しながらまぜる', on, { offset: [96, -60] }); gp = s.ov.gesture('circle', { anchor: on, size: 52 });
+  await workIn(s, v, pv, { color: GREY, R: 0.027, need: 0.85, seed: 3, first: off });
   s.game.hands?.use();
+  await s.view(work, { duration: 0.9 });
   s.say('Penguin grey. Three little pieces.', 'ペンギン色。小さく3つ');
-  for (let i = 0; i < CHICKS; i++) {
-    const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
-    s.audio.play('squeeze', { vol: 0.4, rate: 1.3 + i * 0.08 });
-    const pL = boardLocal(v, hit.point), piece = spawnPiece(s, hit.point.clone(), slots[CHICK_SLOTS[i]], CHICK_G, i * 11 + 60, 'penguin');
-    await v.ops([{ op: 'carve', a: [pL.x, pL.y - 0.006, pL.z], b: [pL.x, pL.y + 0.006, pL.z], r: 0.015, k: 0.005 }]);
-    await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0007 }, { op: 'smooth', c: [SHALF, 0.008, SHALF], r: 0.06, s: 0.3 }]);
-    squash(s.sheetPivot, 0.12, 0.45);
-    (await piece).weight = CHICK_G; meter.count(PIECES + i + 1);
-  }
+  for (let i = 0; i < CHICKS; i++) await tear(PIECES + i, slots[CHICK_SLOTS[i]], 0.0148, CHICK_G, i * 11 + 60, 'penguin');
+  await Promise.all(flying);
   meter.remove();
   // what is left goes back in the jar for another day
   const g = s.sheetPivot;
@@ -220,7 +199,7 @@ function axes(dir, pitch = 0) {
 }
 const latOf = (c) => new V3().crossVectors(UP, c.face).normalize();
 
-function sealParts(c, { muzzle = false } = {}) {
+function sealParts(c, { muzzle = 0 } = {}) {
   const o = c.base, w = c.var, f = c.face || new V3(0, 0, 1);
   const l = new V3().crossVectors(UP, f).normalize();
   const P = (a, b, y) => o.clone().addScaledVector(f, a * MM).addScaledVector(l, b * MM).setY(y * MM);
@@ -231,21 +210,21 @@ function sealParts(c, { muzzle = false } = {}) {
   ];
   if (c.face) ps.push(part(P(-5.5, 0, 10.5), f, [11.5, 9.5, 12.5], 6));     // a fuller back: it leans forward
   if (muzzle) for (const sx of [-1, 1]) {
-    ps.push(part(P(14.0 * w.len, sx * 1.8, 13.7 * w.h), f.clone().applyAxisAngle(UP, sx * 0.3), [1.9, 1.7, 1.95], 1.1));
+    const m = Math.min(1.25, +muzzle), z = 0.62 + 0.38 * m; ps.push(part(P((11.4 + 2.6 * m) * w.len, sx * 1.8 * z, 13.7 * w.h), f.clone().applyAxisAngle(UP, sx * 0.3), [1.9 * z, 1.7 * z, 1.95 * z], 1.1));
   }
   return { op: 'morph', parts: ps, base: [o.x, 0, o.z], floor: 0.0004, lump: 0.00018, seed: w.seed };
 }
-const morphTo = (c, opts, t) => c.vol.ops([{ ...(c.shape === 'penguin' ? chickParts(c) : sealParts(c, opts)), t }]);
+const morphTo = (c, opts, t) => c.vol.ops([{ ...(c.shape === 'penguin' ? chickParts(c, opts) : sealParts(c, opts)), t }]);
 
 /** a penguin chick's form: a low pear with a round head sunk into its shoulders. Everything on it is measured from here */
 const chickP = (c, a, b, y) => {
   const f = c.face || new V3(0, 0, 1), l = new V3().crossVectors(UP, f).normalize(), q = MM * c.var.s;
   return c.base.clone().addScaledVector(f, a * q).addScaledVector(l, b * q).setY(y * q);
 };
-function chickParts(c) {
+function chickParts(c, { muzzle = 0 } = {}) {
   const f = c.face || new V3(0, 0, 1), q = c.var.s;
   const part = (a, y, r, k) => ({ c: chickP(c, a, 0, y).toArray(), r: r.map((x) => x * MM * q), ax: axes(f), k: k * MM });
-  return { op: 'morph', keep: false, parts: [part(0, 11.6, [12.3, 11.7, 12.7], 0), part(0, 4.2, [10.4, 4.2, 10.8], 3), part(1.6, 12.4, [11.4, 9, 10.4], 4), part(0.9, 25.6, [7.8, 7.3, 8.0], 5)],
+  return { op: 'morph', keep: false, parts: [part(0, 11.6, [12.3, 11.7, 12.7], 0), part(0, 4.2, [10.4, 4.2, 10.8], 3), part(1.6, 12.4, [11.4, 9, 10.4], 4), part(0.9, 25.6, [7.8, 7.3, 8.0], 5), ...(muzzle > 0.05 ? [part(6.4 + 2.4 * muzzle, 24.4, [2.2, 1.0, 1.4], 1.6)] : [])],
     base: [c.base.x, 0, c.base.z], floor: 0.0004, lump: 0.00016, seed: c.var.seed };
 }
 /** the chick's pieces, thin sheets and crumbs of coloured paste pressed on in order: cap, face, peak, flippers, beak, eyes */
@@ -267,22 +246,23 @@ async function dressChick(s, c, animate) {
 /** Roll it between the palms into a ball, set it down: it settles into a round mochi. */
 async function rollSeal(s, c, rng = Math.random) {
   c.busy = true;
-  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone(), still = s.game.hands?.roll(h, 0.030);
+  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone(); unroll(c, PHALF);
   s.audio.play('knead', { vol: 0.35, rate: 1.55 });
   const lift = tween(0.7, (e) => {
     h.position.y = y0 + Math.sin(e * Math.PI) * 0.03;
     h.quaternion.copy(q0).multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.sin(e * Math.PI) * 1.3));
   }, ease.inOut);
   await c.vol.ops([{ op: 'regather', c: [PHALF, 0, PHALF], lump: 0.0002 }]);
-  c.base = new V3(PHALF, 0, PHALF);
-  c.var = { h: 0.96 + rng() * 0.07, len: 0.97 + rng() * 0.07, seed: rng() * 50, s: 1.0 + rng() * 0.05, wing: rng() * 0.25 };
+  own(c, rng);
   await morphTo(c, {}, 0.55);
   await lift;
   h.position.y = y0; h.quaternion.copy(q0);
   s.audio.play('squeeze', { vol: 0.22, rate: 1.7 });
   await morphTo(c, {}, 1);
-  still?.(); c.domed = true; c.busy = false;
+  c.domed = true; c.busy = false;
 }
+/** No two alike: its own height, length and tilt of the wing. */
+const own = (c, rng = Math.random) => { c.base = new V3(PHALF, 0, PHALF); c.var = { h: 0.96 + rng() * 0.07, len: 0.97 + rng() * 0.07, seed: rng() * 50, s: 1.0 + rng() * 0.05, wing: rng() * 0.25 }; };
 
 const _rc = new THREE.Raycaster();
 /** Point on the real surface: cast from outside along -dir at height y (local), toward from (or the centre). */
@@ -298,14 +278,12 @@ function side(c, dir, y, from = null) {
   return { p: v.mesh.worldToLocal(hit.point.clone()), n: hit.face.normal.clone() };
 }
 
-/** Pinch a little muzzle at the front: that side becomes the face. */
-async function pinchMuzzle(s, c, face) {
+/** Pinch a little muzzle at the front: that side becomes the face. from: how far it is out already. */
+async function pinchMuzzle(s, c, face, size = 1) {
   c.busy = true;
-  c.face = face.clone().setY(0).normalize();
-  const H = s.game.hands, nose = c.vol.mesh.localToWorld(c.base.clone().addScaledVector(c.face, 0.0145).setY(0.0135)), stop = H?.job((side) => side === (H.side < 0 ? -1 : 1) ? { at: nose, kind: 'pinch', w: 0.010 } : null);
-  await morphTo(c, { muzzle: true }, 0.45);
-  s.audio.play('squeeze', { vol: 0.18, rate: 2.1 });
-  await morphTo(c, { muzzle: true }, 1); stop?.();
+  if (face) c.face = face.clone().setY(0).normalize();
+  if (!s.skipping) s.audio.play('squeeze', { vol: 0.18, rate: 2.1 });
+  await morphTo(c, { muzzle: size }, 0.6); await morphTo(c, { muzzle: size }, 1);
   if (c.shape === 'penguin') await dressChick(s, c, !s.skipping);
   c.muzzled = true; c.busy = false;
 }
@@ -319,36 +297,42 @@ async function autoSeal(s, c, rng = Math.random) {
   }
 }
 
+const toWorldDir = (c, d) => d.clone().applyQuaternion(c.vol.mesh.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+
 export async function phaseSealShape(s) {
   const k = s.k, tray = k.p.Tray, cs = s.state.cookies;
-  const tc = tray.getWorldPosition(new V3());
-  await s.view(k.frame(tc, { back: 0.22, up: 0.27, fov: 38 }), { duration: 1.3 });
+  s.game.hands?.use('off');
+  await s.view(onPieces(s), { duration: 1.3 });
   s.game.engine.focus(0.36, 0.12, 1.2);
-  s.say('Roll each one round. Smooth, no cracks.', 'ひとつずつ、まんまるに');
+  s.say('Roll them round under your palm. Smooth, no cracks.', 'てのひらで、まんまるに');
   const meshes = () => cs.map((c) => c.vol.mesh);
   const of = (m) => cs.find((c) => c.vol.mesh === m);
   const above = (c) => () => c.holder.getWorldPosition(new V3()).add(new V3(0, 0.032, 0));
-  let h = s.hint('click: roll it round', 'クリックで丸める', above(cs[0]), { offset: [30, -36], life: 6 });
-  let hFace = null, finished = false; const meter = new Meter(s.ov, { icon: 'dish_seal', beads: cs.length }); let made = -1;
+  const over = () => cs[0].holder.getWorldPosition(new V3()).add(new V3(0, 0.014, 0));
+  let h = s.hint('hold and go round', '押しながらくるくる', over, { offset: [70, -56] }), g = s.ov.gesture('circle', { anchor: over, size: 36 });
+  let hFace = null, finished = false, pinch = null; const meter = new Meter(s.ov, { icon: 'dish_seal', beads: cs.length }); let made = -1;
+  const rubOff = rubbing(s, cs, { half: PHALF, first: () => { h.remove(); g.remove(); h = g = null; }, settle: async (c) => { own(c); await morphTo(c, {}, 0.6); await morphTo(c, {}, 1); },
+    done: (c) => { if (!hFace && !cs.some((q) => q.muzzled)) hFace = s.hint('pull out a muzzle', 'ひっぱって口もと', above(c), { offset: [30, -52], life: 9 }); } });
+  // wherever you pinch becomes the front, and the further you pull the more nose it has
   const offIn = s.input.on((t) => {
-    if (t !== 'down') return;
-    const hit = rayHit(s, meshes());
-    const c = hit && of(hit.object);
-    if (!c || c.busy) return;
-    if (!c.domed) {
-      h?.remove(); h = null;
-      rollSeal(s, c).then(() => {
-        if (!hFace && !cs.some((q) => q.muzzled)) hFace = s.hint('click its face: pinch a tiny muzzle', '顔をクリックで口もと', above(c), { offset: [30, -40], life: 6 });
-      });
-    } else if (!c.muzzled) {
-      // wherever you pinch becomes the front
-      hFace?.remove(); hFace = null;
-      const f = toLocal(c.vol, hit.point).sub(c.base).setY(0);
-      pinchMuzzle(s, c, f.lengthSq() > 1e-8 ? f : new V3(0, 0, 1)).then(() => {
+    if (t === 'down') {
+      const hit = rayHit(s, meshes()), c = hit && of(hit.object); if (!c || c.busy || !c.domed || c.muzzled) return;
+      const f = toLocal(c.vol, hit.point).sub(c.base).setY(0); c.busy = true; c.face = (f.lengthSq() > 1e-8 ? f : new V3(0, 0, 1)).normalize(); hFace?.remove(); hFace = null; s.audio.play('squeeze', { vol: 0.18, rate: 1.9 });
+      const w = toWorldDir(c, c.face); pinch = { c, w, at: hit.point.clone(), m: 0, sent: 0, t: 0 };
+    }
+    if (t === 'up' && pinch) {
+      const { c, m } = pinch; pinch = null; squash(c.holder, 0.14, 0.45);
+      pinchMuzzle(s, c, null, m < 0.35 ? 0.9 : Math.max(0.75, m)).then(() => {
         const first = c.shape === 'penguin' ? 'toldP' : 'told';
         if (!s.state[first]) { s.state[first] = true; if (first === 'told') s.say('There. A seal. Do the others.', 'あざらしだ。ほかのもね'); else s.say('Cap, face, beak, flippers. It is judging you already.', 'ぼうし、かお、くちばし、はね。もう見られてる'); }
       });
     }
+  });
+  const pull = s.game.engine.add((dt) => {
+    if (!pinch) return; const { c, w, at } = pinch, p = s.input.planeHit(UP, at); pinch.t += dt;
+    const want = THREE.MathUtils.clamp(Math.max(p ? p.sub(at).setY(0).dot(w) / 0.012 : 0, pinch.t * 0.7 > 0.8 ? 0.8 : pinch.t * 0.7), 0, 1.25); pinch.m += (want - pinch.m) * (1 - Math.exp(-dt * 14));
+    c.holder.scale.set(1 - 0.03 * pinch.m, 1 + 0.03 * pinch.m, 1 - 0.03 * pinch.m);
+    if (!c.vol.busy && Math.abs(pinch.m - pinch.sent) > 0.06) { pinch.sent = pinch.m; morphTo(c, { muzzle: pinch.m }, 0.75); }
   });
   const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.muzzled)) finished = true; } });
   await new Promise((res) => {
@@ -357,7 +341,7 @@ export async function phaseSealShape(s) {
       if (finished || (cs.length && cs.every((c) => c.muzzled && !c.busy))) { poll(); res(); }
     });
   });
-  offIn(); trayOff(); h?.remove(); hFace?.remove(); meter.count(cs.length); meter.remove();
+  offIn(); rubOff(); pull(); trayOff(); h?.remove(); g?.remove(); hFace?.remove(); meter.count(cs.length); meter.remove(); s.game.hands?.use();
   while (cs.some((c) => c.busy)) await wait(0.05);
   for (const c of cs) await autoSeal(s, c);
   s.game.profile.stat('seals_shaped', cs.length);

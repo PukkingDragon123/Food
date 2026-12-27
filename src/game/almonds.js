@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { tween, ease } from './motion.js';
 
 /**
  * Caramel almond spines for the hedgehog cookies. Every slice is one of the real slices cut from the almond
@@ -55,7 +56,7 @@ export class AlmondSpines {
    * Press one slice in at surface point p with outward normal n (cookie-volume local). Slices lean back,
    * away from the face, overlapping like scales; a third of each slice sinks into the dough.
    */
-  place(cookie, p, n, { rng = Math.random, spacing = 0.0019, scale } = {}) {
+  place(cookie, p, n, { rng = Math.random, spacing = 0.0019, scale, push = null } = {}) {
     if (!this.ok) return false;
     const list = cookie.almonds || (cookie.almonds = []);
     for (const a of list) if (a.p.distanceToSquared(p) < spacing * spacing) return false;
@@ -79,9 +80,16 @@ export class AlmondSpines {
     // a third of the sliver sits in the dough
     const pos = p.clone().addScaledVector(nn, -0.0003).addScaledVector(d, L * 0.1);
     const m = new THREE.Matrix4().makeBasis(d, y, z).scale(new THREE.Vector3(sc, sc * 0.85, Math.min(1, sc * 1.7))).setPosition(pos);
-    list.push({ t, m, p: p.clone(), c: pos });
-    this.rebuild(cookie);
+    const a = { t, m, p: p.clone(), c: pos }; list.push(a);
+    if (push) this._push(cookie, a, d, L, push); else this.rebuild(cookie);
     return true;
+  }
+
+  /** Pushed in point first: it comes down along its own length and stops with a click. The rest are left alone until it is in. */
+  _push(cookie, a, d, L, onIn) {
+    const M = this.materials(), g = new THREE.Group(); a.fly = true; cookie.vol.group.add(g);
+    for (const key of ['skin', 'flesh']) { const q = this.parts[a.t][key]; if (q) { const m = new THREE.Mesh(q, M[key]); m.matrixAutoUpdate = false; m.matrix.copy(a.m); m.castShadow = true; g.add(m); } }
+    tween(0.15, (e) => g.position.copy(d).multiplyScalar(L * 0.95 * (1 - e)), ease.in).then(() => { a.fly = false; onIn(); g.removeFromParent(); this.rebuild(cookie); });
   }
 
   rebuild(cookie) {
@@ -89,7 +97,7 @@ export class AlmondSpines {
     const M = this.materials();
     for (const key of ['skin', 'flesh']) {
       const geos = [];
-      for (const a of list) { const g = this.parts[a.t][key]; if (g) geos.push(g.clone().applyMatrix4(a.m)); }
+      for (const a of list) { if (a.fly) continue; const g = this.parts[a.t][key]; if (g) geos.push(g.clone().applyMatrix4(a.m)); }
       const name = 'almond_' + key;
       let mesh = cookie.vol.group.getObjectByName(name);
       if (!geos.length) { if (mesh) { mesh.geometry.dispose(); mesh.removeFromParent(); } continue; }
