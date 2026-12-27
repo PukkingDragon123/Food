@@ -112,7 +112,7 @@ export class History {
       for (const z of zips) { const names = await inZip(z.f).catch(() => [] as string[]), b = names.map((n) => n.split('/').pop()!.toLowerCase()); if (!b.some((n) => /^conversations(-\d+)?\.json$/.test(n))) continue; out.push({ path: z.f, name: z.name, size: z.size, at: z.at, kind: b.some((n) => /^(chat\.html|message_feedback\.json|shared_conversations\.json|user\.json)$/.test(n)) ? 'chatgpt' : 'claude', done: this.db.kv<string[]>('imported', []).includes(`${z.name}|${z.size}`) }); }
     } return out;
   }
-  list(f: { projectId?: string | null; source?: string; limit?: number } = {}) { const w = ['1=1'], a: any[] = []; if (f.projectId) { w.push('projectId=?'); a.push(f.projectId); } if (f.source) { w.push('source=?'); a.push(f.source); } return this.db.all(`select * from history where ${w.join(' and ')} order by updated desc limit ?`, ...a, f.limit || 300); }
+  list(f: { projectId?: string | null; source?: string; limit?: number; hidden?: boolean } = {}) { const w = [`hidden=${f.hidden ? 1 : 0}`], a: any[] = []; if (f.projectId) { w.push('projectId=?'); a.push(f.projectId); } if (f.source) { w.push('source=?'); a.push(f.source); } return this.db.all(`select * from history where ${w.join(' and ')} order by updated desc limit ?`, ...a, f.limit || 300); }
   messages(hid: string, before = 1e15, limit = 80) { return this.db.all('select rowid, role, ts, text from hmsgs where histId=? and rowid<? order by rowid desc limit ?', hid, before, limit).reverse(); }
   search(q: string, limit = 40, projectId?: string) {
     const parts = q.trim().split(/\s+/).filter((w) => w.length > 2).slice(0, 8).map((w) => `"${w.replace(/"/g, '')}"`); if (!parts.length) return [];

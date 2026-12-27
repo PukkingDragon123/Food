@@ -1,4 +1,4 @@
-import { hand } from './duet'; import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
+import { hand } from './duet'; import { Checked, handIn } from '../ui/submit'; import type { Stamp as Mark } from '../../shared/floor'; import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
 import { S, call, go, openConv, project, set, toast, use, useLoad } from '../store';
 import { Repeated } from '../desk/repeated'; import { JobStrip, bigJob } from './job';
 import type { Conv, Idea, Task, Tier } from '../../shared/types';
@@ -23,13 +23,14 @@ const COLS: { id: string; title: string; of: Task['status'][]; empty: string }[]
 ];
 
 /** One task, on a card from the bakery's order rail. */
-function Card({ t, first }: { t: Task; first: boolean }) {
+function Card({ t, first, mark }: { t: Task; first: boolean; mark?: Mark }) {
   const live = use((s) => (t.convId ? s.lives[t.convId] : undefined)), on = t.status === 'running' || t.status === 'checkpoint';
   useTick(on);
   const open = () => { const c = Object.values(S.convs).flat().find((x) => x.id === t.convId); if (c) openConv(c); };
   const act = (k: string) => {
     if (k === 'edit') set({ dialog: { kind: 'task', task: t } });
     if (k === 'top') go(() => call('task.set', { id: t.id, pos: Math.min(...(S.tasks[t.projectId]?.tasks || []).map((x) => x.pos)) - 1 }));
+    if (k === 'hand') handIn({ taskId: t.id }); if (k === 'back') set({ dialog: { kind: 'back', task: t } });
     if (k === 'open') open(); if (k === 'duet') hand(t.projectId, `${t.title}${t.body ? `. ${t.body}` : ''}`);
     if (k === 'accept') { sound('done'); go(() => call('task.accept', { id: t.id })); }
     if (k === 'remove') go(() => call('task.remove', { id: t.id }));
@@ -45,16 +46,16 @@ function Card({ t, first }: { t: Task; first: boolean }) {
     </button>
     <div className="row">
       {t.status === 'queued' && <Tag icon="play" onClick={() => go(() => call('task.start', { id: t.id }))}>{first ? 'Start' : 'Start now'}</Tag>}
-      {(t.status === 'review' || t.status === 'failed') && <><Tag icon="check" onClick={() => act('accept')}>Accept</Tag><Quiet icon="undo" onClick={() => set({ dialog: { kind: 'back', task: t } })}>Not yet</Quiet>{t.status === 'review' && <Quiet icon="play" title="Steps to try it yourself. Free, and it earns mon" onClick={() => offerQuest(t.id)}>Playtest</Quiet>}</>}
+      {(t.status === 'review' || t.status === 'failed') && <>{mark ? <Checked m={mark} onClick={() => handIn({ taskId: t.id })} /> : null}{mark?.state === 'passed' ? <Tag icon="check" onClick={() => act('accept')}>Accept</Tag> : (!mark || mark.state === 'back' || mark.state === 'cut') && <Tag icon="check" onClick={() => handIn({ taskId: t.id })}>Hand it in</Tag>}{t.status === 'review' && <Quiet icon="play" title="Steps to try it yourself. Free, and it earns mon" onClick={() => offerQuest(t.id)}>Playtest</Quiet>}</>}
       {(on || t.status === 'done') && t.convId && <Quiet icon="right" onClick={open}>{on ? 'Watch' : 'Look back'}</Quiet>}
-      <Menu className="round" title="More" width={220} onPick={act} options={[{ id: 'edit', label: 'Open', icon: 'eye' }, ...(t.status === 'queued' ? [{ id: 'top', label: 'Move to the front', icon: 'up' }] : []), ...(t.convId && !on ? [{ id: 'open', label: 'Its conversation', icon: 'right' }] : []), ...(t.status === 'queued' ? [{ id: 'duet', label: 'Give it to Duet', sub: 'Copies it and opens Claude Duet', icon: 'send' }] : []), { id: 'remove', label: 'Remove', icon: 'trash', bad: true, line: true, off: on ? 'Stop the work first' : undefined }]}><Ink n="more" s={14} /></Menu>
+      <Menu className="round" title="More" width={220} onPick={act} options={[{ id: 'edit', label: 'Open', icon: 'eye' }, ...(t.status === 'queued' ? [{ id: 'top', label: 'Move to the front', icon: 'up' }] : []), ...(['review', 'failed'].includes(t.status) ? [{ id: 'hand', label: 'Look it over', sub: 'What it changed, and what the check found', icon: 'search' }, { id: 'back', label: 'Not yet', sub: 'Say what is missing and send it back', icon: 'undo' }, ...(mark?.state === 'passed' ? [] : [{ id: 'accept', label: 'Accept it as it is', icon: 'check' }])] : []), ...(t.convId && !on ? [{ id: 'open', label: 'Its conversation', icon: 'right' }] : []), ...(t.status === 'queued' ? [{ id: 'duet', label: 'Give it to Duet', sub: 'Copies it and opens Claude Duet', icon: 'send' }] : []), { id: 'remove', label: 'Remove', icon: 'trash', bad: true, line: true, off: on ? 'Stop the work first' : undefined }]}><Ink n="more" s={14} /></Menu>
     </div>
   </li>;
 }
 
 export function BoardRoom() {
   const [side, setSide] = useState<'tasks' | 'repeated'>('tasks'), sides = <Seg value={side} onChange={setSide} options={[{ id: 'tasks', label: 'Tasks' }, { id: 'repeated', label: 'Repeated' }]} />;
-  const p = use((s) => project(s)), box = use((s) => s.tasks[s.pid]), ideas = (use((s) => s.ideas[s.pid]) || none) as Idea[], [see, setSee] = useState<'open' | 'later' | 'gone'>('open'), [t, setT] = useState(''), [over, setOver] = useState('');
+  const p = use((s) => project(s)), box = use((s) => s.tasks[s.pid]), ideas = (use((s) => s.ideas[s.pid]) || none) as Idea[], [see, setSee] = useState<'open' | 'later' | 'gone'>('open'), [t, setT] = useState(''), [over, setOver] = useState(''), [marks] = useLoad<Record<string, Mark>>(() => call('submit.latest', { projectId: S.pid }), [p?.id], ['submits', 'jobs']);
   const tasks = box?.tasks || none, on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => !x.job && st.includes(x.status)).length;
   const shown = ideas.filter((i) => (see === 'open' ? i.status === 'inbox' : see === 'later' ? i.status === 'saved' : ['queued', 'applied', 'dropped'].includes(i.status)));
   if (!p) return <NoProject />;
@@ -81,7 +82,7 @@ export function BoardRoom() {
       </section>
       {COLS.map((c) => { const list = (tasks as Task[]).filter((x) => c.of.includes(x.status)).sort((a, b) => (c.id === 'queue' ? a.pos - b.pos : (b.finished || b.started || b.created) - (a.finished || a.started || a.created))); return <section key={c.id} className={cx('col', c.id, over === c.id && 'over')} onDragOver={(e) => { if (['queue', 'work'].includes(c.id) && e.dataTransfer.types.includes('text/task')) { e.preventDefault(); setOver(c.id); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(''); }} onDrop={(e) => drop(e, c.id)}>
         <h2>{c.title}{list.length > 0 && <b>{list.length}</b>}</h2>
-        <ul>{list.slice(0, 60).map((x, i) => <div key={x.id} onDrop={(e) => { if (c.id === 'queue') { e.stopPropagation(); drop(e, 'queue', x); } }}><Card t={x} first={!i} /></div>)}</ul>{!list.length && <Word>{c.empty}</Word>}
+        <ul>{list.slice(0, 60).map((x, i) => <div key={x.id} onDrop={(e) => { if (c.id === 'queue') { e.stopPropagation(); drop(e, 'queue', x); } }}><Card t={x} first={!i} mark={marks?.[x.id]} /></div>)}</ul>{!list.length && <Word>{c.empty}</Word>}
       </section>; })}
     </div>
   </div>;

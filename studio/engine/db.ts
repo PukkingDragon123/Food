@@ -60,6 +60,12 @@ create index crewruns_b on crewruns(baby, since);
 `, /* big jobs */ `
 create table jobs(id text primary key, projectId text, doc text, created integer);
 alter table tasks add column job text default ''; alter table convs add column job text default ''; alter table usage add column job text default ''; create index usage_job on usage(job);
+`, /* deleted conversations wait here before they go for good; work that was handed in and checked */ `
+create table bin(id text primary key, projectId text, at integer, title text, conv text);
+create index bin_p on bin(projectId, at);
+alter table history add column hidden integer default 0;
+create table submits(id text primary key, projectId text, convId text, taskId text default '', round integer default 1, at integer, state text, doc text default '{}', cost real default 0);
+create index submits_c on submits(convId, at); create index submits_t on submits(taskId, at);
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);
