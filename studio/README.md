@@ -1,6 +1,6 @@
 # Crumbcraft Studio
 
-A Windows workshop for making games with Claude, built from the Crumbcraft bakery: its wood, paper, sounds, fonts and Daifuku the raccoon. It runs on the official Claude Agent SDK. The game in this repository is only read, never changed.
+A Windows workshop for making games with Claude, built from the Crumbcraft bakery: its wood, paper, sounds, fonts and the flat upstairs. Clawd, a plush critter in a kimono and a chef's hat, lives there and does what the agent is really doing. It runs on the official Claude Agent SDK. The game in this repository is only read, never changed.
 
 ## Install
 
@@ -9,6 +9,19 @@ A Windows workshop for making games with Claude, built from the Crumbcraft baker
 3. The first start looks for your `ANTHROPIC_API_KEY`, your projects and your old conversations. Reading them is free.
 
 To run it from this folder instead, double-click `Start Crumbcraft Studio.cmd`. It needs Node.js 22.13 or newer and offers to install it.
+
+## The rooms
+
+| Room | What it is for |
+|---|---|
+| Home | The flat in 3D. Click a thing to go where it belongs; your games hang on the line above |
+| Build, Brainstorm | Two Claudes on the same project: one changes files, the other only thinks along, so you can talk while it works |
+| Board | Ideas you had, tasks to build, finished work to look at |
+| Library | Your models, pictures and sounds, a million free Sketchfab models, references, memory, the project book |
+| Create | A video editor, a playbook read out of 54 Roblox videos, and packs of your own assets ready to sell |
+| Shop | Mon, the studio's play money, comes from finished work and buys clothes for Clawd and things for the flat. It has nothing to do with real spending |
+
+Downloading from Sketchfab needs a free account: paste its API token once under **Library, Assets, Sketchfab**. Every model keeps its maker and license in `CREDITS`, and only what you made yourself can go into a pack.
 
 ## Who pays
 
@@ -46,4 +59,4 @@ npm run test:window   the real window, start to finish, free
 npm run dist          release/Crumbcraft-Studio-Setup.exe (on Windows; Linux also needs Wine)
 ```
 
-`engine/` does the work and holds the data (SQLite), `electron/` is the shell and the key vault, `src/` is the window, and `shared/types.ts` is what they agree on. Art comes from `../public/assets` at build time; its credits travel with it. Daifuku is the game's first sculpt of him, brought back from this repository's history by `scripts/oldman.py`; `scripts/portrait.mjs` and `scripts/icon.py` take his pictures.
+`engine/` does the work and holds the data (SQLite), `electron/` is the shell and the key vault, `src/` is the window, and `shared/types.ts` is what they agree on. Art comes from `../public/assets` at build time; its credits travel with it. Everything else in `art/` is made by the scripts in `scripts/art`: Blender (`bpy`) builds the flat, bakes its light and photographs every room, the menu shelf and the objects. Models from Sketchfab are listed with their makers in `art/CREDITS_sketchfab.tsv`. Clawd is Anthropic's critter, fine in a program of your own, not for selling.
