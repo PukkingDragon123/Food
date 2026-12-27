@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { wake } from '../core/activity.js';
-import { layoutOf, WALLS, WOODS, TATAMI, DYES, SIDES } from './layout.js';
+import { layoutOf, CATALOG, WALLS, WOODS, TATAMI, DYES, SIDES } from './layout.js';
 import { url } from '../ui/icons.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp, ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -88,7 +88,7 @@ const TAU = Math.PI * 2, RAD = Math.PI / 180, TOP = Math.PI / 2, TILT = 35 * RAD
 const sm = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, damp = THREE.MathUtils.damp, yen = (n) => n.toLocaleString('en-US'), wrap = (a) => ((a % TAU) + TAU) % TAU, short = (a, b) => { const d = wrap(b - a); return d > Math.PI ? d - TAU : d; };
 
 /** The flat as a model on the desk: turn it, tip it, come closer, rearrange it. Seen from straight above it is the paper plan.
- *  Resolves with where to go next: 'back' | 'shelf' | 'shop'. */
+ *  Resolves with where to go next: 'back' | 'shelf'. */
 export async function openBlueprint(game, { from = null } = {}) {
   const { engine, input, audio, overlay: ov, rig, profile } = game, apt = game.apartment, cam = engine.camera, ui = document.getElementById('ui'), cursor = document.getElementById('cursor'), D = [], data = profile.data; data.papers ||= {};
   const L = await layoutOf(game), sheet = await new THREE.TextureLoader().loadAsync(url('desk')); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 12; sheet.wrapS = sheet.wrapT = THREE.MirroredRepeatWrapping;
@@ -131,12 +131,12 @@ export async function openBlueprint(game, { from = null } = {}) {
   // ---- the desk: buttons, turntable, drawer
   const root = el('plan off', ui); root.innerHTML = `<button class="backbtn" aria-label="Back"></button>
     <div class="tools"><button class="chipb undo" aria-label="Undo" data-say="undo"><i></i></button><button class="chipb redo" aria-label="Redo" data-say="redo"><i></i></button><button class="chipb eye" aria-label="Blueprint or colour" data-say="ink"><i></i></button><button class="chipb grid" aria-label="Grid" data-say="grid"><i></i></button></div>
-    <div class="ways"><button class="ice" data-go="shelf"><span class="lbl">Tool shelf</span></button><button class="ice" data-go="shop"><span class="lbl">The stall</span></button></div>
+    <div class="ways"><button class="ice" data-go="shelf"><span class="lbl">Tool shelf</span></button></div>
     <svg class="dims"></svg>
     <div class="turner"><button class="chipb tl" aria-label="Turn left" data-say="‹ turn"><i></i></button><div class="compass"><svg viewBox="-60 -60 120 120"><g><path d="M-42 -17H34V17H-42V-17M-8 -17V-7M-8 7V17M34 -17H44V17H34M-42 6H-32V17"/><path class="n" d="M0 -48L5 -37H-5Z"/></g></svg></div><button class="chipb tr" aria-label="Turn right" data-say="turn ›"><i></i></button><button class="chipb flat" aria-label="From above" data-say="from above"><i></i></button></div>
     <div class="ring off"><button class="chipb turnl" aria-label="Turn left" data-say="‹ turn"><i></i></button><button class="chipb turnr" aria-label="Turn right" data-say="turn ›"><i></i></button><button class="chipb dyeb" aria-label="Colour" data-say="paint"><i></i></button><button class="chipb copy" aria-label="Another one" data-say="another"><i></i><b></b></button><button class="chipb away" aria-label="Put away" data-say="put away"><i></i></button><div class="pots off"></div></div>
     <div class="tip tag off"></div>
-    <div class="drawer"><div class="tabs"><button class="tab on" data-t="store">In the drawer</button><button class="tab" data-t="wall">Walls</button><button class="tab" data-t="wood">Floors</button></div><div class="zone off"><button data-z="3">Whole flat</button><button data-z="1">Kitchen</button><button data-z="2">Living room</button></div><button class="nudge l" aria-label="Back"></button><div class="row"></div><button class="nudge r" aria-label="More"></button></div>`;
+    <div class="drawer"><div class="tabs"><button class="tab on" data-t="store">In the drawer</button><button class="tab" data-t="floor">Furniture</button><button class="tab" data-t="small">Small things</button><button class="tab" data-t="wall">Walls</button><button class="tab" data-t="wood">Floors</button></div><div class="zone off"><button data-z="3">Whole flat</button><button data-z="1">Kitchen</button><button data-z="2">Living room</button></div><button class="nudge l" aria-label="Back"></button><div class="row"></div><button class="nudge r" aria-label="More"></button></div>`;
   ov._ui(root); const q = (s) => root.querySelector(s), row = q('.row'), dims = q('.dims'), tip = q('.tip'), drawer = q('.drawer'), ring = q('.ring'), pots = q('.pots'), needle = q('.compass g'); const worldUi = document.getElementById('world-ui'); worldUi.style.visibility = 'hidden'; off(() => { worldUi.style.visibility = ''; }); ov.hideSteps(true); ov.showYen(data.yen); ov.purse.classList.add('solo'); off(() => ov.purse.classList.remove('solo'));
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitP = new V3(), pl = new THREE.Plane(new V3(0, 1, 0), 0), mouse = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -159,9 +159,11 @@ export async function openBlueprint(game, { from = null } = {}) {
   const icon = (it) => url('i_d_' + (it.bought || it.def.id)), owned = (r) => !r[5] || data.papers[r[0]];
   const swatch = (r, kind) => { const [id, n, jp, c, p] = r, z = kind === 'wall' ? [L.finish.wall, L.finish.wall2] : [L.finish.wood, L.finish.wood2], is = zone === 1 ? z[0] === id : zone === 2 ? z[1] === id : z[0] === id && z[1] === id, pic = id === 'tatami' ? 'fl_tatami_d' : kind === 'wall' ? p && 'paper_' + id : p?.tex && `fl_${p.tex}_d`;
     return `<button class="swatch ${kind} ${is ? 'on' : ''} ${pic ? 'pic' : ''}" data-c="${id}" style="--c:#${new THREE.Color(c).getHexString()}${pic ? `;--p:url(/assets/decor/${pic}.webp)` : ''}"><i></i>${owned(r) ? '' : `<b>${is && trial?.id === id ? 'Keep it · ' : ''}¥${yen(r[5])}</b>`}<span>${n}<small>${jp}</small></span></button>`; };
+  const goods = () => (tab === 'floor' || tab === 'small' ? CATALOG.filter((d) => d.price && (tab === 'floor' ? d.kind === 'floor' || d.kind === 'rug' : d.kind === 'small' || d.kind === 'wall')).sort((a, b) => a.price - b.price) : null);
   const fill = (keep) => {
-    const x = row.scrollLeft; q('.zone').classList.toggle('off', tab === 'store'); root.querySelectorAll('.zone button').forEach((b) => b.classList.toggle('on', +b.dataset.z === zone));
-    row.innerHTML = tab === 'store' ? [...L.items.values()].filter((i) => i.away).map((i) => `<button class="thing" data-u="${i.uid}" aria-label="${i.def.name}"><i style="background-image:url(${icon(i)})"></i></button>`).join('') || `<p class="empty">Drag furniture in here to put it away. Daifuku sells more.</p>`
+    const x = row.scrollLeft; q('.zone').classList.toggle('off', tab !== 'wall' && tab !== 'wood'); root.querySelectorAll('.zone button').forEach((b) => b.classList.toggle('on', +b.dataset.z === zone));
+    row.innerHTML = tab === 'store' ? [...L.items.values()].filter((i) => i.away).map((i) => `<button class="thing" data-u="${i.uid}" aria-label="${i.def.name}"><i style="background-image:url(${icon(i)})"></i></button>`).join('') || `<p class="empty">Drag furniture in here to put it away.</p>`
+      : goods() ? goods().map((d) => `<button class="thing" data-g="${d.id}" aria-label="${d.name}"><b>¥${yen(d.price)}</b></button>`).join('')
       : (tab === 'wall' ? WALLS : zone === 2 ? [TATAMI, ...WOODS] : WOODS).map((r) => swatch(r, tab)).join('');
     slim(); if (keep) row.scrollLeft = x; drawer.classList.toggle('long', row.scrollWidth > row.clientWidth + 4); q('.undo').classList.toggle('dull', !L.past.length); q('.redo').classList.toggle('dull', !L.future.length); ov._ui(row);
   };
@@ -229,7 +231,14 @@ export async function openBlueprint(game, { from = null } = {}) {
   on(engine.renderer.domElement, 'pointerdown', (e) => { if (busy) return; if (e.button === 2 && held) { turn(Math.PI / 4); return; } if (held) return; const it = e.button === 0 && !e.shiftKey ? pickAt(e.clientX, e.clientY) : null; press = { it, x: e.clientX, y: e.clientY, pan: e.button !== 0 || e.shiftKey || isTop() }; });
   on(window, 'pointerup', (e) => { if (held && e.button === 0) { drop(); return; } if (press) { if (press.it) { audio.play('wood_tap', { vol: 0.16, rate: 1.6 }); choose(press.it === sel ? null : press.it); say(''); } else if (!e.target.closest?.('.plan button')) choose(null); } if (drag === 'orbit' && T.el > 76 * RAD) tilt(true); else if (drag === 'orbit') q('.flat').classList.remove('iso'); press = drag = null; cursor.classList.remove('grab'); });
   on(window, 'wheel', (e) => { if (busy) return; if (e.target.closest?.('.drawer')) { row.scrollBy({ left: Math.sign(e.deltaY) * 220, behavior: 'smooth' }); return; } if (held) turn(Math.sign(e.deltaY) * (data.planGrid ? Math.PI / 4 : Math.PI / 12)); else zoomAt(Math.exp(-clamp(e.deltaY, -160, 160) * 0.0016), e.clientX, e.clientY); }, { passive: true });
-  on(row, 'pointerdown', (e) => { const b = e.target.closest('.thing'); if (!b || busy) return; const it = L.items.get(b.dataset.u); if (!it) return; b.style.opacity = 0; take(it, e.clientX, e.clientY, true); follow(e.clientX, e.clientY); });
+  // ordering: one click, and it is in the drawer
+  on(row, 'click', async (e) => {
+    const b = e.target.closest('.thing[data-g]'); if (!b || busy || b.dataset.wait) return; const g = CATALOG.find((d) => d.id === b.dataset.g), p = b.getBoundingClientRect(), x = p.x + p.width / 2;
+    if (data.yen < g.price) { audio.play('wood_tap', { vol: 0.35, rate: 0.55 }); return say(`¥${yen(g.price - data.yen)} short`, x, p.y - 34, 1600); }
+    b.dataset.wait = 1; data.yen -= g.price; ov.showYen(data.yen); audio.play('timer_bell', { vol: 0.28, rate: 1.5 }); audio.play('paper_bag', { vol: 0.3 }); await L.give(g.id); await L.keep(); profile.stat('bought'); await profile.store();
+    delete b.dataset.wait; tab = 'store'; root.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.t === tab)); fill(); row.scrollLeft = 1e5; say('yours: drag it in', innerWidth / 2, p.y - 34, 2600);
+  });
+  on(row, 'pointerdown', (e) => { const b = e.target.closest('.thing[data-u]'); if (!b || busy) return; const it = L.items.get(b.dataset.u); if (!it) return; b.style.opacity = 0; take(it, e.clientX, e.clientY, true); follow(e.clientX, e.clientY); });
   for (const [c, d] of [['l', -1], ['r', 1]]) q('.nudge.' + c).onclick = () => { row.scrollBy({ left: d * 440, behavior: 'smooth' }); audio.play('wood_tap', { vol: 0.12 }); };
 
   // ---- paper and paint: look at it on the wall first, pay when you keep it

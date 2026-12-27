@@ -3,7 +3,7 @@ import { loadGLTF, loadTex } from '../core/assets.js';
 import { WEAR, START, wearOf } from '../decor/wardrobe.js';
 
 /**
- * Daifuku, who runs the stall and eats most of the stock. Sculpted in tools/make_raccoon.py, dressed in
+ * Daifuku, your landlord, who eats most of the rent. Sculpted in tools/make_raccoon.py, dressed in
  * tools/blender/build_raccoon.py; here he gets his coat (blended shells of combed hair, tufted, with guard hairs) and
  * his manners: he breathes, looks at the pointer, blinks two very small eyes, chews with both cheeks and is proud of his wares.
  * One deformation runs through everything he wears, so eyes, nose, headband and fur always move as one animal.

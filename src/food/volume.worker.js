@@ -576,6 +576,10 @@ const OPS = {
         }
       }
     }
+    if (o.V) for (let n = 0; n < 3; n++) {         // nothing is lost: whatever ran off the edge of the grid's patience is spread back over what is wet
+      let vol = 0, wet = 0; for (let q = 0; q < H.length; q++) if (F[q] < 8 && H[q] > F[q]) { vol += H[q] - F[q]; if (H[q] - F[q] > h * 0.4) wet++; }
+      const dh = wet ? (o.V / (h * h) - vol) / wet : 0; if (Math.abs(dh) < 1e-6) break; for (let q = 0; q < H.length; q++) if (F[q] < 8 && H[q] - F[q] > h * 0.4) H[q] = Math.max(F[q], H[q] + dh);
+    }
     for (let k = 1; k < nz - 1; k++) for (let i = 1; i < nx - 1; i++) {
       const q = i + k * nx; if (F[q] > 8 || Math.abs(H[q] - H0[q]) < 2e-5) continue;
       const g = (a, b) => (F[a] > 8 || F[b] > 8 ? 0 : (H[a] - H[b]) / (2 * h)), cs = 1 / Math.hypot(1, g(q + 1, q - 1), g(q + nx, q - nx)), up = H[q] > H0[q], bare = H[q] <= F[q] + 1e-4;

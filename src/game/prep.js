@@ -149,8 +149,8 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       }
       if (holding && acc.length() > 0.002 && !s.bowl.vol.busy) {
         if (first) { first = false; onFirst?.(); }
-        const L = s.bowl.toLocal(tip), D = acc.clone().transformDirection(s.bowl.vol.mesh.matrixWorld.clone().invert()).multiplyScalar(acc.length() * 1.35);
-        s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r, flow });
+        const L = s.bowl.toLocal(tip), D = acc.clone().transformDirection(s.bowl.vol.mesh.matrixWorld.clone().invert()).multiplyScalar(Math.min(r * 1.2, acc.length() * 1.35));
+        s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r, flow, V: air(mixed) });
         const p = Math.min(1, done / travel); if (p - mixed > 0.05) { s.bowl.blend(p - mixed, { toward, flourKeep, V: air(p), flow, gather: !isWhisk }); mixed = p; }
         acc.set(0, 0, 0);
       }

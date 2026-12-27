@@ -114,7 +114,7 @@ export class Bowl {
   stroke(pLocal, dLocal, o = {}) {
     return this.ops([{ op: 'smudge', c: [pLocal.x, pLocal.y, pLocal.z], r: o.r ?? 0.02, delta: [dLocal.x, dLocal.y, dLocal.z], mix: o.mix ?? 0.3, puff: o.puff ?? 0,
       flourKeep: o.flourKeep ?? 0.9, toward: o.toward, towardK: o.towardK, bowl: BOWL },
-      ...(o.flow ? [{ op: 'avalanche', bowl: BOWL, wet: true, tan: o.flow, passes: 6, rate: 0.12 }, { op: 'contain', ...BOWL }] : [])]);
+      ...(o.flow ? [{ op: 'avalanche', bowl: BOWL, wet: true, tan: o.flow, passes: 16, rate: 0.2, V: o.V }, { op: 'contain', ...BOWL }] : [])]);
   }
 
   /** What is in the bowl stays in the bowl: strokes against the wall must not eat it. */
@@ -126,13 +126,14 @@ export class Bowl {
   /** All of it comes together a little, wherever the tool is: `part` of the whole job (0..1), so when the work is done it is mixed, on any machine. */
   blend(part, { toward, flourKeep = 0.9, V = 0, flow = 0, gather = false } = {}) {
     // runny things settle to their own slope; dough is drawn in from the sides into one shaggy lump
-    const c = [HALF, 0.02, HALF], n = part * 20, body = flow ? [{ op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }, { op: 'avalanche', bowl: BOWL, wet: true, tan: flow, passes: 8, rate: 0.16 }] : !gather ? [] : [{ op: 'round', k: 1 - Math.exp(-0.16 * n), flat: 0.5 }, { op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }];
-    return this.ops([...body, { op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }, ...this._keep(V)]);
+    const c = [HALF, 0.02, HALF], n = part * 20, body = flow ? [{ op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }, { op: 'avalanche', bowl: BOWL, wet: true, tan: flow, passes: 8, rate: 0.16, V }, { op: 'contain', ...BOWL }] : !gather ? [] : [{ op: 'round', k: 1 - Math.exp(-0.16 * n), flat: 0.5 }, { op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }];
+    return this.ops([...body, { op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }, ...(flow ? [] : this._keep(V))]);
   }
 
   /** Batter left alone finds its level: slowly, a few visible steps. */
   async level(tan = 0.05, steps = 8) {
-    for (let i = 0; i < steps; i++) { await this.ops([{ op: 'smooth', c: [HALF, 0.03, HALF], r: 0.1, s: 0.3 }, { op: 'avalanche', bowl: BOWL, wet: true, clear: true, tan, passes: 14, rate: 0.2 }, { op: 'contain', ...BOWL }]); await new Promise((r) => setTimeout(r, 40)); }
+    const V = await this.volume();
+    for (let i = 0; i < steps; i++) { await this.ops([{ op: 'smooth', c: [HALF, 0.03, HALF], r: 0.1, s: 0.3 }, { op: 'avalanche', bowl: BOWL, wet: true, clear: true, tan, passes: 14, rate: 0.2, V }, { op: 'contain', ...BOWL }]); await new Promise((r) => setTimeout(r, 40)); }
   }
 
   /** Bring the dough together: pull toward the middle, smooth, then one round ball. */

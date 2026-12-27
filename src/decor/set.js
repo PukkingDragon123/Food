@@ -7,7 +7,7 @@ export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const el = (cls, parent, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; parent?.appendChild(e); return e; };
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-/** A small set with its own light and camera: the stall and the tool wall are both one of these. */
+/** A small set with its own light and camera: the tool wall is one of these. */
 export class DecorSet {
   constructor(game, { eye, at, fov, lean = [0.10, 0.05] }) {
     this.game = game; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.05, 40); this.eye = eye; this.at = at; this.lean = lean; this.e = eye.clone(); this.a = at.clone(); this.ndc = new THREE.Vector2(); this.t = 0; this.off = []; this.ticks = []; this.ray = new THREE.Raycaster(); this.mouse = { x: innerWidth / 2, y: innerHeight / 2 };

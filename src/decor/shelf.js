@@ -23,7 +23,7 @@ export async function openShelf(game, kit, drift) {
   }
   s.updateMatrixWorld(true); set.capture(new THREE.Vector3(0, 1.4, 0.7), 0.9);
   const ui = document.getElementById('ui'), root = el('plan shelf off', ui, `<button class="backbtn" aria-label="Back"></button>
-    <div class="ways"><button class="ice" data-go="plan"><span class="lbl">Floor plan</span></button><button class="ice" data-go="shop"><span class="lbl">The stall</span></button></div>
+    <div class="ways"><button class="ice" data-go="plan"><span class="lbl">Floor plan</span></button></div>
     <div class="deal plate off"><h3></h3><p></p><button class="ice"><span class="lbl"></span></button></div><div class="tip tag off"></div><div class="drawer low"><div class="row"></div></div>`), q = (x) => root.querySelector(x), row = q('.row'), deal = q('.deal'), tip = q('.tip'), drawer = q('.drawer'); ov._ui(root);
   let sel = null, look = null, busy = true, done; const front = new THREE.Vector3(), fwd = new THREE.Vector3(), dq = new THREE.Quaternion(), dr = new THREE.Euler();
   const wear = (x, kind) => x.p.traverse((m) => { if (m.isMesh && m.userData.skin) m.material = skinMaterial(kit, x.t, kind, m.userData.skin.split(':')[1]); });
