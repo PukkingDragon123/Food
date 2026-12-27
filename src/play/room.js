@@ -56,6 +56,7 @@ export class Room {
       return R;
     });
     for (const n of ['Switch_Main', 'Switch_Genkan']) grip([n], 0.02, { label: () => (apt.lamp ? 'light off' : 'light on'), jp: '電気', onClick: () => { audio.play('lighter_click', { vol: 0.3, rate: 0.8 }); apt.lampOn(!apt.lamp); wake(); } });
+    if (game.landlord?.body) touch(game.landlord.body, { label: 'Daifuku', jp: '大福', onClick: () => game.landlord.chat() });
     // chairs left out in the way: brush past and they slide back under the table
     const top = new THREE.Box3().setFromObject(N.Table_Top); this.chairs = ['chair_a', 'chair_b'].map((id) => {
       const it = game.layout?.items.get(id); if (!it || it.away) return null; const c = new THREE.Box3().setFromObject(it.root).getCenter(new THREE.Vector3()), near = top.clampPoint(c.clone().setY(top.min.y), new THREE.Vector3()), d = near.sub(c).setY(0), l = d.length();

@@ -12,7 +12,7 @@ export class WindowMirror {
       // old glass is not quite flat, and tonight there is water on it
       fragmentShader: `uniform sampler2D tR; uniform float uK, uT; varying vec4 vR; varying vec2 vP;
         float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
-        void main() { vec2 uv = vR.xy / vR.w, w = vec2(n(vP * 5.) - .5, n(vP * 5. + 9.) - .5) * .004; float run = n(vec2(vP.x * 46., vP.y * 3. + uT * .22)); w += (smoothstep(.74, .92, run)) * vec2(.006, .010); vec3 c = texture2D(tR, uv + w).rgb; float e = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * uK, clamp(.50 * uK + e * .5 * uK, 0., .92)); }` });
+        void main() { vec2 uv = vR.xy / vR.w, w = vec2(n(vP * 5.) - .5, n(vP * 5. + 9.) - .5) * .004; float run = n(vec2(vP.x * 46., vP.y * 3. + uT * .22)); w = w * .6 + (smoothstep(.80, .95, run)) * vec2(.003, .006); vec3 c = texture2D(tR, uv + w).rgb; float e = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * uK, clamp(.84 * uK + e * .3 * uK, 0., .97)); }` });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); this.mesh.position.copy(at); this.mesh.lookAt(at.clone().add(this.n)); this.mesh.renderOrder = 30; this.mesh.frustumCulled = false; this.mesh.onBeforeRender = (r, s, c) => this._draw(r, s, c); this.mesh.name = 'WindowMirror';
   }
   _draw(renderer, scene, camera) {

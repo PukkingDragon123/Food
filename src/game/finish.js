@@ -446,11 +446,16 @@ export async function phaseEat(s) {
   const d = Math.max(0.3, P.r * 2.7);
   await s.rig.goTo(new THREE.Vector3(P.c.x, P.y + d * 0.74, P.c.z + d * 0.86), new THREE.Vector3(P.c.x, P.y + 0.008, P.c.z + 0.006), { fov: 36, duration: 1.3 });
   eng.focus(d * 1.13, 0.3, 0);
-  s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
+  // eat it yourself, or bring it to the one who asked
+  const served = s.game.landlord && await new Promise((res) => {
+    const side = (dx, dz) => () => new THREE.Vector3(P.c.x + dx, P.y + 0.01, P.c.z + dz), wants = s.game.orders?.now?.want === s.recipe, H = [], pick = (v) => { H.forEach((h) => h.remove()); res(v); };
+    H.push(s.ov.hint(wants ? 'take it to Daifuku' : 'offer it to Daifuku', { anchor: side(-P.r * 1.0, P.r * 1.05), choice: () => pick(true) }), s.ov.hint('eat it myself', { anchor: side(P.r * 1.0, P.r * 1.05), choice: () => pick(false) }));
+  }) && await (await import('../story/serve.js')).serve(s);
+  if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
   const card = bounce(s), up = new THREE.Vector3(), offCard = eng.add(() => card.aim(cam.position, cam.localToWorld(up.set(0, -0.02, -0.19)), 0.8));
-  let eaten = 0;
-  for (;;) {
+  let eaten = served ? 2 : 0;
+  for (; !served;) {
     const left = s.state.plated.filter((c) => !c.eaten);
     if (!left.length) break;
     const c = await new Promise((res) => {
@@ -590,7 +595,7 @@ export async function phaseEat(s) {
   const prof = s.game.profile;
   const key = s.recipe === 'bear' ? 'animal_cookies_done' : s.recipe + '_done';
   const first = !prof.data.unlocked[key];
-  const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10;
+  const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10 + (served?.extra || 0);
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
   const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
@@ -599,7 +604,6 @@ export async function phaseEat(s) {
   prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };
   const stars = bad ? Math.max(1, 3 - bad.count) : 3; if (stars === 3) prof.stat('three_stars'); await prof.store();
   s.audio.play('plate_set', { vol: 0.4 });
-  await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
-  s.game.skyNews?.();
-  await wait(2.5);
+  await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: served ? (bad ? 'He ate it anyway.' : served.wanted ? 'Exactly what he asked for.' : 'He did not ask. He did not mind.') : bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
+  if (served && s.game.life) { s.game.life.back = { at: [5.55, 0.98], look: [4.5, 1.62, 0.7] }; s.game.life.after = () => { s.game.apartment.sit = null; return served.after(); }; } else await wait(2.5);
 }

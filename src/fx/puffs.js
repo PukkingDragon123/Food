@@ -91,4 +91,5 @@ export class Puffs {
     this.geo.instanceCount = L.length;
     for (const a of [this.aPos, this.aDat, this.aLit, this.aShade]) a.needsUpdate = true;
   }
+  dispose() { this.mesh?.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
 }

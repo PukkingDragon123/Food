@@ -107,10 +107,14 @@ export class Engine {
 
   /** Tests and photographs: stop the clock, then step it by hand. */
   hold(on) { this.held = on; this.renderer.setAnimationLoop(on || !this.started ? null : this._loop); }
+  /** One thing that breaks must not stop the room: it is reported, and after a few tries it is let go. */
+  _each(set, dt) {
+    for (const fn of set) try { fn(dt, this.time); } catch (e) { const n = (this._bad ||= new WeakMap()).get(fn) || 0; this._bad.set(fn, n + 1); if (n < 1) console.error('frame', e); if (n >= 4) set.delete(fn); }
+  }
+
   step(dt = 1 / 60, draw = true) {
     this.time += dt;
-    for (const fn of this.updaters) fn(dt, this.time);
-    for (const fn of this.late) fn(dt, this.time);
+    this._each(this.updaters, dt); this._each(this.late, dt);
     if (!draw) return;
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render(dt);
@@ -121,8 +125,7 @@ export class Engine {
     const raw = this.timer.getDelta();
     const dt = Math.min(raw, this.maxDt);
     this.time += dt;
-    for (const fn of this.updaters) fn(dt, this.time);
-    for (const fn of this.late) fn(dt, this.time);
+    this._each(this.updaters, dt); this._each(this.late, dt);
     if (this.camera.aspect !== this.width / this.height) { this.camera.aspect = this.width / this.height; this.camera.updateProjectionMatrix(); }
     if (isAwake() || this._frame % (this.adaptive ? 3 : 24) === 0) this.renderer.shadowMap.needsUpdate = true;
     this._frame++;

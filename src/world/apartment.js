@@ -382,7 +382,9 @@ export class Apartment {
     for (const h of Object.values(this.hinges)) h.update(dt);
     const fd = this.hinges.Fridge_Door, app = this.applianceLight;
     const fridge = fd && (fd.open || fd.angle > 0.01);
-    if (fridge) {
+    if (this.sit) {                                                  // somebody sits at the low table: the window's light falls on them
+      app.position.copy(this.sit); app.color.setHex(0xffe0b4); app.distance = 5; app.decay = 1.2; app.intensity = 2.4;
+    } else if (fridge) {
       app.position.copy(B(2.64, 2.69, 0.86)); app.color.setHex(0xfff0da); app.distance = 1.2; app.decay = 1.1;
       app.intensity = THREE.MathUtils.lerp(app.intensity, fd.open ? 0.3 : 0, 1 - Math.exp(-dt * 12));
     } else if (this.ovenHeat > 0.001) {

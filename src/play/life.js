@@ -7,6 +7,8 @@ import { layoutOf } from '../decor/layout.js';
 import { Walker } from './walker.js';
 import { Room } from './room.js';
 import { Hands } from './hands.js';
+import { Landlord } from '../story/landlord.js';
+import { Orders, drawNote } from '../story/orders.js';
 
 /**
  * A day in the flat: walk about, take a recipe off the freezer, cook it, eat it, walk about. Every dish is cooked on a
@@ -18,6 +20,7 @@ export class Life {
   async ready() {
     const { game } = this; await layoutOf(game).catch((e) => console.error(e));
     game.apartment.scene.add(game.engine.camera);                       // hands and baskets hang from the view
+    if (!game.landlord) { game.landlord = new Landlord(game); await game.landlord.load(); } game.orders ||= new Orders(game); await game.orders.refresh();
     game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); if (!game.hands) await new Hands(game).load(); await this.stage(); game.walker.scan(); return this.ses;
   }
 
@@ -37,8 +40,8 @@ export class Life {
       if (!walker.on) await walker.enter(first || { look: [1.9, 2.9, 1.0] }); first = null;
       const id = await this.choose(this.ses); this.cook(id);
       const how = await Promise.race([this.dish, new Promise((r) => { this._leave = () => r('left'); })]); this.cooking = false; this._leave = null;
-      await this.veil(true, 0.45); await this.clear(); const back = { at: [1.55, 0.62], look: how === 'left' ? [1.6, 1.4, 0.8] : [2.3, 2.7, 1.1], cut: true };
-      await walker.enter(back); this.veil(false, 0.6);
+      await this.veil(true, 0.45); await this.clear(); const back = this.back || { at: [1.55, 0.62], look: how === 'left' ? [1.6, 1.4, 0.8] : [2.3, 2.7, 1.1] }; back.cut = true; const after = this.after; this.back = this.after = null;
+      await walker.enter(back); this.veil(false, 0.6); after?.();
       if (how === 'broke') ov.say('Something slipped. The kitchen is tidy again, have another go.', { jp: 'ごめん、もう一回' });
     }
   }
@@ -61,7 +64,10 @@ export class Life {
   async choose(ses) {
     const { game } = this, { walker, engine: { camera: cam }, audio, overlay: ov } = game, { k } = ses, cards = [...k.cards.keys()], V = THREE.Vector3, Q = THREE.Quaternion;
     for (;;) {
-      const card = await new Promise((res) => { const offs = cards.map((c) => k.clickable(c, { label: NAMES[k.cards.get(c)], jp: RECIPES[k.cards.get(c)].title, lift: 0.012, enabled: () => walker.on && !walker.still, onClick: () => { offs.forEach((f) => f()); res(c); } })); });
+      const card = await new Promise((res) => {
+        const note = game.orders?.mesh, offs = []; if (note) offs.push(game.input.register(note, { cursor: 'hover', label: 'a note', jp: 'メモ', enabled: () => note.visible && walker.on && !walker.still, onClick: async () => { const o = game.orders.now; walker.pause(true); note.visible = false; const yes = await ov.sheet.show('note', { draw: (ctx) => drawNote(ctx, { order: o }) }); note.visible = true; walker.pause(false); if (yes) { offs.forEach((f) => f()); res(o.want); } else game.input.lock(); } }));
+        offs.push(...cards.map((c) => k.clickable(c, { label: NAMES[k.cards.get(c)], jp: RECIPES[k.cards.get(c)].title, lift: 0.012, enabled: () => walker.on && !walker.still, onClick: () => { offs.forEach((f) => f()); res(c); } }))); });
+      if (typeof card === 'string') { const yes = await ov.recipeBoard(card, boardOf(card)); if (yes) return card; game.input.lock(); continue; }
       const id = k.cards.get(card), home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() }; audio.play('wood_tap', { vol: 0.4, rate: 1.5 }); walker.pause(true); game.hands?.take(card.getWorldPosition(new V()));
       await arc(card, () => ({ pos: cam.localToWorld(new V(0, 0, -0.26)), quat: cam.getWorldQuaternion(new Q()) }), { dur: 0.5, height: 0.02, squash: 0.05 }); card.visible = false;
       const yes = await ov.recipeBoard(id, boardOf(id)); card.visible = true;
