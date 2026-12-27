@@ -242,7 +242,7 @@ export class Keeper {
     const put = (geo, m, part) => { const q = new THREE.Mesh(geo, m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; if (part) q.customDepthMaterial = depth(part); inner.add(q); return q; };
     const hairy = (geo, part, n) => {
       put(geo, bends(std({ roughness: 0.95 }), { ...U, uH: v(0) }, part, 'skin', { head: COAT_V, body: carry + ' vH = 0.;', frag: skin }), part);
-      for (let i = 1; i <= n; i++) { const h = i / n, m = bends(std({ roughness: 0.92, transparent: true, depthWrite: false, envMapIntensity: 0.8 }), { ...U, uH: v(h) }, part, 'hair', { head: COAT_V, pre: hairV, body: carry, frag: hair }), s = put(geo, m); s.castShadow = false; s.userData.cloth = true; s.renderOrder = 4 + i; }
+      for (let i = 1; i <= n; i++) { const h = i / n, m = bends(std({ roughness: 0.92, transparent: true, depthWrite: false, envMapIntensity: 0.8 }), { ...U, uH: v(h) }, part, 'hair', { head: COAT_V, pre: hairV, body: carry, frag: hair }), s = put(geo, m); s.castShadow = false; s.userData.cloth = true; s.renderOrder = 4 + i; (this.fur ||= []).push([s, n - i]); }
     };
     hairy(P.Head, 'HEAD', lite ? 7 : 14); hairy(P.Arms, 'ARM', lite ? 5 : 10);
     put(P.Cloth, bends(new THREE.MeshPhysicalMaterial({ roughness: 0.96, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0.6, 0.55, 0.5) }), U, 'CLOTH', kind, { head: 'attribute vec4 _clo; attribute vec2 _wev; varying vec4 vC; varying vec2 vW; varying vec3 vO;', body: 'vC = _clo; vW = _wev * 2.; vO = position;', frag: cloth(K.dye) }), 'CLOTH');
@@ -257,6 +257,9 @@ export class Keeper {
     const [r, h] = K.body, body = this.body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 14), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); body.position.y = h / 2; body.name = 'Keeper_Body'; body.userData.keeper = this; this.root.add(body);
     this.root.traverse((o) => { if (o.isMesh && o !== body) { o.userData.cloth = true; o.raycast = () => {}; } }); this.update(0.4); this.update(0.4); this.blinkT = rand(1, 4); this.idleT = rand(5, 9); this.acts = {}; return this;                      // he has been standing here all morning
   }
+
+  /** from across the street half the layers of his coat will do, and further off a quarter */
+  detail(d) { const k = d < 3.4 ? 1 : d < 6.5 ? 2 : 4; if (k !== this.every) { this.every = k; for (const [m, i] of this.fur) m.visible = i % k === 0; } }
 
   /** seconds of talk */
   speak(s) { this.talking = s; }

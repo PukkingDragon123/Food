@@ -25,3 +25,9 @@
 ## Next
 Dorayaki recipe, Dorayaguys, title menu and settings, cooking demo route, contract intro and landlord, scroll, market and the rest of the brief. `tools/autoplay.js` has played bear, tart, puff and honey to the plate with the new gauges.
 The landlord is Daifuku, the old tanuki as he is (decided by the player).
+
+## The market's back walls (src/market/walls.js, bees.js)
+- `tools/blender/market_walls.py` (run through `build_market.py -- walls shot DIR eggs flour fruit | walls bake`, ~5 min at SPP 96) builds what hangs behind the keepers: Kuma's honeycomb, Usu's moon screen, Saru's jungle. Then `node tools/pack_market.mjs walls` -> `walls.glb`. The street itself: `-- bake` (~20 min) and `node tools/pack_market.mjs`.
+- Surfaces are named `Mk_*`; `MADE` in street.js holds the shaders of Wax, Honey, Gold, Silk, Leaf; `_moon()` draws the hare pounding rice. Shop meshes are `Zone_<keeper>__Mk_*`, so a shop you do not face is not drawn.
+- Bees: `tools/blender/build_bee.py`; 56, instanced; goals are comb cells (extras `cells`), pot rims, honey jars, Kuma's hat; one visits you every 15-28 s (`visit`). Drops fall from extras `drips`.
+- Keepers' fur: `detail(d)` halves the layers beyond 3.4 m and quarters them beyond 6.5 m.

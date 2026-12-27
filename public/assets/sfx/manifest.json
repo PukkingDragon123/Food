@@ -1,4 +1,15 @@
 {
+ "bee": [
+  "bee_0.mp3",
+  "bee_1.mp3",
+  "bee_2.mp3",
+  "bee_3.mp3",
+  "bee_4.mp3",
+  "bee_5.mp3"
+ ],
+ "bees": [
+  "bees_0.ogg"
+ ],
  "birds": [
   "birds_0.ogg",
   "birds_1.ogg",

@@ -1,5 +1,5 @@
 """The old market behind the cupboard: one narrow Edo street at dusk, five shops, three of them open tonight.
-    blender -b --factory-startup --python tools/blender/build_market.py [-- shot out.png x y z tx ty tz fov | bake]
+    blender -b --factory-startup --python tools/blender/build_market.py [-- shot outdir names.. | bake]   (add `walls`: only what hangs behind the three keepers)
 Street runs along +Y from the cupboard door at y = 0; shops stand left (-X) and right (+X). Metres, Z up.
 Scans: assets_src/market (Poly Haven, CC0). Light is baked in Cycles (sky + every paper lamp) into two atlases.
 """
@@ -183,7 +183,7 @@ def house(s, y0, y1, z2=2.42, h2=1.75, open_=True, up='lattice', wall='plaster',
         n = round((abs(xb - xf)) / .16)
         for i in range(n): x = xf + s * (.10 + (abs(xb - xf) - .1) * (i + .5) / n); beam((x, y0 + .06, Fl - .012), (x, y1 - .06, Fl - .012), .156, .028, 'raw', (.86, .78, .68), bev=.003)
         quadsheet('back', lambda u, v: V((s * 3.95 + s * .006 * noise.noise(V((u * 7, v * 7, y0))), y0 + w * u, Fl + (z2 - Fl) * v)), 18, 14, 'clay', (1.0, .93, .82), (w / 1.6, 2 / 1.6))
-        beam((s * 3.92, y0, 1.95), (s * 3.92, y1, 1.95), .06, .12, 'beam', c); n = 5
+        n = 5
         for i in range(n): y = y0 + .3 + (w - .6) * i / (n - 1); beam((xf, y, z2 - .05), (xb, y, z2 - .05), .07, .10, 'beam', (.85, .8, .75))
         quadsheet('ceil', lambda u, v: V((xf + (xb - xf) * u, y0 + w * v, z2 + .005 + .012 * noise.noise(V((u * 5, v * 9, y0))))), 18, 20, 'old', (.92, .82, .72), (1.6, w / 1.5))
     else:                                                                # shut for the night: heavy boards in a groove, and a bar
@@ -244,7 +244,9 @@ def source(key, path, names, scale=1.0, size=None, tris=700):
     for o in new: bpy.data.objects.remove(o, do_unlink=True)
     if len(obs) > 1: join(obs, key)
     q = obs[0]; lo = V([min(v.co[i] for v in q.data.vertices) for i in range(3)]); hi = V([max(v.co[i] for v in q.data.vertices) for i in range(3)]); k = size / max(hi - lo) if size else scale; q.data.transform(Matrix.Scale(k, 4) @ Matrix.Translation(-(lo + hi) / 2)); have = sum(len(p.vertices) - 2 for p in q.data.polygons)
-    if have > tris: md = q.modifiers.new('d', 'DECIMATE'); md.ratio = tris / have; apply_mods(q)
+    if have > tris:
+        bm = bmesh.new(); bm.from_mesh(q.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5 * max(hi - lo)); bm.to_mesh(q.data); bm.free()
+        md = q.modifiers.new('d', 'DECIMATE'); md.ratio = tris / have; apply_mods(q)
     q.hide_render = True; q['src'] = 1; q.location = (0, 0, -50); SOURCES[key] = (q, (hi - lo) * k); return SOURCES[key]
 
 
@@ -347,4 +349,4 @@ def barrel(at, r=.24, h=.52, text=''):
     for zz in (.09, h * .36, h * .64, h - .09): q = r * 1.045; paint(tube('rope', [(x + math.cos(i / 20 * math.tau) * q, y + math.sin(i / 20 * math.tau) * q, z + zz) for i in range(20)], .010, M['rope'], cyclic=True, bevel_res=2, res=3), (1.1, 1, .9))
 
 
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'market_shops.py')).read())
+WALLS = 'walls' in A; A = [a for a in A if a != 'walls']; exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'market_walls.py' if WALLS else 'market_shops.py')).read())

@@ -24,17 +24,17 @@ export class Stock {
 /** What the three of them say. Short, and never quite what you would expect of a shop. */
 export const TALK = {
   rabbit: {
-    first: ['Usu. Beans, flour, no discounts.', 'I pounded rice for the moon. The moon still owes me.'], again: ['You again. Good. Stand up straight.', 'Beans. You want beans. Everyone wants beans.', 'My ear? A door. The door lost.'],
+    first: ['Usu. Beans, flour, no discounts.', 'I pounded rice for the moon. The moon still owes me.'], again: ['You again. Good. Stand up straight.', 'Beans. You want beans. Everyone wants beans.', 'My ear? A door. The door lost.', 'The moon behind me? He is still pounding. Look. No breaks.'],
     look: { azuki: 'Red beans. Boil them until they stop arguing.', shiroan: 'White beans. Quiet ones. They turn into seals, I hear.', almonds: 'Almonds. Hard outside. Like me. Do not ask about inside.' },
     buy: ['Good beans. Do not waste them.', 'Hm. You chose well. I will deny saying it.', 'Paid in full. The moon could learn.'], poor: ['Your pockets are quiet.', 'Come back when you jingle.'], no: ['Put it back gently. They bruise. No. They do not. Put it back gently.', 'Fine. More for the pigeons.'], voice: 0.72,
   },
   bear: {
-    first: ['Oh! A customer. Hello. Sorry. Welcome.', 'I am Kuma. The bees gave me everything. I asked nicely.'], again: ['You came back. That is so kind.', 'Please mind the step. I did not, once.', 'The bees say hello. I think it was hello.'],
+    first: ['Oh! A customer. Hello. Sorry. Welcome.', 'I am Kuma. The bees gave me everything. I asked nicely.'], again: ['You came back. That is so kind.', 'Please mind the step. I did not, once.', 'The bees say hello. I think it was hello.', 'I had a wall there once. They had other plans.'], bee: ['She likes you. She does not like everyone.', 'Hold still. She is only reading you.', 'That one is the manager.'],
     look: { honey: 'Honey, from the hill. It took the bees all summer. It took me one evening.', cream: 'Ah. That one.' },
     buy: ['Thank you. I will tell them it went to a good home.', 'Oh, thank you. Careful, it is heavier than it looks. Like me.'], poor: ['Oh. It is a little more than that. I am so sorry.', 'I would give it to you, but the bees keep accounts.'], no: ['That is quite all right. It was nice to hold it, no?', 'Of course. Take your time. Honey does.'], voice: 0.46,
   },
   monkey: {
-    first: ['My friend! My best friend! What is your name?', 'Saru. Fruit from everywhere, and some from further.'], again: ['For you? A special price. The same price. But special.', 'Touch nothing. Touch everything. It is a feeling.', 'I kept these for you. I keep all of them for you.'],
+    first: ['My friend! My best friend! What is your name?', 'Saru. Fruit from everywhere, and some from further.'], again: ['For you? A special price. The same price. But special.', 'Touch nothing. Touch everything. It is a feeling.', 'I kept these for you. I keep all of them for you.', 'The jungle? I did not plant it. We are roommates.'],
     look: { mango: 'A mango. It crossed two seas and one century to meet you.', strawberries: 'Strawberries. Counted. He told me to count them.', lemon: 'Lemons. Smile first, then bite.', muscat: 'Muscat. An emperor asked for these. I said: get in line.', cherries: 'Cherries. In pairs. They get lonely.', blueberries: 'Blueberries. Small, but they gossip.' },
     buy: ['Sold! You are robbing me. Come again.', 'A pleasure. For me, mostly.', 'Excellent eye. Both of them.'], poor: ['Ah. Your purse is on a diet.', 'So close! Bring a few more coins, best friend.'], no: ['No? No. Yes? ...No. I respect it.', 'It will dream of you.'], voice: 1.25,
   },
