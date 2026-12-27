@@ -28,3 +28,7 @@ assets_src/dora/*.npz
 assets_src/market/textures/
 assets_src/market/models/
 assets_src/market/market_raw.glb
+assets_src/market/walls_raw.glb
+
+# helpers' private working copies of this same repository
+.claude/worktrees/
