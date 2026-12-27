@@ -9,7 +9,7 @@ export class Allowance {
   private asked = new Map<string, number>(); private going = new Map<string, Promise<void>>();
   constructor(private d: Deps) {}
   view(): Whole {
-    const s = this.d.settings(), all = this.d.budget.sum('day=?', day()), since = day(now() - 29 * 864e5), credit = this.d.budget.credit(), limit = s.limits.daily;
+    const s = this.d.settings(), all = this.d.budget.sum("day=? and job=''", day()), since = day(now() - 29 * 864e5), credit = this.d.budget.credit(), limit = s.limits.daily;
     const rows = this.d.accounts.list().map((a): Allowed => {
       const mine = a.id === 'env' ? "(account=? or account='')" : 'account=?', c = credit && credit.account === a.id ? { amount: credit.amount, left: Math.max(0, credit.left), resets: credit.resets, label: credit.label } : null, k = this.d.db.kv<any>(note(a.id), {});
       const purse: Purse | null = a.kind === 'login' ? null : { today: this.d.budget.sum(`day=? and ${mine}`, day(), a.id), all, month: this.d.budget.sum(`day>=? and ${mine}`, since, a.id), limit, left: purseLeft(all, limit, c), credit: c }, l = a.kind === 'login' ? spans(a.used) : [];

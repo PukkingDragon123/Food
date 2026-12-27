@@ -57,6 +57,9 @@ create table videos(id text primary key, projectId text, title text, doc text de
 create table crew(id text primary key, slug text unique, name text, color integer, job text, about text, prompt text, brain text, effort text, hands text, projectId text default '', awake integer default 1, rank integer default 1, xp integer default 0, works integer default 0, good integer default 0, bad integer default 0, cost real default 0, tokens integer default 0, ms integer default 0, lessons text default '[]', knows text default '', source text default '', created integer, updated integer);
 create table crewruns(id text primary key, baby text, name text, color integer, rank integer, job text, convId text, projectId text, state text, since integer, end integer, steps integer, tokens integer, cost real, model text, out text default '', files text default '[]', verdict text default '');
 create index crewruns_b on crewruns(baby, since);
+`, /* big jobs */ `
+create table jobs(id text primary key, projectId text, doc text, created integer);
+alter table tasks add column job text default ''; alter table convs add column job text default ''; alter table usage add column job text default ''; create index usage_job on usage(job);
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);

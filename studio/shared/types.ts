@@ -45,7 +45,10 @@ export interface Memory {
 }
 export type MemCat = 'personal' | 'project' | 'technical' | 'artistic' | 'reference' | 'solution' | 'objective' | 'rejected' | 'lesson';
 export interface Idea { id: string; projectId: string; title: string; body: string; status: 'inbox' | 'saved' | 'queued' | 'applied' | 'dropped'; convId: string | null; taskId: string | null; refs: string[]; by: 'you' | 'claude'; created: number; updated: number }
-export interface Task { id: string; projectId: string; ideaId: string | null; title: string; body: string; status: 'queued' | 'checkpoint' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'; pos: number; convId: string | null; result: string; cost: number; created: number; started: number; finished: number; tier: Tier | 'auto' }
+export interface Task { id: string; projectId: string; ideaId: string | null; title: string; body: string; status: 'queued' | 'checkpoint' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'; pos: number; convId: string | null; result: string; cost: number; created: number; started: number; finished: number; tier: Tier | 'auto'; job?: string }
+/** A long list of steps under one budget of its own. */
+export interface Job { id: string; projectId: string; name: string; purse: number; most: number; status: 'running' | 'waiting' | 'paused' | 'done' | 'stopped'; why: string; account: string; mode: Mode; best: boolean; wait: boolean; wakeAt: number; tries: number; created: number; started: number; finished: number }
+export interface JobView extends Job { spent: number; steps: { id: string; title: string; status: Task['status']; cost: number; convId: string | null; result: string; started: number; finished: number }[] }
 export interface Ref { id: string; projectId: string | null; kind: 'image' | 'video' | 'web' | 'doc' | 'model' | 'blend' | 'audio'; title: string; source: string; file: string; thumb: string; hash: string; w: number; h: number; palette: string[]; tags: string[]; license: string; notes: string; collection: string; studies: Record<string, any>; created: number }
 export interface BoardItem { id: string; type: 'ref' | 'note' | 'swatch'; ref?: string; text?: string; color?: string; x: number; y: number; w: number; h: number; r: number; z: number }
 export interface Board { id: string; projectId: string | null; name: string; items: BoardItem[]; updated: number }
