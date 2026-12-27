@@ -287,7 +287,7 @@ export class Hands {
   /** Nothing to lean on and nothing to do: hands held loosely at the bottom of the view, swinging a little as you walk. */
   _ready(hand, hit) {
     const cam = this.B.cam, side = hand.side, w = this.game.walker, on = w?.on, D = on ? 0.34 : 0.36, th = Math.tan(cam.fov * Math.PI / 360) * D, ph = on ? w.stride * Math.PI + (side > 0 ? 0 : Math.PI) : 0, b = on ? w.bob : 0;
-    const l = v(side * Math.min(on ? 0.205 : 0.185, th * cam.aspect * (on ? 0.62 : 0.60)), -th * (on ? 1.02 : 0.96) + Math.abs(Math.cos(ph)) * 0.006 * b, -D - Math.sin(ph) * 0.030 * b), up = hand.lift = damp(hand.lift || 0, on && side > 0 && hit ? 1 : 0, 7, this.dt); l.y += up * 0.030; l.z -= up * 0.045; l.x -= up * 0.030;
+    const l = v(side * Math.min(on ? 0.205 : 0.27, th * cam.aspect * (on ? 0.62 : 0.76)), -th * (on ? 1.02 : 1.05) + Math.abs(Math.cos(ph)) * 0.006 * b, -D - Math.sin(ph) * 0.030 * b), up = hand.lift = damp(hand.lift || 0, on && side > 0 && hit ? 1 : 0, 7, this.dt); l.y += up * 0.030; l.z -= up * 0.045; l.x -= up * 0.030;
     const q = cam.getWorldQuaternion(new Q()).multiply(_q.setFromEuler(_e.set(0.26 + up * 0.10 + Math.sin(ph) * 0.05 * b, 0.30 * side, (0.42 + up * 0.15) * side))); return { p: l.applyMatrix4(cam.matrixWorld), q, pose: mix(mix(POSE.relaxed, POSE.closed, 0.10), POSE.reach, up), ready: true };
   }
   /** Palm down, fingers away from the elbow, tipped forward by dip. */

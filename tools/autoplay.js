@@ -23,7 +23,9 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
       const c = s.sheetPivot.getWorldPosition(new V3()), [ox, oz] = [[-0.035, -0.035], [0.035, -0.035], [-0.035, 0.035], [0.035, 0.035], [0, 0]][tries % 5]; await click(scr(c.add(new V3(ox, 0.008, oz)))); await run(1.6); continue;
     }
     if (ph === 'hollow' && s.state.cups) { const c = scr(mid(s.state.cups[tries % 2].vol.mesh)), k = (tries >> 1) % 4; await path(k % 2 ? ring(c, H * (0.03 + 0.02 * k), 2) : saw(c.add(new THREE.Vector2(0, (k - 1) * H * 0.02)), H * 0.09, 3), 1.8); await run(1.2); if (tries > 30 && live.length) await click(live[0].p); continue; }
+    if (ph === 'divide' && s.sheetPivot?.visible && !live.length) { await click(scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0.004, 0.010, 0)))); await run(1); continue; }
     const btn = document.querySelector('.viewfinder .shutter, .viewfinder button, .card .ice, .result button, .again button'); if (btn && btn.offsetParent) { btn.click(); await run(0.6); continue; }
+    if (ph === 'knead' && !/pinch|squish|cocoa/.test(txt) && s.sheetPivot && !s.state.face && !live.length) { const c = scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0, 0.02, 0))); await path([c.clone().add(new THREE.Vector2(0, H * 0.02)), c.clone().add(new THREE.Vector2(0, -H * 0.13))], 0.7); await run(0.8); continue; }
     if (/timer|\d min/.test(txt)) { const c = scr(w(hint)), turn = ['puff', 'honey'].includes(id) ? 2.6 : 2.4; await path(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(c.x + Math.cos(-1.57 + i / 15 * turn) * 14, c.y + Math.sin(-1.57 + i / 15 * turn) * 14)), 1.4); await run(0.6); continue; }
     if (ges && tries % 5 !== 4) {
       const c = scr(w(ges)); if (!inside(c)) { await run(0.5); continue; } const k = ges.type, R = H * 0.16;
@@ -36,7 +38,6 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
     if (hint && live.length) { const c = scr(w(hint)), n = live.slice().sort((a, b) => a.p.distanceTo(c) + (seen.get(a.i.obj) || 0) * 90 - b.p.distanceTo(c) - (seen.get(b.i.obj) || 0) * 90)[0]; seen.set(n.i.obj, (seen.get(n.i.obj) || 0) + 1); await click(tries % 3 === 2 && inside(c) ? c : n.p); continue; }
     if (hint) { const c = scr(w(hint)); if (inside(c)) { await click(c.add(new THREE.Vector2((tries % 5 - 2) * H * 0.02, (tries % 3) * H * 0.045))); continue; } }
     if (live.length && tries % 3) { const n = pick(live); seen.set(n.i.obj, (seen.get(n.i.obj) || 0) + 1); await click(n.p); continue; }
-    if (ph === 'knead' && s.sheetPivot && !s.state.face && !live.length) { const c = scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0, 0.02, 0))); await path([c.clone().add(new THREE.Vector2(0, H * 0.02)), c.clone().add(new THREE.Vector2(0, -H * 0.13))], 0.7); await run(0.8); continue; }
     const c = new THREE.Vector2(innerWidth / 2, H * (0.42 + 0.06 * (tries % 4))), f = s.state.cookies?.length ? scr(mid(s.state.cookies[tries % s.state.cookies.length].holder || s.state.cookies[0].holder)) : null, q = f && inside(f) && tries % 2 ? f : c; await (tries % 3 === 0 ? click(q) : path(tries % 2 ? ring(q, H * 0.09, 3) : saw(q, H * 0.15, 6), 2.4));
   }
   if (ph) A.log.push(`${ph} ${(clock - since).toFixed(0)}s`); console.error = err; A.end = true; return A;

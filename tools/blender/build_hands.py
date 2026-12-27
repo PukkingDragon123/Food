@@ -145,7 +145,7 @@ ex, ey = limb(P[..., 2]); q = np.hypot(P[..., 0] / (ex + 0.0045), (P[..., 1] + 0
 # the cloth gathers as it falls: carry it on, folds easing out, all the way to the shoulder and a clean round end
 ring = P[-1]; zm = ring[:, 2].mean(); Z1 = 0.86; EX = []
 for i in range(1, 25):
-    t = i / 24; k = sm(np.array(t), 0, 0.55); z = zm + (Z1 - zm) * t; rx_, ry_ = limb(np.full(nu, min(z, z1))); w = noise(np.stack([np.cos(U[0]) * 1.5, np.sin(U[0]) * 1.5, np.full(nu, z * 11)], -1), 1.0, 2, 2) * 0.0055 * (1 - t)
+    t = i / 24; k = sm(np.array(t), 0, 0.85); z = zm + (Z1 - zm) * t; rx_, ry_ = limb(np.full(nu, min(z, z1))); w = noise(np.stack([np.cos(U[0]) * 1.5, np.sin(U[0]) * 1.5, np.full(nu, z * 11)], -1), 1.0, 2, 2) * 0.0110 * (1 - 0.6 * t)
     EX.append(np.stack([ring[:, 0] * (1 - k) + np.cos(U[0]) * (rx_ + 0.019 + w) * k, ring[:, 1] * (1 - k) + (np.sin(U[0]) * (ry_ + 0.019 + w) - 0.002) * k, z + (ring[:, 2] - zm) * (1 - k)], -1))
 P = np.concatenate([P, np.stack(EX)]); nv = len(P)
 def sheet(name, P, m, thick, uvs, sub=1):                                          # a tube of cloth with a thickness; closed round, seam in the uv
@@ -181,7 +181,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 for i, b in enumerate(BONES): g = hand.vertex_groups.new(name=b); [g.add([int(k)], float(W[k, i]), 'REPLACE') for k in np.nonzero(W[:, i] > 0.004)[0]]
 hand.parent = rig; md = hand.modifiers.new('rig', 'ARMATURE'); md.object = rig; arms = [slv, cuf, thr]
 for o in arms:
-    zz = np.array([-q.co.y for q in o.data.vertices]); k = sm(zz, (ELB - 0.050) * SC, (ELB + 0.050) * SC) if o is slv else np.zeros(len(zz)); g, h = o.vertex_groups.new(name='fore'), o.vertex_groups.new(name='upper')
+    zz = np.array([-q.co.y for q in o.data.vertices]); k = sm(zz, (ELB - 0.085) * SC, (ELB + 0.095) * SC) if o is slv else np.zeros(len(zz)); g, h = o.vertex_groups.new(name='fore'), o.vertex_groups.new(name='upper')
     for i, x in enumerate(k): (x < 0.999 and g.add([i], 1 - float(x), 'REPLACE')); (x > 0.001 and h.add([i], float(x), 'REPLACE'))
 # how thick each finger is, for the game to know when it touches: radius at both ends of every bone
 rad = {}

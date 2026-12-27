@@ -478,6 +478,7 @@ export async function phaseEat(s) {
     const Rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2;
     const midY = (bb.min.y + bb.max.y) / 2;
     const h = eaten === 0 ? s.hint('click: small bite · hold: big bite', 'クリックでひとくち・長押しで大きく', () => cam.localToWorld(new THREE.Vector3(0.06, -0.05, -0.3)), { offset: [10, 10], life: 6 }) : null;
+    const tall = bb.max.y - bb.min.y > 0.019;               // a round sweet is bitten where you click it; a biscuit, through its whole thickness
     let bites = 0;
     const vp = new THREE.Vector3();
     // a click beside the food still bites: the crumb of it closest to the pointer
@@ -517,13 +518,13 @@ export async function phaseEat(s) {
         if (inf.volume < info0.volume * 0.12) { await v.ops([{ op: 'fill', empty: true }]); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.8 }); break; }
         continue;
       }
-      const r = big ? 0.0118 : 0.0078;
+      const r = (big ? 0.0118 : 0.0078) * (tall ? 1.3 : 1), biteY = tall ? THREE.MathUtils.clamp(L.y, bb.min.y + r * 0.35, bb.max.y - r * 0.35) : midY;
       const out = new THREE.Vector3(L.x - ctr.x, 0, L.z - ctr.z);
       if (out.lengthSq() < 1e-8) out.set(0, 0, 1);
       out.normalize();
       const rim = edgeAt(Math.atan2(out.x, out.z)) ?? Math.hypot(L.x - ctr.x, L.z - ctr.z);
       const reach = Math.min(rim, Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55));
-      const bc = new THREE.Vector3(ctr.x, midY, ctr.z).addScaledVector(out, reach + r * 0.42);
+      const bc = new THREE.Vector3(ctr.x, biteY, ctr.z).addScaledVector(out, reach + r * (tall ? 0.1 : 0.42));
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
       const soft = s.recipe === 'seal' || s.recipe === 'puff';   // bean paste, cream: a quiet bite, nothing to shatter
       if (c.cherry?.visible) { c.cherry.visible = false; s.audio.play('squeeze', { vol: 0.3, rate: 1.6 }); if (eaten === 0) setTimeout(() => s.say('Cherry first. Always.', 'さくらんぼから。いつも'), 300); }
@@ -559,7 +560,7 @@ export async function phaseEat(s) {
       if (bites === 1 && eaten === 0) setTimeout(() => (s.state.faults?.raw ? s.say('Doughy. We are calling it a style.', '生っぽい。こういうスタイルってことで') : s.state.faults?.burnt ? s.say('Smoky. Mostly smoke.', 'スモーキー。ほぼ煙') : s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
       h?.remove();
       const inf = await v.info();
-      if (inf.volume < info0.volume * 0.16) {
+      if (inf.volume < info0.volume * (tall ? 0.24 : 0.16) || bites >= 16) {
         await wait(0.35);
         await v.ops([{ op: 'bite', c: [ctr.x, midY, ctr.z], dir: [0, 0, 1], r: Rad * 1.4 }]);
         s.almonds?.bite(c, new THREE.Vector3(ctr.x, midY, ctr.z), Rad * 3);
