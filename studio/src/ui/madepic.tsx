@@ -1,0 +1,3 @@
+import { useEffect, useState } from 'react'; import type { Made } from '../../shared/made'; import { picture, pixels } from '../three/snap';
+/** A thing of his own, first as it was drawn, then as it looks for real. */
+export function MadePic({ m, alt = '' }: { m: Made; alt?: string }) { const [u, set] = useState(() => (m.kind === 'cloth' ? '' : pixels(m))); useEffect(() => { let on = true; picture(m).then((x) => on && set(x)).catch(() => {}); return () => { on = false; }; }, [m]); return u ? <img src={u} alt={alt} draggable={false} className={m.kind === 'cloth' ? 'boltpic' : ''} /> : <i className="loading" />; }

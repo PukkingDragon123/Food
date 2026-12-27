@@ -18,4 +18,15 @@ if '--list' in A:
             h = high[j][i]
             if h is None or h < .15 or (i, j) in seen or any(high[j + b][i + a] is None or abs(high[j + b][i + a] - h) > .018 for a in (-1, 0, 1) for b in (-1, 0, 1)): continue
             seen |= {(i + a, j + b) for a in range(-3, 4) for b in range(-3, 4)}; x, z = cell(i, j); print('top', round(x, 2), round(h, 3), round(z, 2))
+# where something can hang: the back wall seen from the front, and the left wall seen from the right; one row for every 8 cm from the floor up
+def side(o, d, axis): ok, p, n, *_ = sc.ray_cast(dg, Vector(o), Vector(d)); return (p.x if axis == 'x' else -p.y) if ok else None
+WY, back, left = 30, [], []
+for k in range(WY):
+    y = (k + .5) * C; b = [side((X0 + (i + .5) * C, -.45, y), (0, 1, 0), 'z') for i in range(NX)]; l = [side((-2.05, -(Z0 + (j + .5) * C), y), (-1, 0, 0), 'x') for j in range(NZ)]; back.append(b); left.append(l)
+flat = lambda g: (lambda v: sorted(v)[len(v) // 2])([round(q, 2) for r in g for q in r if q is not None])
+from collections import Counter
+bz = Counter(round(q, 2) for r in back[12:] for q in r if q is not None).most_common(4); lx = Counter(round(q, 2) for r in left[12:] for q in r if q is not None).most_common(4); BZ, LX = min(q for q, n in bz if n > 60), min(q for q, n in lx if n > 60)
+mark = lambda g, w: [''.join('.' if q is not None and abs(q - w) < .02 else '#' for q in r) for r in g]
+if '--list' in A: print('back wall', bz, BZ, 'left wall', lx, LX); print('\n'.join(reversed(mark(back, BZ)))); print(); print('\n'.join(reversed(mark(left, LX))))
+json.dump({'x': X0, 'z': Z0, 'c': C, 'rows': grid, 'high': [' '.join('' if h is None or h < .12 else str(round(h * 100)) for h in r) for r in high], 'back': {'at': BZ, 'rows': mark(back, BZ)}, 'left': {'at': LX, 'rows': mark(left, LX)}}, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../shared/flat.json'), 'w'), separators=(',', ':'))
 json.dump({'x': X0, 'z': Z0, 'c': C, 'rows': grid}, open(OUT, 'w'), separators=(',', ':'))
