@@ -5,7 +5,7 @@ import { LAYER } from '../food/foodTextures.js';
 import { rayHit, squash, TRAY_HOME, traySlots, boardFrame } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
-import { stir } from './prep.js';
+import { stir, bowlView } from './prep.js';
 import { batterStream } from './lemon.js';
 import { B } from '../core/assets.js';
 
@@ -685,6 +685,7 @@ export async function phaseCraquelin(s) {
   v.group.position.set(-half, 0, -half); pv.add(v.group);
   await v.create([]);
   lookFor(v, { uWet: 0.2, uGloss: 0, uGrain: 0.8, uSpecks: 0.4, uPores: 0, uSubK: 0.8 });
+  const V = 6.2e-6;                                  // two hats and the trimmings
   const at = { Butter: [half - 0.012, half + 0.004], Sugar: [half + 0.012, half - 0.006], Flour: [half + 0.002, half + 0.016] };
   const col = { Butter: [244, 222, 150], Sugar: [196, 142, 82], Flour: [246, 240, 228] };
   const lab = { Butter: ['butter', 'バター'], Sugar: ['brown sugar', '砂糖'], Flour: ['cake flour', '薄力粉'] };
@@ -694,9 +695,10 @@ export async function phaseCraquelin(s) {
     h.remove();
     s.audio.play(n === 'Butter' ? 'butter_knife' : 'pour_sugar', { vol: 0.35, rate: 1.3, dur: 0.4 });
     const [x, z] = at[n];
-    await v.ops([{ op: 'ball', c: [x, 0.004, z], r: n === 'Butter' ? [0.008, 0.005, 0.006] : [0.009, 0.0035, 0.008], color: col[n], lump: n === 'Butter' ? 0.0006 : 0.0016, k: 0.001, seed: x * 100 }]);
+    await v.ops([{ op: 'ball', c: [x, 0.004, z], r: n === 'Butter' ? [0.0105, 0.0066, 0.0085] : [0.0128, 0.0052, 0.0118], color: col[n], lump: n === 'Butter' ? 0.0006 : 0.0016, k: 0.001, seed: x * 100 }]);
   }
   // rub it together with your fingertips
+  s.view(k.frame(center.clone(), { back: 0.13, up: 0.17, fov: 36 }), { duration: 1.1 });
   s.say('Rub it together. It turns to sand, then to dough.', '指先ですり合わせる');
   let h = s.hint('hold and rub', '押したまま、すり混ぜる', () => center.clone().add(new V3(0.05, 0.02, 0)), { offset: [10, -20] });
   let g = s.ov.gesture('circle', { anchor: () => center.clone().add(new V3(0, 0.01, 0)), size: 40 });
@@ -713,7 +715,7 @@ export async function phaseCraquelin(s) {
           pending = true;
           const L = v.toLocal(hit), P = v.toLocal(prev), kk = Math.min(1, done / 0.9);
           v.ops([{ op: 'smudge', c: [L.x, 0.004, L.z], r: 0.014, delta: [(L.x - P.x) * 1.2, 0, (L.z - P.z) * 1.2], mix: 0.5, toward: CRAQ, towardK: 0.06, flourKeep: 0.6 },
-            { op: 'morph', parts: [{ c: [half, 0.007, half], r: [0.014, 0.008, 0.013], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.003 }], t: 0.04 + kk * 0.1, lump: 0.0012 * (1 - kk) + 0.0002 }])
+            { op: 'morph', parts: [{ c: [half, 0.007, half], r: [0.014, 0.008, 0.013], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.003 }], t: 0.04 + kk * 0.1, lump: 0.0012 * (1 - kk) + 0.0002, V }, { op: 'tint', color: CRAQ, t: kk * 0.95, seed: 4 }, { op: 'conserve', V }])
             .then(() => { pending = false; });
           if (Math.random() < 0.25) s.audio.play('knead', { vol: 0.12, rate: 1.6 });
         }
@@ -727,16 +729,16 @@ export async function phaseCraquelin(s) {
   s.say('Press it flat. Thin, about two millimetres.', '手のひらで薄くのばす');
   h = s.hint('drag down to press', '下へドラッグで押す', () => center.clone().add(new V3(0.05, 0.02, 0)), { offset: [10, -20] });
   g = s.ov.gesture('drag-down', { anchor: () => center.clone().add(new V3(0, 0.03, 0)), size: 40 });
-  let thick = 0.016, y0 = null;
+  let thick = 0.016, y0 = null, t0 = thick;
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
       if (!s.input.down) { y0 = null; return; }
-      if (y0 == null) { y0 = s.input.px.y; g.remove(); }
-      const want = Math.max(0.0022, 0.016 - (s.input.px.y - y0) / 260 * 0.014);
+      if (y0 == null) { y0 = s.input.px.y; t0 = thick; g.remove(); }   // every press adds to the last
+      const want = Math.max(0.0022, t0 - (s.input.px.y - y0) / (innerHeight * 0.5) * 0.014), sp = Math.sqrt(0.0022 / Math.max(want, 0.0022));
       if (want < thick - 0.0005 && !pending) {
         thick = want; pending = true; meter.set((0.016 - thick) / 0.0137, `${Math.round(thick * 1000)} mm<small>2 mm</small>`);
         const t = thick;
-        v.ops([{ op: 'morph', parts: [{ c: [half, t / 2, half], r: [0.03 * Math.sqrt(0.016 / t) * 0.45, t / 2, 0.025 * Math.sqrt(0.016 / t) * 0.45], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.002 }], t: 0.6, lump: 0.0002 }])
+        v.ops([{ op: 'morph', parts: [{ c: [half, t / 2, half], r: [0.046 * sp, t / 2, 0.03 * sp], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.002 }], t: 0.6, lump: 0.0002, V }, { op: 'conserve', V }])
           .then(() => { pending = false; });
         s.audio.play('knead', { vol: 0.2, rate: 1.1 });
       }
@@ -748,19 +750,24 @@ export async function phaseCraquelin(s) {
   const cutter = s.roundCutter;
   const ch = cutter.position.clone(), cq = cutter.quaternion.clone(), cs = cutter.scale.clone();
   s.say('Cut two discs. One hat each.', '丸く2枚ぬいて');
+  s.view(k.frame(center.clone().add(new V3(0.03, 0, 0)), { back: 0.17, up: 0.21, fov: 36 }), { duration: 0.9 });
+  await arc(cutter, { pos: center.clone().add(new V3(0.1, 0.001, 0.005)), quat: cq.clone() }, { dur: 0.9, height: 0.16, squash: 0.03 }); s.audio.play('tray', { vol: 0.12, rate: 2 });
   h = s.hint('round cutter', '丸型', () => cutter.getWorldPosition(new V3()).add(new V3(0, 0.03, 0)), { circle: 30 });
   await s.click(cutter, 'round cutter', '丸型');
   h.remove();
   cutter.scale.setScalar(0.68);
-  const sheetMesh = () => [v.mesh];
+  const sheetMesh = () => [v.mesh], holes = [], hm = new Meter(s.ov, { icon: 'i_cutter', beads: puffs.length });
   for (const c of puffs) {
-    h = s.hint('click the sheet to cut', 'クリックでぬく', () => center.clone().add(new V3(0, 0.02, 0.03)), { offset: [10, -10] });
+    const sx = holes.length ? -Math.sign(holes[0].x - center.x || -1) * 0.021 : -0.021;
+    h = s.hint('click the sheet to cut', 'クリックでぬく', () => center.clone().add(new V3(sx, 0.004, 0)), { offset: [40, -46] });
     const hit = await new Promise((res) => {
       const off = s.game.engine.add(() => {
         const p = s.input.planeHit(UP, new V3(0, top + 0.003, 0));
         if (p) cutter.position.lerp(p.clone().add(new V3(0, 0.012, 0)), 0.3);
       });
-      const offIn = s.input.on((t) => { if (t === 'up') { const r = rayHit(s, sheetMesh()); if (r) { off(); offIn(); res(r); } } });
+      const offIn = s.input.on((t) => { if (t === 'up') { const r = rayHit(s, sheetMesh()); if (!r) return;
+        if (holes.some((q) => Math.hypot(q.x - r.point.x, q.z - r.point.z) < 0.034)) { s.say('That one would have a bite out of it. Next to it.', '重なってるよ。となりに'); s.ov.pointer?.feel('confused'); return; }
+        holes.push(r.point.clone()); hm.count(holes.length); off(); offIn(); res(r); } });
     });
     h.remove();
     const p0 = cutter.position.clone();
@@ -769,7 +776,7 @@ export async function phaseCraquelin(s) {
     const L = v.toLocal(hit.point);
     v.ops([{ op: 'carve', a: [L.x, -0.01, L.z], b: [L.x, 0.03, L.z], r: 0.0205, k: 0.0004 }]);
     // the disc lifts off and drapes over the puff
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.0195, 0.0195, 0.0022, 40), new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...CRAQ.map((x) => x / 255), THREE.SRGBColorSpace), roughness: 0.9 }));
+    const disc = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.0011], [0.0186, -0.0011], [0.0193, -0.0007], [0.0196, 0], [0.0192, 0.0008], [0.0184, 0.0012], [0.012, 0.00105], [0.006, 0.0013], [0, 0.0011]].map(([x, y]) => new THREE.Vector2(x, y)), 48), new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...CRAQ.map((x) => x / 255), THREE.SRGBColorSpace), roughness: 0.9 }));
     disc.position.copy(hit.point); k.scene.add(disc);
     await tween(0.12, (e) => { cutter.position.y = p0.y - 0.012 + e * 0.02; }, ease.out);
     await arc(disc, { pos: c.holder.localToWorld(new V3(0, c.mound.ry * (1 + MC) + 0.002, 0)), quat: new THREE.Quaternion() }, { dur: 0.7, height: 0.08, squash: 0 });
@@ -778,7 +785,7 @@ export async function phaseCraquelin(s) {
     s.audio.play('squeeze', { vol: 0.15, rate: 1.8 });
     squash(c.holder, 0.05, 0.4);
   }
-  cutter.position.copy(ch); cutter.quaternion.copy(cq); cutter.scale.copy(cs);
+  hm.remove(); cutter.position.copy(ch); cutter.quaternion.copy(cq); cutter.scale.copy(cs);
   v.dispose(); pv.removeFromParent();
   s.say('Hats on. Oven.', '帽子をかぶせたら、オーブン');
 }
@@ -881,6 +888,7 @@ export async function phaseWhip(s) {
   let h = s.hint('fresh cream', '生クリーム', () => jug.getWorldPosition(new V3()).add(new V3(0, 0.12, 0)), { circle: 40 });
   await s.click(jug, 'fresh cream', '生クリーム');
   h.remove();
+  s.view(bowlView(s), { duration: 1.3 });
   const C = s.bowl.center();
   const home = { pos: jug.position.clone(), quat: jug.quaternion.clone() };
   const spout = new V3(...(jug.tags.spout || [0, 0.105, -0.069]));
@@ -898,7 +906,7 @@ export async function phaseWhip(s) {
   k.scene.attach(jug);
   h = s.hint('hold to pour', '押したまま注ぐ', () => C.clone().add(new V3(0.08, 0.12, 0)), { offset: [10, -20] });
   let tilt = 0.3, pouring = 0, g = 0, pend = false;
-  const total = jug.tags.grams || 200;
+  const total = jug.tags.grams || 200, dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_jug', max: total * 1.12, zones: [['good', total * 0.8, total * 1.12], ['best', total * 0.97, total * 1.12]], read: `0 g<small>${total} g</small>` });
   const lp = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -917,7 +925,7 @@ export async function phaseWhip(s) {
       }
       if (on && pouring > 0.5) {
         const dg = dt * 75 * pouring;
-        g = Math.min(total, g + dg);
+        g = Math.min(total, g + dg); dial.set(g, null, `${Math.round(g)} g<small>${total} g</small>`);
         if (fill) { fill.position.y = fill0 - (g / total) * 0.06; fill.visible = g < total * 0.97; }
         if (!pend && (g - (s.state.creamIn || 0)) > 14) {
           pend = true;
@@ -929,7 +937,7 @@ export async function phaseWhip(s) {
       if (g >= total && pouring < 0.05 && !pend) { off(); res(); }
     });
   });
-  lp.stop(0.2); h.remove();
+  lp.stop(0.2); h.remove(); dial.cheer('best'); dial.remove(700);
   stream.removeFromParent();
   await arc(jug, home, { dur: 0.9, height: 0.1, squash: 0.02 });
   k.scene.attach(jug);
@@ -995,7 +1003,8 @@ export async function phasePuffFill(s) {
     await arc(bag, { pos: c.holder.localToWorld(new V3(0, c.lid.cutY + 0.04, 0)), quat: bag.quaternion.clone() }, { dur: 0.7, height: 0.05, squash: 0 });
     h = s.hint('hold to fill · keep going for the head', '押してつめる・そのまま頭まで', () => c.holder.localToWorld(new V3(0.04, c.lid.cutY + 0.03, 0)), { offset: [20, -20] });
     const floorY = 0.004, cut = c.lid.cutY;
-    let lvl = floorY, head = 0, pend = false, held = 0; const fm = new Meter(s.ov, { icon: 'i_piping' });
+    // what your hand has squeezed (T) runs on the clock; the dough catches up as fast as it can
+    let lvl = floorY, lvlT = floorY, head = 0, headT = 0, pend = false, held = 0; const full = cut - 0.0006, fm = new Meter(s.ov, { icon: 'i_piping' });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
@@ -1006,14 +1015,17 @@ export async function phasePuffFill(s) {
         if (on) {
           held += dt;
           bagFill(s, [253, 250, 243], 1 - (i + Math.min(1, held / 3)) / puffs.length * 0.9);
+          if (lvlT < full) lvlT = Math.min(full, lvlT + dt * (full - floorY) / 1.4); else headT = Math.min(1, headT + dt * 0.55);
+        }
+        {
           if (!pend) {
-            if (lvl < cut - 0.0006) {
-              lvl = Math.min(cut - 0.0006, lvl + dt * 0.03);
+            if (lvl < lvlT) {
+              lvl = lvlT;
               pend = true;
               c.vol.ops([{ op: 'creamFill', level: lvl, paint: CREAM, color: [252, 249, 240], mat: 2 }]).then(() => { pend = false; });
-            } else if (head < 1) {
+            } else if (head < headT) {
               const first = head === 0;
-              head = Math.min(1, head + dt * 0.6);
+              head = headT;
               pend = true;
               c.vol.ops([{ op: first ? 'snap' : 'back', end: head >= 1 }, headOp(c, 0.35 + head * 0.65)]).then(() => { pend = false; });
             }
@@ -1053,20 +1065,22 @@ export async function phasePuffFill(s) {
     s.say('A swirl on top. Round and up.', 'うえにくるっと');
     const top = c.height - cut;
     const hs = s.hint('hold to pipe the swirl', '押して、くるっと', () => lp.localToWorld(new V3(0.03, top + 0.02, 0)), { offset: [20, -20] });
-    let sv = 0, s0 = 0, pend2 = false, last = null; const sm = new Meter(s.ov, { icon: 'i_piping' });
+    let sv = 0, svT = 0, s0 = 0, pend2 = false, last = null; const sm = new Meter(s.ov, { icon: 'i_piping' });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
         loop.set(on ? 0.3 : 0, 0.05);
         const pt = (t) => swirlPt(t, cut, top);
-        const cur = pt(Math.min(1, sv));
+        if (on) svT = Math.min(1, svT + dt * 0.42); sm.set(svT);
+        const cur = pt(Math.min(1, svT));
         bag.position.lerp(c.lid.vol.mesh.localToWorld(new V3(cur[0], cur[1] + 0.012, cur[2])), 1 - Math.exp(-dt * 12));
-        if (on && !pend2 && sv < 1) {
-          const ns = Math.min(1, sv + dt * 0.45);
-          const a = pt(sv), b = pt(ns), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-          pend2 = true;
-          c.lid.vol.ops([swirlOp(last || a, b, swirlR(sv), s0, len)]).then(() => { pend2 = false; });
-          s0 += len; last = b; sv = ns; sm.set(sv);
+        if (!pend2 && sv < svT) {
+          const ops = [];
+          while (sv < svT - 1e-6) {                         // short pieces, so a slow machine still draws a round swirl
+            const ns = Math.min(svT, sv + 0.02), a = last || pt(sv), b = pt(ns), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+            ops.push(swirlOp(a, b, swirlR(sv), s0, len)); s0 += len; last = b; sv = ns;
+          }
+          pend2 = true; c.lid.vol.ops(ops).then(() => { pend2 = false; });
         }
         if (sv >= 1 && !pend2) { off(); res(); }
       });
@@ -1193,7 +1207,7 @@ export async function phasePuffDecorate(s) {
   const meshes = () => puffs.map((c) => c.vol.mesh);
   const cupOf = (m) => puffs.find((c) => c.vol.mesh === m);
   let placed = 0, finished = false, hold = null;
-  const doneOff = k.clickable(k.p.Tray.parts.Tray || k.p.Tray, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 3) finished = true; } });
+  const doneOff = k.clickable(k.p.Tray.parts.Tray || k.p.Tray, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 3) finished = true; else s.say('She cannot see yet. Two eyes and a nose, at least.', 'まだ見えないよ。目と鼻をかいてあげて'); } });
   const offIn = s.input.on((t) => {
     if (t === 'down') { const hit = rayHit(s, meshes()); hold = hit ? { c: cupOf(hit.object), hit, t0: performance.now() } : null; }
     if (t === 'up' && hold) {

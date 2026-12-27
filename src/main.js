@@ -26,7 +26,7 @@ const canvas = document.getElementById('gl');
 const engine = new Engine(canvas);
 const input = new Input(canvas, engine.camera);
 const audio = new Audio();
-const overlay = new Overlay(engine, audio); const pointer = new Pointer(input, engine); overlay.pointer = pointer;
+const overlay = new Overlay(engine, audio); const pointer = new Pointer(input, engine); overlay.pointer = pointer; overlay.input = input;
 const rig = new CameraRig(engine.camera, input);
 const profile = new Profile();
 const game = { engine, input, audio, overlay, rig, profile, params };

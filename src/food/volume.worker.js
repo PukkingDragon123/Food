@@ -164,7 +164,8 @@ const OPS = {
     });
   },
   /** Ease the whole piece toward a target form: a smooth union of oriented ellipsoids, resting on the floor.
-   *  The target is scaled about its base so the paste keeps its mass. {parts:[{c,r,ax(9),k}], t, floor, lump, seed, keep} */
+   *  The target is scaled about its base so the paste keeps its mass (V: the mass it should have, when many small steps
+   *  would wear it away). {parts:[{c,r,ax(9),k}], t, floor, lump, seed, keep, V} */
   morph(v, o) {
     const P = o.parts, t = o.t ?? 1, floor = o.floor ?? 0.0004, lump = o.lump ?? 0.00025, sd = o.seed ?? 1;
     const bx = o.base?.[0] ?? (v.nx - 1) * v.h / 2, bz = o.base?.[2] ?? (v.nz - 1) * v.h / 2;
@@ -182,7 +183,7 @@ const OPS = {
     let sc = o.scale ?? 1;
     if (o.keep !== false) {
       // match the paste's current volume: two probes give the scale (volume ~ sc^3)
-      const cur = v.volume() / v.h ** 3;
+      const cur = (o.V ?? v.volume()) / v.h ** 3;
       let n = 0; const st = 2;
       v.each(0, 0, 0, X, Y, Z, (i, x, y, z) => { if (((i % v.nx) % st) || ((((i / v.nx) | 0) % v.ny) % st)) return; if (target(x, y, z, 1) < 0) n++; });
       n *= st * st;

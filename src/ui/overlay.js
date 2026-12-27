@@ -69,13 +69,23 @@ export class Overlay {
   /** World points a note must not cover (the tray pieces land on, a pan...). */
   keepClear(pts) { this.clear = pts || []; }
 
-  /** Notes hang top right; if something you need is behind, they hang on the left under the steps instead. */
+  /** What a note must not sit on: [x0, y0, x1, y1, weight] for every hint, gauge, kept-clear point and busy pointer. */
+  _busy() {
+    const out = [], dot = (p, r, w = 1) => { if (p && !p.behind) out.push([p.x - r, p.y - r, p.x + r, p.y + r, w]); }, k = this.k || 1;
+    for (const o of this.items) if (o.kind !== 'note' && o.anchor) dot(this.project(at(o.anchor)), 34 * k);
+    for (const c of this.clear || []) dot(this.project(at(c)), 24 * k);
+    for (const g of this.gauges || []) for (const el of g.solid?.() || []) { const r = el.getBoundingClientRect(); if (r.width > 4) out.push([r.left, r.top, r.right, r.bottom, 2]); }
+    if (this.input?.down) dot({ x: this.input.px.x, y: this.input.px.y }, 46 * k, 1.5);
+    return out;
+  }
+
+  /** Notes hang top right; if something you need is behind, or gets behind, they hang on the left under the steps instead. */
   _dock(it) {
-    const side = (left) => { it.el.classList.toggle('left', left); const r = it.box.getBoundingClientRect(); return [r.left - 14, r.top - 30, r.right + 14, r.bottom + 14]; }, pts = [];
-    for (const o of this.items) if (o.kind !== 'note' && o.anchor) pts.push(this.project(at(o.anchor)));
-    for (const c of this.clear || []) pts.push(this.project(at(c)));
-    const hits = (r) => pts.filter((p) => !p.behind && p.x > r[0] && p.x < r[2] && p.y > r[1] && p.y < r[3]).length, a = side(false), ha = hits(a); if (!ha) { it.rect = a; return; }
-    const b = side(true); if (hits(b) < ha) it.rect = b; else { side(false); it.rect = a; }
+    const side = (left) => { it.el.classList.toggle('left', left); const r = it.box.getBoundingClientRect(); return [r.left - 14, r.top - 30, r.right + 14, r.bottom + 14]; }, busy = this._busy();
+    const over = (r) => busy.reduce((sum, b) => sum + b[4] * Math.max(0, Math.min(r[2], b[2]) - Math.max(r[0], b[0])) * Math.max(0, Math.min(r[3], b[3]) - Math.max(r[1], b[1])) / ((b[2] - b[0]) * (b[3] - b[1])), 0);
+    const was = it.el.classList.contains('left'), here = side(was), a = over(here); it.rect = here; if (a < 0.05) return;
+    const there = side(!was); if (over(there) > a * 0.6) { side(was); return; }
+    it.rect = there; if (it.t > 0) { it.moved = true; it.el.animate([{ opacity: 0, translate: '0 -26px' }, { opacity: 1, translate: '0 0' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.3,1)' }); this.audio?.play('page_turn', { vol: 0.12, rate: 1.5, verb: false }); }
   }
 
   clearHints() { for (const it of [...this.items]) if (it.kind !== 'note') this._remove(it); }
@@ -98,7 +108,7 @@ export class Overlay {
       if (it.voice && it.revealed % 4 === 0 && it.spans[it.revealed].textContent.trim()) this.audio?.play(it.voice, { vol: 0.16, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' });
       it.revealed++;
     }
-    if (it.t > it.life + n / 42) this._remove(it);
+    if (it.t > it.life + n / 42) this._remove(it); else if (!it.moved && it.t > 0.4 && (it.look = (it.look || 0) + 1) % 18 === 0) this._dock(it);
   }
 
   _hint(it, s, dt) {

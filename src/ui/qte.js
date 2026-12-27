@@ -29,6 +29,7 @@ class Dial {
     const u = col(metresPerPx, 0, 0, 0), v = col(0, 0, metresPerPx, 0), t = col(c.x, c.y, c.z, 1), n = 1 / t[2], f = (q) => (q * n).toFixed(8);
     this.root.style.transform = `matrix3d(${f(u[0])},${f(u[1])},0,${f(u[2])},${f(v[0])},${f(v[1])},0,${f(v[2])},0,0,1,0,${f(t[0])},${f(t[1])},0,1)`;
   }
+  solid() { return [this.in]; }
   /** The dish was left: gone at once. */
   drop() { this.ov.gauges.delete(this); this.gone = true; this.off?.(); this.root.remove(); }
   remove() { this.ov.gauges.delete(this); this.root.classList.add('hide'); setTimeout(() => this.root.remove(), 320); }
@@ -103,6 +104,7 @@ export class Meter {
   count(k) { this.root.querySelectorAll('.beads b').forEach((b, i) => b.classList.toggle('on', i < k)); this.bump(); }
   bump() { this.pic.classList.remove('hit'); void this.pic.offsetWidth; this.pic.classList.add('hit'); }
   combo(n) { this.comboEl.textContent = n > 1 ? 'x' + n : ''; this.comboEl.classList.remove('hit'); void this.comboEl.offsetWidth; if (n > 1) this.comboEl.classList.add('hit'); }
+  solid() { return [this.root]; }
   drop() { this.ov.gauges.delete(this); this.root.remove(); }
   remove(wait = 500) { this.ov.gauges.delete(this); setTimeout(() => this.root.classList.add('off'), wait); setTimeout(() => this.root.remove(), wait + 700); }
 }
@@ -143,6 +145,7 @@ export class WhiskRing {
     if (n) this.audio.play('ceramic_clink', { vol: 0.14, rate: 1 + Math.min(1, n * 0.09) });
     if (n === 3 || n === 7) { const s = this.ov.project(this.c); this.ov.word(n === 7 ? 'perfect' : 'nice', s.x, s.y - innerHeight * 0.3, 84); }
   }
+  solid() { return this.meter ? [this.meter] : []; }
   drop() { this.ov.gauges.delete(this); this.dial.drop(); this.heart.remove(); this.meter?.remove(); }
   /** 'best' | 'good' | 'ok' */
   finish(x) {

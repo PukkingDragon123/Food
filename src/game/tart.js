@@ -334,7 +334,7 @@ export async function phaseTartFill(s) {
   await arc(bag, { pos: c.holder.localToWorld(new V3(0, 0.06, 0)), quat: bag.quaternion.clone() }, { dur: 0.7, height: 0.05, squash: 0 });
   h = s.hint('hold to pipe', '押して絞る', () => c.holder.localToWorld(new V3(0.045, 0.04, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let kk = 0.3, pend = false, held = 0; const meter = new Meter(s.ov, { icon: 'i_piping' });
+  let kk = 0.3, kT = 0.3, pend = false, held = 0; const meter = new Meter(s.ov, { icon: 'i_piping' });
   c.vol.ops([{ op: 'snap' }]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -345,7 +345,8 @@ export async function phaseTartFill(s) {
       if (on) {
         held += dt;
         bagFill(s, [253, 250, 243], 1 - Math.min(1, held / 4) * 0.6);
-        if (!pend && kk < 1) { kk = Math.min(1, kk + dt * 0.5); pend = true; c.vol.ops([{ op: 'back', end: kk >= 1 }, moundOp(kk)]).then(() => { pend = false; }); }
+        kT = Math.min(1, kT + dt * 0.36);
+        if (!pend && kk < kT) { kk = kT; pend = true; c.vol.ops([{ op: 'back', end: kk >= 1 }, moundOp(kk)]).then(() => { pend = false; }); }
       }
       if (kk >= 1 && !pend) { off(); res(); }
     });
@@ -410,7 +411,7 @@ export async function phaseTartBerries(s) {
     await tween(0.55, (e) => { tin.rotation.y = r0 + (goal - r0) * e; }, ease.inOut);
     turning = false;
   };
-  const doneOff = k.clickable(k.p.TartTin.body || k.p.TartTin, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 5) done = true; } });
+  const doneOff = k.clickable(k.p.TartTin.body || k.p.TartTin, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 5) done = true; else s.say('Five at least. It looks lonely.', 'せめて5つ。さみしそう'); } });
   const offIn = s.input.on(async (t) => {
     if (t !== 'up' || done || turning) return;
     const r = rayHit(s, [c.vol.mesh]);
