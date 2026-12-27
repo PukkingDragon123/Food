@@ -37,3 +37,12 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - Rebuild: `fetch_terrain.py` -> `make_sky_map.py` (system python) -> `blender -b --factory-startup --python tools/blender/build_sky.py -- 4096 20` (~7 min, also writes lamps.json) -> `pack_sky.py`. `-- 1400 14 out.png` is a one-minute look.
 - Moves in the shader / points: weather + shadows, town lamps, 2600 stars (the Dipper over the gate, Orion behind you), falling stars (`sky.fall()`), geese (`sky.geese()`), paper lanterns. Stars read the earth's alpha so none shines through it.
 - The street's bake has the sky in its own channel: `uDusk` / `uDuskI` in street.js are the moonlight. No moon up there on purpose: he lives with Usu.
+
+## Customers (src/story/visits.js, knight.js)
+- First customer: Sir Osric. Comes once `profile.data.orders >= 1` (Daifuku eats first), then again after each newly cooked dish. Test: `?play=knight` (he knocks ~3 s after you can walk).
+- `Visits.state`: away, knocking, coming, waiting, fed, leaving. Saved in `profile.data.guests.osric` `{n, here, seen}`; `here` puts him straight back at the table after a reload. `Visits.home()` runs whenever you are back on your feet and repairs whatever was cut short.
+- Wishes in `WISHES` (recipe, letter, pay, lines). The end of a dish asks who gets it (finish.js); `visits.serve(s)` mirrors `serve.js` and shares `biter()`.
+- Things that outlive a dish carry `userData.keep`, otherwise core/scope.js sweeps them out.
+- `walker.route(a, b, {also})` finds a way for other people; `walker.folk` are people you bump into.
+- Behind the front door is his moor (`tools/make_doorstep.py` -> doorstep/moor.webp), a GroundedSkybox whose shader only draws what is seen through the doorway.
+- Body: `tools/make_knight.py` then `node tools/pack_glb.mjs public/assets/models/knight.glb` (source: CREDITS_sketchfab.tsv). All movement is procedural in knight.js. Sounds: `tools/add_sfx.py`.

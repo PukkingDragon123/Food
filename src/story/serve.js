@@ -23,11 +23,21 @@ export function biter(s, c, mid, rad, { vol = 0.5, lowpass = 0, puff = null } = 
   };
 }
 
+/** What leaned on the piece that was taken falls flat on the plate. */
+export function flop(s, rest, plate) {
+  if (rest.length !== 1) return;                                     // in a heap they still have each other
+  const top = plate.getWorldPosition(new V3()).y + (plate.tags?.food_surface ?? 0.0116), up = new V3(), Y = new V3(0, 1, 0); for (const c of rest) {
+    const h = c.holder, q0 = h.getWorldQuaternion(new Q4()); up.set(0, 1, 0).applyQuaternion(q0); if (up.y > 0.985 || c.container) continue; const g = c.vol.mesh.geometry; if (!g.boundingBox) g.computeBoundingBox();
+    const pq = h.parent.getWorldQuaternion(new Q4()).invert(), flat = new Q4().setFromUnitVectors(up.clone().multiplyScalar(up.y < 0 ? -1 : 1).normalize(), Y).multiply(q0), a = h.quaternion.clone(), b = pq.multiply(flat), p0 = h.position.clone(); h.quaternion.copy(b); h.updateWorldMatrix(true, true); const low = new THREE.Box3().setFromObject(c.vol.mesh, true).min.y, w = h.getWorldPosition(new V3()); w.y += top - low; const p1 = h.parent.worldToLocal(w); h.quaternion.copy(a); h.updateWorldMatrix(true, true);
+    tween(0.34, (k) => { h.quaternion.slerpQuaternions(a, b, k * k); h.position.lerpVectors(p0, p1, k * k); }, (x) => x).then(() => s.audio.play('cloth', { vol: 0.16, rate: 1.5 }));
+  }
+}
+
 export async function serve(s, lord = s.game.landlord) {
   const k = s.k, { engine: eng, overlay: ov, rig, profile, apartment: apt } = s.game, him = lord.him, plate = s.state.plateObj || k.p.PlateRinka, life = s.game.life, cam = eng.camera, snd = (n, v = 0.4, r = 1) => s.audio.play(n, { vol: v, rate: r }), tea = s.game.layout?.items.get('tea')?.root, home = s.game.layout?.items.get('cushion_b');
   const orders = s.game.orders, order = orders?.now, wanted = order?.want === s.recipe, bad = verdict(s), face = () => cam.position.distanceTo(lord.at(0, 0.92, 0.3));
   // the window is behind you: its light falls on him while you sit there
-  s.game.input.hideCursor(true); snd('ceramic_clink', 0.4); await life.veil(true, 0.4); apt.sit = B(6.05, 0.95, 1.55); if (tea) tea.visible = false; him.clear();
+  s.game.input.hideCursor(true); ov.clearHints(); snd('ceramic_clink', 0.4); await life.veil(true, 0.4); apt.sit = B(6.05, 0.95, 1.55); if (tea) tea.visible = false; him.clear();
   // across the flat, and down in front of him
   k.scene.attach(plate); plate.position.copy(PLACE).add(new V3(0.13, 0.16, 0)); plate.quaternion.premultiply(new Q4().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2)); rig.set(SIT, ACROSS, 43); rig.update(0); lord.gaze = () => plate.position; eng.focus(face(), 0.7, 0.8); life.veil(false, 0.5); await wait(0.35);
   await arc(plate, { pos: PLACE.clone(), quat: plate.quaternion.clone() }, { dur: 0.75, height: 0.01, squash: 0 }); snd('plate_set', 0.6); s.game.hands?.drop?.(plate); s.game.hands?.use?.('off'); await wait(0.35);
@@ -36,7 +46,7 @@ export async function serve(s, lord = s.game.landlord) {
   const left = s.state.plated.filter((c) => !c.eaten && c.vol), at = new V3(), c = left.sort((a, b) => a.holder.getWorldPosition(at).x - b.holder.getWorldPosition(at).x)[0]; let bites = 0;
   if (c) {
     k.lifts.delete(c.holder); await c.vol.info?.(); c.vol.mesh.geometry.computeBoundingBox(); const bb = c.vol.mesh.geometry.boundingBox.clone(), mid = bb.getCenter(new V3()), rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2; him.grip = rad * 1.16; him.rest = 0;
-    snd('cloth', 0.2, 0.8); await arc(c.holder, () => him.holdPose(), { dur: 0.75, height: 0.07, squash: 0 }); him.arm.attach(c.holder); lord.gaze = null; await wait(0.5);
+    snd('cloth', 0.2, 0.8); await arc(c.holder, () => him.holdPose(), { dur: 0.75, height: 0.07, squash: 0 }); him.arm.attach(c.holder); flop(s, left.slice(1), plate); lord.gaze = null; await wait(0.5);
     const bite = biter(s, c, mid, rad, { puff: () => lord.at(0, 0.84, 0.34) });
     for (; bites < 3; bites++) {
       him.onBite = () => bite(bites); him.eat = 0; him.munch(); await wait(1.05 + 1.15);

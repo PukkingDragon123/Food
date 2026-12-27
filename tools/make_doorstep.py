@@ -11,5 +11,5 @@ sky = np.clip((lum - .62) / .4, 0, 1) * np.clip((.56 - v) / .03, 0, 1)[:, None];
 b = lambda a: cv2.GaussianBlur(a, (0, 0), 6); w = (sky > .98).astype(np.float32); near = b(dark * w[..., None]) / np.maximum(b(w), 1e-4)[..., None]; ring = cv2.dilate(w, np.ones((13, 13), np.uint8)) * (1 - w)      # the bright rim the lens left on the stones takes the colour of the sky beside it
 im = np.where(w[..., None] > 0, dark, np.where(ring[..., None] > 0, np.minimum(im, near), im * (1 - sky[..., None]) + sky[..., None] * dark))
 g = im.mean(-1, keepdims=True); im = g + (im - g) * .92; im = im / (1 + np.maximum(0, im - .6) * .6)
-d = np.abs((u - .75 + .5) % 1 - .5) * 360; keep = np.clip((88 - d) / 6, 0, 1)[None, :, None]; im = im * keep + .4 * (1 - keep)
+d = np.abs((u - .75 + .5) % 1 - .5) * 360; keep = np.clip((150 - d) / 8, 0, 1)[None, :, None]; im = im * keep + .4 * (1 - keep)
 srgb = np.where(im <= .0031308, im * 12.92, 1.055 * np.clip(im, 1e-6, 1) ** (1 / 2.4) - .055); out = (np.clip(srgb, 0, 1) * 255 + .5).astype(np.uint8); os.makedirs(f'{R}/public/assets/doorstep', exist_ok=True); cv2.imwrite(f'{R}/public/assets/doorstep/moor.webp', out, [cv2.IMWRITE_WEBP_QUALITY, 84]); print(os.path.getsize(f'{R}/public/assets/doorstep/moor.webp') // 1024, 'KB')
