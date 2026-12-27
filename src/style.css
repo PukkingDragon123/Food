@@ -69,7 +69,7 @@ button { all: unset; cursor: none; }
 .talk { zoom: var(--k); position: absolute; left: 50%; bottom: 30px; width: min(860px, 88vw); translate: -50% 0; text-align: center; pointer-events: none; }
 .talk .subs, .talk .help { position: relative; } .talk .subs { min-height: 28px; margin-bottom: 6px; } .talk .help { height: 24px; }
 .sub, .do, .num, .caption > div, #cursor .label { color: #fff7e8; text-shadow: 0 0 2px rgba(18, 9, 3, .85), 0 1px 4px rgba(18, 9, 3, .75), 0 2px 14px rgba(18, 9, 3, .55); }
-.sub { position: absolute; left: 0; right: 0; bottom: 0; font: 400 20px/1.36 var(--txt); opacity: 0; transition: opacity .28s; text-wrap: balance; } .sub.on { opacity: 1; }
+.sub { position: absolute; left: 0; right: 0; bottom: 0; font: 400 20px/1.36 var(--txt); opacity: 0; transition: opacity .28s; text-wrap: balance; } .sub.on { opacity: 1; } .sub { text-shadow: 0 0 2px rgba(18, 9, 3, .95), 0 1px 5px rgba(18, 9, 3, .85), 0 0 12px rgba(18, 9, 3, .75), 0 0 30px rgba(18, 9, 3, .55); } .sub .who { font: 400 15px/1 var(--big); color: #ffd99a; margin-bottom: 5px; letter-spacing: .02em; }
 .do { position: absolute; left: 0; right: 0; bottom: 0; font: 400 16px/1.4 var(--txt); letter-spacing: .015em; opacity: 0; transition: opacity .35s; } .do.on { opacity: .95; }
 .do.float { left: 0; top: 0; right: auto; bottom: auto; font-size: calc(18px * var(--k)); white-space: nowrap; will-change: transform; } .do.float.quiet { opacity: .3; }
 .do.choice { font-size: calc(23px * var(--k)); padding: 10px 14px; pointer-events: auto; cursor: none; transition: opacity .35s, color .2s, scale .2s; } .do.choice.quiet { opacity: .95; } .do.choice:hover { color: #ffd27a; scale: 1.09; } .do.choice.faint { opacity: .25; }

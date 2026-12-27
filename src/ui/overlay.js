@@ -31,9 +31,9 @@ export class Overlay {
 
   // ------------------------------------------------------------ speech
   /** A subtitle. Resolves when it has gone. */
-  say(text, { duration, voice = null } = {}) {
+  say(text, { duration, voice = null, who = null } = {}) {
     for (const it of this.items) if (it.kind === 'note') this._remove(it, true);
-    const el = div('sub', this.subs); el.textContent = text; void el.offsetWidth; el.classList.add('on');
+    const el = div('sub', this.subs); el.textContent = text; if (who) { const n = div('who', el); n.textContent = who; el.prepend(n); } void el.offsetWidth; el.classList.add('on');
     const it = { kind: 'note', el, t: 0, life: duration ?? Math.max(2.6, text.length * 0.062 + 1.6), voice, beat: 0, beats: Math.min(14, Math.ceil(text.length / 5)) };
     this.items.add(it); return new Promise((res) => { it.done = res; });
   }

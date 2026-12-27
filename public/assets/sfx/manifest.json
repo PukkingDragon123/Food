@@ -385,5 +385,51 @@
   "wood_tap_5.mp3",
   "wood_tap_6.mp3",
   "wood_tap_7.mp3"
+ ],
+ "armor": [
+  "armor_0.mp3",
+  "armor_1.mp3",
+  "armor_2.mp3",
+  "armor_3.mp3",
+  "armor_4.mp3"
+ ],
+ "armor_step": [
+  "armor_step_0.mp3",
+  "armor_step_1.mp3"
+ ],
+ "door_knock": [
+  "door_knock_0.mp3",
+  "door_knock_1.mp3",
+  "door_knock_2.mp3",
+  "door_knock_3.mp3",
+  "door_knock_4.mp3"
+ ],
+ "coin": [
+  "coin_0.mp3",
+  "coin_1.mp3",
+  "coin_2.mp3",
+  "coin_3.mp3"
+ ],
+ "visor": [
+  "visor_0.mp3",
+  "visor_1.mp3",
+  "visor_2.mp3",
+  "visor_3.mp3",
+  "visor_4.mp3"
+ ],
+ "mumble": [
+  "mumble_0.mp3",
+  "mumble_1.mp3",
+  "mumble_2.mp3",
+  "mumble_3.mp3",
+  "mumble_4.mp3",
+  "mumble_5.mp3",
+  "mumble_6.mp3"
+ ],
+ "clang": [
+  "clang_0.mp3",
+  "clang_1.mp3",
+  "clang_2.mp3",
+  "clang_3.mp3"
  ]
 }

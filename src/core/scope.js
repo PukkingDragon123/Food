@@ -49,7 +49,7 @@ export class Scope {
   /** the room before anyone cooked: who is in it, where, how bright */
   _remember() {
     const { apartment: apt, engine, rig } = this.base; this.nodes = new Map(); this.vol = volumeMark();
-    const cam = engine.camera, each = (o, fn) => { fn(o); if (o !== cam) for (const c of o.children) each(c, fn); }; this.each = each;        // what hangs from the view (hands) looks after itself
+    const cam = engine.camera, each = (o, fn) => { if (o.userData.keep) return; fn(o); if (o !== cam) for (const c of o.children) each(c, fn); }; this.each = each;        // what hangs from the view (hands) and whoever is visiting look after themselves
     each(apt.scene, (o) => this.nodes.set(o, { parent: o.parent, visible: o.visible, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), i: o.isLight ? o.intensity : 0, m: o.material }));
     this.shared = new Set(); const know = (o) => { if (o.geometry) this.shared.add(o.geometry); for (const m of [o.material].flat()) if (m) this.shared.add(m); };
     apt.scene.traverse(know); for (const src of Object.values(this.base.kit?.src || {})) (src.scene || src).traverse?.(know);

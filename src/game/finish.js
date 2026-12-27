@@ -386,7 +386,7 @@ export async function phasePhoto(s) {
 }
 
 // ------------------------------------------------------------------ eat
-class Crumbs {
+export class Crumbs {
   constructor(scene, floor) {
     const g = new THREE.IcosahedronGeometry(1, 1);
     const p = g.attributes.position;
@@ -447,10 +447,10 @@ export async function phaseEat(s) {
   await s.rig.goTo(new THREE.Vector3(P.c.x, P.y + d * 0.74, P.c.z + d * 0.86), new THREE.Vector3(P.c.x, P.y + 0.008, P.c.z + 0.006), { fov: 36, duration: 1.3 });
   eng.focus(d * 1.13, 0.3, 0);
   // eat it yourself, or bring it to the one who asked
-  const served = s.game.landlord && await new Promise((res) => {
-    const side = (dx, dz) => () => new THREE.Vector3(P.c.x + dx, P.y + 0.01, P.c.z + dz), wants = s.game.orders?.now?.want === s.recipe, H = [], pick = (v) => { H.forEach((h) => h.remove()); res(v); };
-    H.push(s.ov.hint(wants ? 'take it to Daifuku' : 'offer it to Daifuku', { anchor: side(-P.r * 1.0, P.r * 1.05), choice: () => pick(true) }), s.ov.hint('eat it myself', { anchor: side(P.r * 1.0, P.r * 1.05), choice: () => pick(false) }));
-  }) && await (await import('../story/serve.js')).serve(s);
+  const lord = s.game.landlord, guest = s.game.visits?.waiting && s.game.visits, who = lord && await new Promise((res) => {
+    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', ask('Sir Osric', guest.wish.want)], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
+    all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
+  }), served = who === 'guest' ? await guest.serve(s) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
   if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
   const card = bounce(s), up = new THREE.Vector3(), offCard = eng.add(() => card.aim(cam.position, cam.localToWorld(up.set(0, -0.02, -0.19)), 0.8));
@@ -605,5 +605,5 @@ export async function phaseEat(s) {
   const stars = bad ? Math.max(1, 3 - bad.count) : 3; if (stars === 3) prof.stat('three_stars'); await prof.store();
   s.audio.play('plate_set', { vol: 0.4 });
   await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: served ? (bad ? 'He ate it anyway.' : served.wanted ? 'Exactly what he asked for.' : 'He did not ask. He did not mind.') : bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
-  if (served && s.game.life) { s.game.life.back = { at: [5.55, 0.98], look: [4.5, 1.62, 0.7] }; s.game.life.after = () => { s.game.apartment.sit = null; return served.after(); }; } else await wait(2.5);
+  if (served && s.game.life) { s.game.life.back = served.back || { at: [5.55, 0.98], look: [4.5, 1.62, 0.7] }; s.game.life.after = () => { s.game.apartment.sit = null; return served.after(); }; } else await wait(2.5);
 }

@@ -9,6 +9,7 @@ import { Room } from './room.js';
 import { Hands } from './hands.js';
 import { Landlord } from '../story/landlord.js';
 import { Orders, drawNote } from '../story/orders.js';
+import { Visits } from '../story/visits.js';
 import { Stock } from '../market/goods.js';
 import { CupboardDoor } from '../market/door.js';
 
@@ -23,7 +24,7 @@ export class Life {
     const { game } = this; await layoutOf(game).catch((e) => console.error(e));
     game.apartment.scene.add(game.engine.camera);                       // hands and baskets hang from the view
     if (!game.landlord) { game.landlord = new Landlord(game); await game.landlord.load(); } game.orders ||= new Orders(game); await game.orders.refresh();
-    game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); if (!game.hands) await new Hands(game).load(); await this.stage(); game.walker.scan(); game.stock ||= new Stock(game); game.door ||= new CupboardDoor(game); return this.ses;
+    game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); if (!game.hands) await new Hands(game).load(); await this.stage(); game.walker.scan(); game.stock ||= new Stock(game); game.door ||= new CupboardDoor(game); game.visits ||= new Visits(game); return this.ses;
   }
 
   /** A fresh kitchen: every packet back on its shelf. */
@@ -40,7 +41,7 @@ export class Life {
     for (;;) {
       ov.purse.classList.add('off'); game.skyNews?.();
       if (!walker.on) await walker.enter(first || { look: [1.9, 2.9, 1.0] }); first = null;
-      const id = await this.choose(this.ses); this.cook(id);
+      game.visits.home(); const id = await this.choose(this.ses); this.cook(id);
       const how = await Promise.race([this.dish, new Promise((r) => { this._leave = () => r('left'); })]); this.cooking = false; this._leave = null; if (how === 'done') game.stock.used(id);
       await this.veil(true, 0.45); await this.clear(); const back = this.back || { at: [1.55, 0.62], look: how === 'left' ? [1.6, 1.4, 0.8] : [2.3, 2.7, 1.1] }; back.cut = true; const after = this.after; this.back = this.after = null;
       await walker.enter(back); this.veil(false, 0.6); after?.();
@@ -67,7 +68,7 @@ export class Life {
     const { game } = this, { walker, engine: { camera: cam }, audio, overlay: ov } = game, { k } = ses, cards = [...k.cards.keys()], V = THREE.Vector3, Q = THREE.Quaternion;
     for (;;) {
       const card = await new Promise((res) => {
-        const note = game.orders?.mesh, offs = []; if (note) offs.push(game.input.register(note, { cursor: 'hover', label: 'a note', jp: 'メモ', enabled: () => note.visible && walker.on && !walker.still, onClick: async () => { const o = game.orders.now; walker.pause(true); note.visible = false; const yes = await ov.sheet.show('note', { draw: (ctx) => drawNote(ctx, { order: o }) }); note.visible = true; walker.pause(false); if (yes) { offs.forEach((f) => f()); res(o.want); } else game.input.lock(); } }));
+        const note = game.orders?.mesh, offs = []; this.order = (want) => { offs.forEach((f) => f()); res(want); }; if (note) offs.push(game.input.register(note, { cursor: 'hover', label: 'a note', jp: 'メモ', enabled: () => note.visible && walker.on && !walker.still, onClick: async () => { const o = game.orders.now; walker.pause(true); note.visible = false; const yes = await ov.sheet.show('note', { draw: (ctx) => drawNote(ctx, { order: o }) }); note.visible = true; walker.pause(false); if (yes) { offs.forEach((f) => f()); res(o.want); } else game.input.lock(); } }));
         offs.push(...cards.map((c) => k.clickable(c, { label: NAMES[k.cards.get(c)], jp: RECIPES[k.cards.get(c)].title, lift: 0.012, enabled: () => walker.on && !walker.still, onClick: () => { offs.forEach((f) => f()); res(c); } }))); });
       if (typeof card === 'string') { const yes = await this.read(card); if (yes === true) return card; if (!yes) game.input.lock(); continue; }
       const id = k.cards.get(card), home = { parent: card.parent, pos: card.position.clone(), quat: card.quaternion.clone() }; audio.play('wood_tap', { vol: 0.4, rate: 1.5 }); walker.pause(true); game.hands?.take(card.getWorldPosition(new V()));

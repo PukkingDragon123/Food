@@ -365,7 +365,7 @@ export class Hands {
 
     if (this.few) for (const [h, P] of [...plan]) if (!(P.act && (P.act.kind === 'swing' || walker?.on) || P.it || P.free && (P.free.job || this.both && this.mood === 'palm' && input.down))) plan.delete(h);
     if (live && !this.few) for (const h of this.pair) if (!plan.has(h)) plan.set(h, { ready: true });
-    const aim = walker?.on && input.hovered;
+    const aim = walker?.on && !walker.still && input.hovered;
 
     for (const h of this.pair) {
       const P = plan.get(h), side = h.side; let T = null, id = null, dur = 0.34; h.still = false;

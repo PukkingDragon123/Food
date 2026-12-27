@@ -77,7 +77,7 @@ export class Sheet {
     // the sheet itself: a little curl from being held, one corner lifting
     const h = 0.148, w = h * W / H, geo = new THREE.PlaneGeometry(w, h, 24, 32), p = geo.attributes.position, z0 = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w * 2, v = p.getY(i) / h * 2; z0[i] = -0.0035 * u * u - 0.0016 * v * v + 0.006 * Math.max(0, u + v - 1.25) ** 2 + 0.004 * Math.max(0, -u - v - 1.3) ** 2; p.setZ(i, z0[i]); } geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide, emissiveMap: tex, color: 0xcfc6b6, emissive: 0xffffff, emissiveIntensity: 0.13 }), mesh = new THREE.Mesh(geo, mat), rig = new THREE.Group(); mesh.frustumCulled = false; rig.add(mesh);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, roughness: 0.94, metalness: 0, side: THREE.DoubleSide, emissiveMap: tex, color: 0xcfc6b6, emissive: 0xffffff, emissiveIntensity: 0.13 }), mesh = new THREE.Mesh(geo, mat), rig = new THREE.Group(); mesh.frustumCulled = false; rig.add(mesh);
     if (!cam.parent) (window.game?.apartment.scene || engine.scene).add(cam); cam.add(rig);
     const coc = engine.dof?.cocMaterial, was = coc && [coc.focusDistance, coc.focusRange, engine.dof.bokehScale];
     const lamps = [], at = cam.getWorldPosition(new THREE.Vector3()), lp = new THREE.Vector3(); engine.scene.traverse((l) => { if (l.isPointLight && l.getWorldPosition(lp).distanceTo(at) < 0.7) lamps.push([l, l.intensity]); });       // a lamp at your shoulder would burn the page out

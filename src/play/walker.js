@@ -69,9 +69,24 @@ export class Walker {
   scan() { const cards = new Set(this.game.session?.k?.cards?.keys() || []); this.D = readFloor(this.game.apartment.scene, (o) => { for (let p = o; p; p = p.parent) if (p === this.game.engine.camera || p.name.startsWith('Prop_') || cards.has(p) || this.game.room?.yields(p)) return true; return false; }); }
 
   dist(x, y) {
-    if (this.place) return this.place.dist(x, y);
+    if (this.place) return this.place.dist(x, y); let d = this._dist(x, y); if (this.folk) for (const f of this.folk) { const o = f(); if (o) d = Math.min(d, Math.max(0, Math.hypot(x - o.x, y - o.y) - o.r)); } return d;
+  }
+  _dist(x, y) {
     const fx = (x - X0) / CELL - 0.5, fy = (y - Y0) / CELL - 0.5, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return 0;
     const u = fx - i, v = fy - j, D = this.D, k = j * W + i; return (D[k] * (1 - u) + D[k + 1] * u) * (1 - v) + (D[k + W] * (1 - u) + D[k + W + 1] * u) * v;
+  }
+
+  /** A way for somebody else from a to b (floor metres), as wide of the furniture as it goes: [[x, y], …], or null. */
+  route(a, b, { r = 0.125, easy = 0.36, also = [] } = {}) {
+    if (!this.D) this.scan(); const K = 2, w = Math.floor(W / K), h = Math.floor(H / K), at = (i, j) => [X0 + (i + 0.5) * K * CELL, Y0 + (j + 0.5) * K * CELL], cell = ([x, y]) => [clamp(Math.round((x - X0) / (K * CELL) - 0.5), 0, w - 1), clamp(Math.round((y - Y0) / (K * CELL) - 0.5), 0, h - 1)], stools = [...(this.game.room?.chairs || []).map((c) => [c.root.position.x, -c.root.position.z, 0.22]), ...also];
+    const room = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [x, y] = at(i, j); let d = this._dist(x, y); for (const c of stools) d = Math.min(d, Math.hypot(x - c[0], y - c[1]) - c[2]); room[j * w + i] = d; }
+    const ends = [a, b], cost = (k, x, y) => { const d = room[k], end = Math.min(...ends.map((e) => Math.hypot(e[0] - x, e[1] - y))); if (d < r && end > 0.42) return Infinity; const s = Math.max(0, easy - d) / easy; return 1 + 7 * s * s + (d < r ? 5 : 0); };
+    const [si, sj] = cell(a), [ti, tj] = cell(b), G = new Float64Array(w * h).fill(Infinity), shut = new Uint8Array(w * h), from = new Int32Array(w * h).fill(-1), heap = [], push = (f, k) => { heap.push([f, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= heap[i][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return t; };
+    const S = sj * w + si, T = tj * w + ti; G[S] = 0; push(0, S); while (heap.length) { const [, k] = pop(); if (k === T) break; if (shut[k]) continue; shut[k] = 1; const i = k % w, j = (k / w) | 0; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const x = i + u, y = j + v; if (x < 0 || y < 0 || x >= w || y >= h) continue; const n = y * w + x, g = G[k] + Math.hypot(u, v) * cost(n, ...at(x, y)); if (g < G[n] - 1e-6) { G[n] = g; from[n] = k; push(g + Math.hypot(x - ti, y - tj), n); } } }
+    if (from[T] < 0 && T !== S) return null; const P = []; for (let k = T; k >= 0; k = from[k]) P.push(at(k % w, (k / w) | 0)); P.reverse(); P[0] = a; P[P.length - 1] = b;
+    // straight where straight is as good: a corner stays only if cutting it would bring him closer to something
+    const free = ([x, y]) => { let d = this._dist(x, y); for (const c of stools) d = Math.min(d, Math.hypot(x - c[0], y - c[1]) - c[2]); return d; }, out = []; for (let i = 0; i < P.length - 1;) { let j = P.length - 1; for (; j > i + 1; j--) { let own = 9; for (let q = i; q <= j; q++) own = Math.min(own, free(P[q])); const n = Math.ceil(Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) / 0.04); let ok = true; for (let q = 1; q < n && ok; q++) ok = free([P[i][0] + (P[j][0] - P[i][0]) * q / n, P[i][1] + (P[j][1] - P[i][1]) * q / n]) >= Math.max(0.07, Math.min(own - 0.02, easy)); if (ok) break; } out.push(P[j]); i = j; }
+    return out;
   }
 
   /** Out of whatever we are standing in, along the shortest way. */
