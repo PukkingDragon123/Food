@@ -1,0 +1,7 @@
+import './style.css'; import './look.css'; import './place.css'; import './skin.css'; import './crew.css'; import './hands.css'; import { createRoot } from 'react-dom/client'; import { useEffect, useState } from 'react'; import type { HandsState } from '../shared/hands'; import type { Ask } from '../shared/types'; import { Plate } from './ui/kit'; import { HandsAsk, left } from './ui/hands';
+/** The small slip that stays on top while the hands are in use. */
+function Slip() {
+  const [s, setS] = useState<HandsState>(), [ask, setAsk] = useState<Ask | null>(null), stop = () => window.studio.host('hands.stop'); useEffect(() => { window.studio.call('hands').then(setS); return window.studio.on((ev, p: any) => { if (ev === 'hands') { setS(p); if (!p.on) setAsk(null); } if (ev === 'ask' && p.tool === 'hands') setAsk(p); if (ev === 'ask:done') setAsk((a) => (a?.id === p.id ? null : a)); }); }, []);
+  return <div className="slip">{ask && s?.on ? <HandsAsk a={ask} ans={(v) => window.studio.call('ask.answer', { id: ask.id, value: v })} /> : null}<div className="slipbar"><div><b>{s?.on ? (s.who === 'claude' ? 'Claude has the mouse' : 'You have the mouse') : 'The hands are off'}</b><small>{s?.on ? s.step || `Until ${left(s.on.until)}` : s?.ended}</small></div>{s?.on && <Plate small onClick={stop} title="Or press Escape twice, or move the mouse">Stop</Plate>}</div></div>;
+}
+createRoot(document.getElementById('root')!).render(location.hash === '#slip' ? <Slip /> : <div className="feltframe" />);

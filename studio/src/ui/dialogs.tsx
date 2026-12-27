@@ -1,11 +1,11 @@
-import { Promote, CloneConv } from '../rooms/crew';
+import { QuestTray } from '../rooms/maker'; import { DoorTray } from './door'; import { Promote, CloneConv } from '../rooms/crew';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { S, call, enter, go, host, openConv, openProject, set, toast, use, useLoad } from '../store';
 import { Field, Find, Ink, Meter, Plate, Quiet, Round, Tag, Toggle, Tray, Word, ago, cx, fileUrl, num, plural, span, ui, pic as icon, usd, useDebounced } from './kit';
 import { Md, openFile } from './md';
 import { BackTray, IdeaTray, TaskTray } from '../rooms/board';
 import { MergeTray } from '../rooms/memory';
-import { KeyTray } from '../rooms/assets'; import { CompareTray, PageTray, Slider, Verdict, pic } from '../rooms/refs';
+import { KeyTray } from '../rooms/assets'; import { SoundKey } from '../rooms/sources'; import { CompareTray, PageTray, Slider, Verdict, pic } from '../rooms/refs';
 import { ArtTray, RollbackTray } from '../rooms/book';
 import { modelName, toDraft } from '../rooms/chat';
 import { addFolder } from '../rooms/home'; import { AddAccount, CarryOne, Rescue } from './accounts'; import { sound } from './sound';
@@ -48,10 +48,10 @@ const Keys = ({ close }: any) => <Tray title="Shortcuts" onClose={close}><dl cla
 export function Dialogs() {
   const d = use((s) => s.dialog); if (!d) return null; const close = () => { if (S.dialog === d) set({ dialog: null }); }, p = { d, close };
   switch (d.kind) {
-    case 'sure': return <Sure {...p} />; case 'sketchfab': return <KeyTray {...p} />; case 'carry': return <CarryOne id={d.id} close={close} />; case 'account': return <AddAccount close={close} />; case 'rescue': return <Rescue key={d.id || d.tab} id={d.id} tab={d.tab} close={close} />; case 'ask': return <AskWord {...p} />; case 'promote': return <Promote {...p} />; case 'clone': return <CloneConv {...p} />; case 'picture': return <Picture {...p} />; case 'costly': return <Costly {...p} />; case 'rewind': return <Rewind {...p} />; case 'compact': return <Compact {...p} />; case 'why': return <Why id={d.id} close={close} />; case 'history': return <Old id={d.id} close={close} />;
-    case 'refs': return <PickRefs {...p} />; case 'template': return <Templates {...p} />; case 'found': return <Found close={close} />; case 'closing': return <Closing {...p} />; case 'keys': return <Keys close={close} />; case 'page': return <PageTray close={close} />; case 'refcompare': return <CompareTray refs={d.refs} close={close} />;
+    case 'sure': return <Sure {...p} />; case 'sketchfab': return <KeyTray {...p} />; case 'freesound': return <SoundKey {...p} />; case 'carry': return <CarryOne id={d.id} close={close} />; case 'account': return <AddAccount close={close} />; case 'rescue': return <Rescue key={d.id || d.tab} id={d.id} tab={d.tab} close={close} />; case 'ask': return <AskWord {...p} />; case 'promote': return <Promote {...p} />; case 'clone': return <CloneConv {...p} />; case 'picture': return <Picture {...p} />; case 'costly': return <Costly {...p} />; case 'rewind': return <Rewind {...p} />; case 'compact': return <Compact {...p} />; case 'why': return <Why id={d.id} close={close} />; case 'history': return <Old id={d.id} close={close} />;
+    case 'refs': return <PickRefs {...p} />; case 'template': return <Templates {...p} />; case 'found': return <Found close={close} />; case 'closing': return <Closing {...p} />; case 'door': return <DoorTray close={close} />; case 'keys': return <Keys close={close} />; case 'page': return <PageTray close={close} />; case 'refcompare': return <CompareTray refs={d.refs} close={close} />;
     case 'compare': return <Tray wide className="huge" title="Side by side" onClose={close}><Slider a={d.files[0]} b={d.files[1]} /><Verdict files={d.files.map((f: any) => f.file)} /></Tray>;
-    case 'task': return <TaskTray task={d.task} close={close} />; case 'back': return <BackTray task={d.task} close={close} />; case 'idea': return <IdeaTray idea={d.idea || null} close={close} />; case 'merge': return <MergeTray list={d.list} done={d.done} close={close} />; case 'art': return <ArtTray p={d.p} close={close} />; case 'rollback': return <RollbackTray cp={d.cp} close={close} />;
+    case 'quest': return <QuestTray d={d} close={close} />; case 'task': return <TaskTray task={d.task} close={close} />; case 'back': return <BackTray task={d.task} close={close} />; case 'idea': return <IdeaTray idea={d.idea || null} close={close} />; case 'merge': return <MergeTray list={d.list} done={d.done} close={close} />; case 'art': return <ArtTray p={d.p} close={close} />; case 'rollback': return <RollbackTray cp={d.cp} close={close} />;
   } return null;
 }
 

@@ -8,12 +8,13 @@ import { S, heard, boot, call, drop, enter, flip, go, host, listen, newConv, ope
 import { Setup } from './rooms/shop';
 import { Home, addFolder } from './rooms/home';
 import { Market, RankUp } from './rooms/market';
-import { AssetRoom } from './rooms/assets';
+import { AssetRoom } from './rooms/assets'; import { LibraryRoom } from './rooms/library'; import { FilesRoom } from './rooms/inspect'; import { SkillsRoom } from './rooms/skills';
 import { CreateRoom } from './rooms/create';
 import { PlaybookRoom } from './rooms/playbook';
 import { SellRoom } from './rooms/sell'; import { DeskRoom } from './rooms/desk';
 import { Bench } from './rooms/bench';
 import { BoardRoom } from './rooms/board';
+import { MakerRoom } from './rooms/maker';
 import { RefRoom } from './rooms/refs';
 import { MemoryRoom } from './rooms/memory';
 import { BookRoom } from './rooms/book';
@@ -22,14 +23,14 @@ import { SpendRoom } from './rooms/spending';
 import { SettingsRoom } from './rooms/settings';
 import { Dialogs, Palette } from './ui/dialogs';
 import { Bar, Rail, ROOMS, Strip, needsProject } from './ui/nav';
-import { Pose } from './ui/him';
+import { Pose } from './ui/him'; import { Opening } from './ui/opening';
 import { Place, placeOf } from './ui/place';
 import { Ink, Quiet, Tag, cx, ui } from './ui/kit';
 import { sound, soundInit } from './ui/sound';
 
 const BUSY = ['starting', 'running', 'waiting', 'paused'];
 const stopOne = () => { const all = Object.values(S.convs).flat(), c = all.find((x) => x.id === S.open[S.room === 'muse' ? 'creative' : 'dev'] && BUSY.includes(x.status)) || all.find((x) => BUSY.includes(x.status)); if (!c) return; sound('stop'); go(() => call('conv.stop', { id: c.id })); };
-const acts = () => [
+const acts = () => [ { id: 'door', label: 'Magic door', sub: 'Choose where home is', icon: 'right', go: () => { enter('shop'); set({ dialog: { kind: 'door' } }); } },
   { id: 'new', label: 'New work', sub: 'On the workbench', icon: 'plus', off: !S.pid, go: () => go(() => newConv('dev')) },
   { id: 'muse', label: 'New brainstorm', icon: 'bulb', off: !S.pid, go: () => go(() => newConv('creative')) },
   { id: 'idea', label: 'Jot down an idea', icon: 'edit', off: !S.pid, go: () => set({ dialog: { kind: 'idea' } }) },
@@ -58,14 +59,14 @@ function App() {
   useEffect(() => { const off = listen(); boot().then(() => { if (S.settings.setup) call('discover').catch(() => {}); }, (e) => { set({ engine: { up: false, detail: e.message } }); });
     let tight = false, folded = false; const fit = () => { const t = innerWidth < 1200; if (t === tight) return; tight = t; if (t && S.side) { folded = true; set({ side: false }); } else if (!t && folded) { folded = false; set({ side: true }); } }; fit(); addEventListener('resize', fit);   // a small window gives the room to the conversation
     const first = () => soundInit(); addEventListener('pointerdown', first, { once: true }); addEventListener('keydown', first, { once: true });
-    const h = (ev: string, p: any) => { if (ev === 'ask') sound('ask'); if (ev === 'notify') { if (p.done) sound(p.title === 'Work stopped' ? 'bad' : 'done'); const seen = p.convId && (S.room === 'bench' || S.split ? S.open.dev === p.convId : S.room === 'muse' && S.open.creative === p.convId); if (!p.done && !p.ask && p.text && !seen) toast('info', `${p.title}. ${p.text}`); } if (ev === 'rank') set({ dialog: S.dialog || { kind: 'rank', p } }); if (ev === 'memories' && p?.heard?.length) toast('good', `Noted: ${p.heard[0].slice(0, 90)}`, { label: 'Memory', go: () => enter('memory') }); }; heard.add(h);
+    const h = (ev: string, p: any) => { if (ev === 'ask') sound('ask'); if (ev === 'notify') { if (p.done) sound(p.title === 'Work stopped' ? 'bad' : 'done'); const seen = p.convId && (S.room === 'bench' || S.split ? S.open.dev === p.convId : S.room === 'muse' && S.open.creative === p.convId); if (!p.done && !p.ask && p.text && !seen) toast('info', `${p.title}. ${p.text}`); } if (ev === 'rank') set({ dialog: S.dialog || { kind: 'rank', p } }); if (ev === 'memories' && p?.heard?.length) toast('good', `Noted: ${String(p.heard[0]?.text || p.heard[0]).slice(0, 90)}`, { label: 'Memory', go: () => enter('memory') }); }; heard.add(h);
     const k = (e: KeyboardEvent) => { if (!S.ready) return; const c = e.ctrlKey || e.metaKey, typing = !!(e.target as HTMLElement).closest('input,textarea'), key = e.key.toLowerCase(), act = (f: () => void) => { e.preventDefault(); f(); }; if (c && key === 'k') return act(() => set((s) => ({ palette: !s.palette }))); if (!S.settings.setup) return; if (c && /^[1-9]$/.test(key)) { const r = ROOMS[+key - 1]; if (S.pid || !needsProject(r.id)) act(() => enter(r.id)); return; } if (c && e.shiftKey && key === 'i' && S.pid) return act(() => set({ dialog: { kind: 'idea' } })); if (c && key === 'n' && S.pid) return act(() => go(() => newConv(S.room === 'muse' ? 'creative' : 'dev'))); if (c && key === '.') return act(stopOne); if (c && key === 'b') return act(() => flip('side')); if (c && key === 'j') return act(() => flip('live')); if (c && key === '\\') return act(() => flip('split')); if (key === '?' && !typing) return act(() => set({ dialog: { kind: 'keys' } })); if (key === 'escape' && S.file && !S.dialog && !typing) act(() => set({ file: null })); }; addEventListener('keydown', k); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => e.preventDefault());
     return () => { off(); heard.delete(h); removeEventListener('keydown', k); }; }, []);
   const list = useMemo(() => (pal ? acts() : []), [pal]);
   if (!ready) return eng.up ? null : <div className="broken"><div className="blank"><Pose n="sad" /><h2>The engine did not start</h2><p>{eng.detail || 'It stopped before it could answer.'}</p><Tag icon="refresh" onClick={() => location.reload()}>Try again</Tag></div></div>;
-  const bench = ['bench', 'muse'].includes(room), view = !setup ? <Setup /> : room === 'shop' ? <Home /> : room === 'bench' ? <Bench key="dev" role="dev" /> : room === 'muse' ? <Bench key="creative" role="creative" /> : room === 'board' ? <BoardRoom key={pid} /> : room === 'assets' ? <AssetRoom /> : room === 'create' ? <CreateRoom /> : room === 'playbook' ? <PlaybookRoom /> : room === 'sell' ? <SellRoom /> : room === 'desk' ? <DeskRoom /> : room === 'market' ? <Market /> : room === 'refs' ? <RefRoom /> : room === 'memory' ? <MemoryRoom /> : room === 'book' ? <BookRoom key={pid} /> : room === 'crew' ? <CrewRoom /> : room === 'tools' ? <ToolsRoom /> : room === 'spending' ? <SpendRoom /> : <SettingsRoom />;
+  const bench = ['bench', 'muse'].includes(room), view = !setup ? <Setup /> : room === 'shop' ? <Home /> : room === 'bench' ? <Bench key="dev" role="dev" /> : room === 'muse' ? <Bench key="creative" role="creative" /> : room === 'board' ? <BoardRoom key={pid} /> : room === 'maker' ? <MakerRoom key={pid} /> : room === 'library' ? <LibraryRoom /> : room === 'files' ? <FilesRoom /> : room === 'skills' ? <SkillsRoom /> : room === 'assets' ? <AssetRoom /> : room === 'create' ? <CreateRoom /> : room === 'playbook' ? <PlaybookRoom /> : room === 'sell' ? <SellRoom /> : room === 'desk' ? <DeskRoom /> : room === 'market' ? <Market /> : room === 'refs' ? <RefRoom /> : room === 'memory' ? <MemoryRoom /> : room === 'book' ? <BookRoom key={pid} /> : room === 'crew' ? <CrewRoom /> : room === 'tools' ? <ToolsRoom /> : room === 'spending' ? <SpendRoom /> : <SettingsRoom />;
   return <div className={cx('app', !setup && 'first', `in-${room}`, setup && placeOf(room) && 'placed')}><Place setup={!!setup} /><Bar />{setup && <Rail />}<Strip /><div className="stage" key={bench ? 'bench' : room}><Safe k={room + pid}>{view}</Safe></div>{dlg?.kind === 'rank' && <RankUp p={dlg.p} close={() => set({ dialog: null })} />}
     {!eng.up && <div className="enginedown"><i className="ring" /><span>{eng.again ? 'The engine stopped and is starting again. Nothing is lost.' : 'The engine keeps stopping.'}</span>{!eng.again && <><Tag onClick={() => host('restart')}>Start it</Tag>{eng.detail && <details><summary>What it said</summary><pre>{eng.detail}</pre></details>}</>}</div>}
-    <Toasts /><Dialogs />{pal && <Palette acts={list} />}{w && <img key={w.id} className="cheer" src={ui(`w_${w.key}`)} alt="" />}</div>;
+    <Opening /><Toasts /><Dialogs />{pal && <Palette acts={list} />}{w && <img key={w.id} className="cheer" src={ui(`w_${w.key}`)} alt="" />}</div>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

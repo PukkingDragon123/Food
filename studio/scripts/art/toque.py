@@ -1,5 +1,5 @@
 """The chef's hat, sewn the way a real one is: a round of cotton gathered into a pleated band, dropped by gravity and leaning to one side (Blender's cloth). About its own foot, y is up, z looks forward."""
-import bpy, numpy as np, math, os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sew import mesh, tube, join, shade, thin
+import bpy, numpy as np, math, os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from sew import mesh, tube, join, shade, smooth, thin
 R, H = .222, .150                                                            # the band
 T = 2 * math.pi
 def bandr(th, y, K=34):
@@ -38,7 +38,7 @@ def puff(frames=44, draft=False, lean=(2.2, -.8), press=(9., 5.), bend=1.1):
     for fr in range(1, frames + 1): sc.frame_set(fr)
     d = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); v = np.zeros(len(d.vertices) * 3, np.float32); d.vertices.foreach_get('co', v); v = v.reshape(-1, 3).copy(); bpy.data.objects.remove(b, do_unlink=True); bpy.data.objects.remove(o, do_unlink=True); print('puff', v.min(0), v.max(0)); return mesh('toque_puff', v, f, np.stack([flat[:, 0], flat[:, 2]], 1) / .30)
 def build(draft=False, tris=17000):
-    b = thin(band(), 7600); p = thin(puff(draft=draft), tris); h, m = threads(); shade([p, b], rays=48 if draft else 80)
+    b = thin(band(), 7600); p = thin(smooth(puff(draft=True, press=(60., 34.), bend=4.5), 2), tris); h, m = threads(); shade([p, b], rays=48 if draft else 80)
     for o in (h, m): at = o.data.attributes.new('_AO', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.ones(len(o.data.vertices), np.float32))
     return [b, p, h, m]
 if __name__ == '__main__':

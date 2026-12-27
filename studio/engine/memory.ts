@@ -2,7 +2,7 @@ import { mend } from './craft'; import { DB, id, now, ftsWords, isLatin } from '
 import type { MemCat, Memory } from '../shared/types';
 import { tokensOf } from './models';
 
-export const CATS: MemCat[] = ['personal', 'project', 'technical', 'artistic', 'reference', 'solution', 'objective', 'rejected'];
+export const CATS: MemCat[] = ['personal', 'project', 'technical', 'artistic', 'reference', 'solution', 'objective', 'rejected', 'lesson'];
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 const grams = (s: string) => new Set(norm(s).split(' ').filter((w) => w.length > 2));
 export function alike(a: string, b: string) { const x = grams(a), y = grams(b); if (!x.size || !y.size) return norm(a) === norm(b) ? 1 : 0; let n = 0; for (const w of x) if (y.has(w)) n++; return n / Math.min(x.size, y.size) * (Math.min(x.size, y.size) / Math.max(x.size, y.size)) ** 0.35; }

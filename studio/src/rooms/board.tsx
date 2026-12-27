@@ -1,5 +1,6 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
 import { S, call, go, openConv, project, set, toast, use, useLoad } from '../store';
+import { Repeated } from '../desk/repeated';
 import type { Conv, Idea, Task, Tier } from '../../shared/types';
 import { Slip, NoProject } from './bench';
 import { Md } from '../ui/md';
@@ -44,7 +45,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
     </button>
     <div className="row">
       {t.status === 'queued' && <Tag icon="play" onClick={() => go(() => call('task.start', { id: t.id }))}>{first ? 'Start' : 'Start now'}</Tag>}
-      {(t.status === 'review' || t.status === 'failed') && <><Tag icon="check" onClick={() => act('accept')}>Accept</Tag><Quiet icon="undo" onClick={() => set({ dialog: { kind: 'back', task: t } })}>Not yet</Quiet></>}
+      {(t.status === 'review' || t.status === 'failed') && <><Tag icon="check" onClick={() => act('accept')}>Accept</Tag><Quiet icon="undo" onClick={() => set({ dialog: { kind: 'back', task: t } })}>Not yet</Quiet>{t.status === 'review' && <Quiet icon="play" title="Steps to try it yourself. Free, and it earns mon" onClick={() => offerQuest(t.id)}>Playtest</Quiet>}</>}
       {(on || t.status === 'done') && t.convId && <Quiet icon="right" onClick={open}>{on ? 'Watch' : 'Look back'}</Quiet>}
       <Menu className="round" title="More" width={220} onPick={act} options={[{ id: 'edit', label: 'Open', icon: 'eye' }, ...(t.status === 'queued' ? [{ id: 'top', label: 'Move to the front', icon: 'up' }] : []), ...(t.convId && !on ? [{ id: 'open', label: 'Its conversation', icon: 'right' }] : []), { id: 'remove', label: 'Remove', icon: 'trash', bad: true, line: true, off: on ? 'Stop the work first' : undefined }]}><Ink n="more" s={14} /></Menu>
     </div>
@@ -52,6 +53,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
 }
 
 export function BoardRoom() {
+  const [side, setSide] = useState<'tasks' | 'repeated'>('tasks'), sides = <Seg value={side} onChange={setSide} options={[{ id: 'tasks', label: 'Tasks' }, { id: 'repeated', label: 'Repeated' }]} />;
   const p = use((s) => project(s)), box = use((s) => s.tasks[s.pid]), ideas = (use((s) => s.ideas[s.pid]) || none) as Idea[], [see, setSee] = useState<'open' | 'later' | 'gone'>('open'), [t, setT] = useState(''), [over, setOver] = useState('');
   const tasks = box?.tasks || none, on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => st.includes(x.status)).length;
   const shown = ideas.filter((i) => (see === 'open' ? i.status === 'inbox' : see === 'later' ? i.status === 'saved' : ['queued', 'applied', 'dropped'].includes(i.status)));
@@ -63,8 +65,9 @@ export function BoardRoom() {
     if (col !== 'queue') return; const q = tasks.filter((x: Task) => x.status === 'queued' && x.id !== k) as Task[], i = before ? q.findIndex((x) => x.id === before.id) : q.length, a = q[i - 1]?.pos, b = q[i]?.pos;
     sound('set'); go(() => call('task.set', { id: k, pos: a == null && b == null ? 0 : a == null ? b! - 1 : b == null ? a + 1 : (a + b) / 2 }));
   };
+  if (side === 'repeated') return <div className="room boardroom"><header className="roomhead"><h1>Repeated tasks</h1>{sides}<span className="gap" /></header><Repeated /></div>;
   return <div className="room boardroom">
-    <header className="roomhead"><h1>{p.name}: the board</h1><span className="gap" />
+    <header className="roomhead"><h1>{p.name}: the board</h1>{sides}<span className="gap" />
       <span className="queueword">{on ? `Working through ${plural(count(['queued', 'running', 'checkpoint']), 'task')}, one after another` : count(['queued']) ? `${plural(count(['queued']), 'task')} waiting` : ''}</span>
       {on ? <Tag icon="pause" onClick={() => go(() => call('queue.set', { projectId: p.id, on: false }))} title="The task in hand is finished; the next one is not started">Stop after this one</Tag>
         : <Plate small tone="matcha" disabled={!count(['queued'])} why="Nothing is waiting" onClick={() => go(async () => { await call('queue.set', { projectId: p.id, on: true }); toast('good', 'Working through the queue. Your limits still hold.'); })}>Work through it</Plate>}

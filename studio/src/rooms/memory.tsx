@@ -12,6 +12,7 @@ export const SHELVES: { id: MemCat; label: string; pic: string; about: string }[
   { id: 'artistic', label: 'Art direction', pic: 'refs', about: 'Looks, color, light and style' },
   { id: 'technical', label: 'Technical', pic: 'tools', about: 'How things are built, and with what' },
   { id: 'solution', label: 'Fixes that worked', pic: 'chest', about: 'Causes and cures worth keeping' },
+  { id: 'lesson', label: 'Learned from mistakes', pic: 'muse', about: 'What you stopped, undid or sent back, and errors that keep returning. Only sent along when it fits' },
   { id: 'objective', label: 'Unfinished', pic: 'goals', about: 'What you still mean to do' },
   { id: 'rejected', label: 'Turned down', pic: 'lock', about: 'Tried or proposed, and refused' },
   { id: 'reference', label: 'From references', pic: 'camera', about: 'What studied pictures and pages taught' },

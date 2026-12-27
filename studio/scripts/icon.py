@@ -2,9 +2,9 @@
 import sys; from PIL import Image, ImageDraw, ImageFilter; N = 1024; GAME = '../public/assets/ui/'
 def tile(a, r): m = Image.new('L', (N * 2, N * 2)); ImageDraw.Draw(m).rounded_rectangle([a * 2, a * 2, (N - a) * 2 - 1, (N - a) * 2 - 1], r * 2, fill=255); return m.resize((N, N), Image.LANCZOS)
 def down(a, b): g = Image.new('RGB', (1, N)); [g.putpixel((0, y), tuple(int(p + (q - p) * y / N) for p, q in zip(a, b))) for y in range(N)]; return g.resize((N, N))
-brass = Image.new('RGB', (N, N)); d = ImageDraw.Draw(brass); [d.line([(0, y), (N, y)], fill=tuple(int(p + (q - p) * abs(((y / N * 2.1) % 2) - 1)) for p, q in zip((134, 86, 24), (252, 224, 148)))) for y in range(N)]
+brass = Image.new('RGB', (N, N)); d = ImageDraw.Draw(brass); [d.line([(0, y), (N, y)], fill=tuple(int(p + (q - p) * abs(((y / N * 2.1) % 2) - 1)) for p, q in zip((168, 120, 58), (190, 142, 76)))) for y in range(N)]
 w = Image.open(GAME + 'bed_maple.webp').convert('RGB'); k = max(N / w.width, N / w.height) * 1.0; w = w.resize((round(w.width * k), round(w.height * k)), Image.LANCZOS).crop((0, 0, N, N)); red = Image.blend(w, down((196, 74, 46), (128, 34, 22)), .80)
-glow = Image.new('L', (N, N)); ImageDraw.Draw(glow).ellipse([150, 160, N - 150, N - 60], fill=150); red = Image.composite(Image.new('RGB', (N, N), (240, 158, 92)), red, glow.filter(ImageFilter.GaussianBlur(130)))
+glow = Image.new('L', (N, N)); ImageDraw.Draw(glow).ellipse([150, 160, N - 150, N - 60], fill=40); red = Image.composite(Image.new('RGB', (N, N), (240, 158, 92)), red, glow.filter(ImageFilter.GaussianBlur(130)))
 ic = Image.new('RGBA', (N, N)); ic.paste((52, 28, 12), (0, 0), tile(8, 200)); ic.paste(brass, (0, 0), tile(26, 184)); ic.paste((58, 26, 10), (0, 0), tile(62, 152)); ic.paste(red, (0, 0), tile(72, 144))
 h = Image.open(sys.argv[1]).convert('RGBA'); h = h.crop(h.getbbox()); k = 1.02 * N / h.height; h = h.resize((round(h.width * k), round(h.height * k)), Image.LANCZOS); head = Image.new('RGBA', (N, N)); x = (N - h.width) // 2 + int(N * float(sys.argv[2]) if len(sys.argv) > 2 else 0); head.paste(h, (x, 66), h)
 from PIL import ImageChops

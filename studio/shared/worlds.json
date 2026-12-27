@@ -1,0 +1,392 @@
+{
+ "door": {
+  "title": "Wood Door Old 3D Scan",
+  "by": "grafi",
+  "license": "CC Attribution",
+  "url": "https://sketchfab.com/3d-models/f66689cc6b884820beae3eb37b2b016c"
+ },
+ "worlds": [
+  {
+   "id": "lane",
+   "name": "Rainy lane",
+   "line": "A narrow back street in the rain.",
+   "color": "#7a3b52",
+   "glow": "#ffb46a",
+   "eye": [
+    0,
+    1.5,
+    2.9
+   ],
+   "look": [
+    0,
+    1.5,
+    -8
+   ],
+   "fov": 50,
+   "shift": 0.1,
+   "near": 0.05,
+   "far": 60,
+   "weather": "rain",
+   "light": "lamps",
+   "him": {
+    "at": [
+     0.12,
+     0,
+     -2.3
+    ],
+    "scale": 0.8,
+    "tall": 0.82
+   },
+   "signs": {
+    "shop": [
+     -1.0,
+     2.0,
+     -4.4
+    ],
+    "build": [
+     -1.2,
+     1.62,
+     -1.4
+    ],
+    "muse": [
+     -0.98,
+     0.98,
+     -2.0
+    ],
+    "board": [
+     0,
+     3.0,
+     -10
+    ],
+    "library": [
+     1.0,
+     1.75,
+     -5.6
+    ],
+    "create": [
+     1.2,
+     1.75,
+     -0.45
+    ],
+    "tools": [
+     1.32,
+     1.35,
+     -1.5
+    ],
+    "settings": [
+     -1.1,
+     0.82,
+     -0.25
+    ]
+   },
+   "spots": [
+    [
+     -0.45,
+     0,
+     -1.4
+    ],
+    [
+     0.5,
+     0,
+     -1.5
+    ],
+    [
+     -0.5,
+     0,
+     -2.9
+    ],
+    [
+     0.55,
+     0,
+     -3.1
+    ],
+    [
+     -0.3,
+     0,
+     -4.1
+    ],
+    [
+     0.35,
+     0,
+     -4.6
+    ],
+    [
+     -0.3,
+     0,
+     -5.8
+    ],
+    [
+     0.3,
+     0,
+     -6.6
+    ]
+   ],
+   "credits": [
+    {
+     "title": "Japanese street at night",
+     "by": "AFX/CGMotion 3DModel Maker",
+     "license": "CC Attribution",
+     "url": "https://sketchfab.com/3d-models/fb1bdcd71a5544d699379d2d13dd1171"
+    }
+   ],
+   "dark": true
+  },
+  {
+   "id": "snow",
+   "name": "The snowed-in house",
+   "line": "Warm windows, deep snow, nobody about.",
+   "color": "#3f5f86",
+   "glow": "#dfe9ff",
+   "eye": [
+    -2,
+    3,
+    24
+   ],
+   "look": [
+    1,
+    4,
+    0
+   ],
+   "fov": 36,
+   "shift": 0.2,
+   "near": 0.3,
+   "far": 600,
+   "weather": "snow",
+   "light": "painted",
+   "ground": 2.25,
+   "him": {
+    "at": [
+     -1.4,
+     2.25,
+     14
+    ],
+    "scale": 1.25,
+    "tall": 1.28
+   },
+   "signs": {
+    "shop": [
+     -4.03,
+     5.4,
+     0.1
+    ],
+    "muse": [
+     -0.5,
+     5.4,
+     0.3
+    ],
+    "build": [
+     1.6,
+     3.7,
+     1.4
+    ],
+    "board": [
+     3.4,
+     5.1,
+     2.4
+    ],
+    "library": [
+     5.4,
+     4.3,
+     2.3
+    ],
+    "create": [
+     7.0,
+     3.1,
+     2.6
+    ],
+    "tools": [
+     -3.6,
+     2.95,
+     5.8
+    ],
+    "settings": [
+     -6.0,
+     4.1,
+     0.5
+    ]
+   },
+   "spots": [
+    [
+     -3.6,
+     2.25,
+     12
+    ],
+    [
+     0.8,
+     2.25,
+     12.4
+    ],
+    [
+     2.6,
+     2.25,
+     11
+    ],
+    [
+     -5,
+     2.25,
+     10.4
+    ],
+    [
+     4.4,
+     2.25,
+     10
+    ],
+    [
+     -0.6,
+     2.25,
+     9.6
+    ],
+    [
+     2,
+     2.25,
+     8.6
+    ],
+    [
+     -3,
+     2.25,
+     8.8
+    ]
+   ],
+   "credits": [
+    {
+     "title": "Winter House",
+     "by": "Shahriar Shahrabi",
+     "license": "CC Attribution",
+     "url": "https://sketchfab.com/3d-models/05e24d513635445380813a3ce15206db"
+    },
+    {
+     "title": "Snowy Forest Path 01 and Snow 02",
+     "by": "Poly Haven",
+     "license": "CC0",
+     "url": "https://polyhaven.com"
+    }
+   ],
+   "dark": true
+  },
+  {
+   "id": "sky",
+   "name": "The turtle in the clouds",
+   "line": "A castle that swims through the sky.",
+   "color": "#4f7a4a",
+   "glow": "#fff2cf",
+   "eye": [
+    -1.05,
+    0.3,
+    0.62
+   ],
+   "look": [
+    0,
+    0.07,
+    0
+   ],
+   "fov": 40,
+   "shift": 0.17,
+   "near": 0.02,
+   "far": 12,
+   "weather": "none",
+   "light": "painted",
+   "bob": 0.006,
+   "him": {
+    "at": [
+     -0.195,
+     0.029,
+     0.218
+    ],
+    "scale": 0.1,
+    "tall": 0.102
+   },
+   "signs": {
+    "shop": [
+     -0.322,
+     0.125,
+     -0.015
+    ],
+    "build": [
+     -0.25,
+     0.19,
+     0.075
+    ],
+    "muse": [
+     -0.44,
+     0.062,
+     -0.01
+    ],
+    "board": [
+     -0.02,
+     0.27,
+     0.13
+    ],
+    "library": [
+     -0.12,
+     0.205,
+     0.115
+    ],
+    "create": [
+     0.09,
+     0.045,
+     0.205
+    ],
+    "tools": [
+     0.044,
+     0.14,
+     0.162
+    ],
+    "settings": [
+     -0.33,
+     -0.0,
+     0.17
+    ]
+   },
+   "spots": [
+    [
+     -0.303,
+     0.043,
+     0.13
+    ],
+    [
+     -0.334,
+     0.046,
+     0.101
+    ],
+    [
+     -0.272,
+     0.04,
+     0.161
+    ],
+    [
+     -0.239,
+     0.036,
+     0.191
+    ],
+    [
+     -0.139,
+     0.018,
+     0.242
+    ],
+    [
+     -0.07,
+     0.005,
+     0.266
+    ],
+    [
+     -0.35,
+     0.044,
+     0.061
+    ],
+    [
+     -0.368,
+     0.043,
+     0.022
+    ]
+   ],
+   "credits": [
+    {
+     "title": "Floating Castle",
+     "by": "Shahriar Shahrabi",
+     "license": "CC Attribution",
+     "url": "https://sketchfab.com/3d-models/1e157bab3a4042eb834ca07d73aa28ce"
+    }
+   ]
+  }
+ ]
+}

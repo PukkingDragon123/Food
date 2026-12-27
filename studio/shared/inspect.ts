@@ -76,6 +76,15 @@ export function seam(ch: ArrayLike<number>[], rate: number): number {
   let worst = 0; for (const d of ch) { const n = d.length, w = Math.min(Math.round(rate * .05), n >> 2); if (w < 8) return 0; let a = 0, b = 0, s = 0; for (let i = 0; i < w; i++) { a += d[n - 1 - i] ** 2; b += d[i] ** 2; s = Math.max(s, Math.abs(d[i + 1] - d[i]), Math.abs(d[n - 1 - i] - d[n - 2 - i])); } a = Math.sqrt(a / w); b = Math.sqrt(b / w); const loud = Math.max(a, b, 1e-5), jump = Math.max(0, Math.abs(d[0] - d[n - 1]) - s * 1.5) / (loud * 4), lift = Math.abs(a - b) / loud; if (loud < 1e-3) continue; worst = Math.max(worst, Math.min(1, jump), Math.min(1, Math.max(0, lift - .25) * .9)); } return worst;
 }
 
+// ------------------------------------------------------------ colours
+export interface Pix { w: number; h: number; d: Uint8Array | Uint8ClampedArray }
+/** Colours, transparency and greyness, from a grid of up to 40,000 points. */
+export function study(p: Pix) {
+  const step = Math.max(1, Math.floor(Math.sqrt((p.w * p.h) / 40000))); let n = 0, clear = 0, soft = 0, grey = 0; const bins = new Map<number, [number, number, number, number]>();
+  for (let y = 0; y < p.h; y += step) for (let x = 0; x < p.w; x += step) { const i = (y * p.w + x) * 4, r = p.d[i], g = p.d[i + 1], b = p.d[i + 2], a = p.d[i + 3]; n++; if (a < 8) { clear++; grey++; continue; } if (a < 248) soft++; if (Math.abs(r - g) < 5 && Math.abs(g - b) < 5) grey++; const k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5), v = bins.get(k) || [0, 0, 0, 0]; v[0]++; v[1] += r; v[2] += g; v[3] += b; bins.set(k, v); }
+  const cols = [...bins.values()].sort((a, b) => b[0] - a[0]).map(([k, r, g, b]) => [r / k, g / k, b / k]), out: number[][] = []; for (const c of cols) { if (out.length >= 8) break; if (out.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1], o[2] - c[2]) > 34)) out.push(c); } return { clear: clear / n, soft: soft / n, grey: grey / n > .995, palette: out.map((c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`) };
+}
+
 // ------------------------------------------------------------ words
 export const thousands = (n: number) => Math.round(n).toLocaleString('en-US'), weigh = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`), clock = (s: number) => (s < 10 ? `${s.toFixed(2)} s` : s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`), len = (n: number) => (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n >= .1 ? n.toFixed(2) : n.toFixed(3));
 export const pow2 = (n: number) => n > 0 && (n & (n - 1)) === 0, gpuOf = (w: number, h: number) => Math.round(w * h * 4 * 4 / 3);

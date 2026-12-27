@@ -89,7 +89,9 @@ public static class Hands {
   static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 200 };
   static StreamWriter mouth; static readonly object talking = new object();
   static readonly Queue<Bag> todo = new Queue<Bag>(); static readonly AutoResetEvent more = new AutoResetEvent(false);
-  static void Say(object o) { string s = json.Serialize(o); lock (talking) { try { mouth.Write(s + "\n"); mouth.Flush(); } catch { Environment.Exit(0); } } }
+  static void Say(object o) { string s = json.Serialize(o); lock (talking) { try { mouth.Write(s + "\n"); mouth.Flush(); } catch { End(); } } }
+  /// Ends for certain, even when some other program is still holding one of our questions.
+  static void End() { Thread k = new Thread(delegate () { Thread.Sleep(600); try { Process.GetCurrentProcess().Kill(); } catch { } }); k.IsBackground = true; k.Start(); Environment.Exit(0); }
   static object G(Bag a, string k) { object v; return a != null && a.TryGetValue(k, out v) ? v : null; }
   static string S(Bag a, string k) { object v = G(a, k); return v == null ? null : Convert.ToString(v, CultureInfo.InvariantCulture); }
   static int I(object v, int d) { if (v == null) return d; try { return (int)Math.Round(Convert.ToDouble(v, CultureInfo.InvariantCulture)); } catch { return d; } }
@@ -381,7 +383,7 @@ public static class Hands {
   }
   static void Listen(object stream) {
     using (StreamReader r = new StreamReader((Stream)stream, new UTF8Encoding(false))) while (true) {
-      string s = null; try { s = r.ReadLine(); } catch { } if (s == null) { armed = false; halted = 1; LetGo(); Environment.Exit(0); return; } if (s.Trim().Length == 0) continue; Bag m; try { m = json.DeserializeObject(s) as Bag; } catch { continue; } if (m == null) continue;
+      string s = null; try { s = r.ReadLine(); } catch { } if (s == null) { armed = false; halted = 1; LetGo(); End(); return; } if (s.Trim().Length == 0) continue; Bag m; try { m = json.DeserializeObject(s) as Bag; } catch { continue; } if (m == null) continue;
       if (S(m, "op") == "stop") { string why = S(m, "why"); Trip(why ?? "asked"); LetGo(); Bag b = new Bag(); b["id"] = G(m, "id"); b["ok"] = true; Say(b); continue; }      // heard at once, whatever the other half is doing
       lock (todo) todo.Enqueue(m); more.Set();
     }

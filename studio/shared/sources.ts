@@ -14,7 +14,7 @@ export const MAPS: Record<string, string> = { color: 'Color', normal: 'Normal', 
 export const FAR = [
   /^https:\/\/media\.sketchfab\.com\//, /^https:\/\/i\.ytimg\.com\//, /^https:\/\/cdn\.polyhaven\.com\/asset_img\//, /^https:\/\/acg-media\.struffelproductions\.com\/file\/ambientCG-Web\/media\/(thumbnail|surface-preview)\//,
   /^https:\/\/api\.openverse\.org\/v1\/(images|audio)\/[\da-f-]{36}\/thumb\/$/, /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//,
-  /^https:\/\/cdn\.freesound\.org\/(previews|displays)\//, /^https:\/\/[a-z\d-]+\.storage\.jamendo\.com\//,
+  /^https:\/\/cdn\.freesound\.org\/(previews|displays)\//, /^https:\/\/[a-z\d-]+\.storage\.jamendo\.com\//, /^https:\/\/mp3d\.jamendo\.com\/download\/track\/\d+\//,
 ]; export const farOk = (u: string) => FAR.some((re) => re.test(u));
 /** A license as each library writes it, in the words the rest of the studio knows. */
 export function licenceName(s: string): string {

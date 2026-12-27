@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { S, call, enter, go, host, openConv, set, setSettings, toast, use, useLoad } from '../store';
 import type { Limits } from '../../shared/types';
-import { modelName } from './chat';
+import { modelName } from './chat'; import { Allowances } from '../ui/opening';
 import { Field, Ink, Menu, Meter, Quiet, Seg, Tag, Word, ago, cx, num, plural, ui, usd, pic } from '../ui/kit';
 
 /** One enamel for each family of models, always the same one. Checked for color-blind readers on this paper. */
@@ -31,6 +31,7 @@ export function SpendRoom() {
     <div className="till"><section className="gauge"><img src={pic('spending')} alt="" /><div><small>Today</small><b>{usd(today)}</b><Meter p={s.limits.daily > 0 ? today / s.limits.daily : 0} warn={s.limits.daily > 0 && today / s.limits.daily > s.limits.warnAt} /><small>{s.limits.daily > 0 ? `${usd(Math.max(0, s.limits.daily - today))} left of ${usd(s.limits.daily)}` : 'No daily limit'}</small></div></section>
       <section className="gauge"><img src={pic('gift')} alt="" /><div><small>{credit ? s.credit.label || 'API credit' : 'API credit'}</small>{credit ? <><b className={credit.left <= 0 ? 'hot' : ''}>{usd(Math.max(0, credit.left))}</b><Meter p={credit.left / credit.amount} /><small>left of {usd(credit.amount)}, renews {new Date(credit.resets).toLocaleDateString([], { day: 'numeric', month: 'long' })}</small></> : <p>Not counted yet. Tell the studio what you have, below.</p>}</div></section>
       <section className="gauge"><img src={pic('layers')} alt="" /><div><small>Reread from the cache</small><b>{seen ? `${Math.round((t.read / seen) * 100)}%` : '0%'}</b><small>{num(t.read)} of {num(seen)} tokens, at a tenth of the price or less</small></div></section></div>
+    <Allowances />
     <section className="page wide"><header><h2>{usd(t.cost)} in {days} days</h2><small>{plural(t.turns, 'message')}{est > 0.005 && `. ${usd(est)} of it is estimated, from work that was cut short`}</small><span className="gap" /><Quiet onClick={() => setTable(!table)}>{table ? 'Show the chart' : 'Show as a table'}</Quiet></header>
       {table ? <div className="scroll"><table className="nums"><thead><tr><th>Day</th><th>Model</th><th>Spent</th></tr></thead><tbody>{[...r.days].reverse().map((d: any, i: number) => <tr key={i}><td>{d.day}</td><td>{modelName(d.model)}</td><td>${d.cost.toFixed(4)}</td></tr>)}</tbody></table></div> : t.turns ? <Days rows={r.days} days={+days} limit={s.limits.daily} /> : <Word>Nothing has been spent in this time.</Word>}</section>
     <div className="spread"><div><section className="page"><header><h2>By project</h2></header>{r.projects.length ? <Bars rows={r.projects.map((p: any) => ({ name: name(p.k), v: p.cost, note: plural(p.turns, 'message') }))} /> : <Word>Nothing yet.</Word>}</section>

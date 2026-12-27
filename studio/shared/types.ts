@@ -43,7 +43,7 @@ export interface Ask {
 export interface Memory {
   id: string; projectId: string | null; category: MemCat; text: string; detail: string; status: 'confirmed' | 'inferred' | 'disabled'; confidence: number; sourceKind: string; sourceRef: string; sourceLabel: string; created: number; updated: number; uses: number; usedAt: number; quote: string;
 }
-export type MemCat = 'personal' | 'project' | 'technical' | 'artistic' | 'reference' | 'solution' | 'objective' | 'rejected';
+export type MemCat = 'personal' | 'project' | 'technical' | 'artistic' | 'reference' | 'solution' | 'objective' | 'rejected' | 'lesson';
 export interface Idea { id: string; projectId: string; title: string; body: string; status: 'inbox' | 'saved' | 'queued' | 'applied' | 'dropped'; convId: string | null; taskId: string | null; refs: string[]; by: 'you' | 'claude'; created: number; updated: number }
 export interface Task { id: string; projectId: string; ideaId: string | null; title: string; body: string; status: 'queued' | 'checkpoint' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'; pos: number; convId: string | null; result: string; cost: number; created: number; started: number; finished: number; tier: Tier | 'auto' }
 export interface Ref { id: string; projectId: string | null; kind: 'image' | 'video' | 'web' | 'doc' | 'model' | 'blend' | 'audio'; title: string; source: string; file: string; thumb: string; hash: string; w: number; h: number; palette: string[]; tags: string[]; license: string; notes: string; collection: string; studies: Record<string, any>; created: number }
@@ -59,6 +59,7 @@ export interface Account { id: string; name: string; kind: 'env' | 'login' | 'ke
 export interface Checkpoint { id: string; projectId: string; convId: string | null; ts: number; label: string; commit: string; files: number }
 export interface Estimate { model: string; tier: Tier; effort: Effort; low: number; high: number; ctx: number; reasons: string[]; blocked?: string; warn?: string; plan?: boolean; switching?: string }
 export interface Settings {
+  hands?: Partial<import('./hands').HandsPrefs>;
   setup: boolean; account: string; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string; account: string };
   background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[]; light: 'auto' | 'day' | 'night'; proof: boolean; room: string[]; opening: 'stay' | 'brief' | 'off'; openProjects: boolean;
 }

@@ -1,4 +1,4 @@
-import fs from 'node:fs'; import zlib from 'node:zlib';
+import fs from 'node:fs'; import zlib from 'node:zlib'; import type { Pix } from '../shared/inspect'; export { study, type Pix } from '../shared/inspect';
 /** Reads what a picture is from its first bytes; .png, .tga and .psd can also be opened whole here, without a window. */
 export interface Head { type: string; w: number; h: number; bits: number; mode: string; alpha: boolean; frames: number }
 const u16 = (b: Buffer, o: number) => b.readUInt16LE(o), s4 = (b: Buffer, o: number) => b.toString('latin1', o, o + 4);
@@ -20,7 +20,6 @@ export function picHead(b: Buffer, name = ''): Head | null {
   if (/\.tga$/i.test(name) && [1, 2, 3, 9, 10, 11].includes(b[2])) return H('TGA', u16(b, 12), u16(b, 14), 8, b[16] === 8 ? (b[1] ? 'Indexed colours' : 'Grey') : b[16] === 32 ? 'RGB with alpha' : 'RGB', b[16] === 32);
   if (/\.tiff?$/i.test(name) && /^(II|MM)/.test(s4(b, 0))) return H('TIFF', 0, 0); return null;
 }
-export interface Pix { w: number; h: number; d: Uint8Array }
 /** A whole .png as red, green, blue, alpha. Interlaced and 16-bit ones are left to the window. */
 export function readPng(b: Buffer): Pix | null {
   if (b.length < 45 || b.readUInt32BE(0) !== 0x89504e47) return null; const w = b.readUInt32BE(16), h = b.readUInt32BE(20), bits = b[24], c = b[25]; if (bits > 8 || b[28] || w * h > 36e6 || !w || !h) return null; const n = [1, 0, 3, 1, 2, 0, 4][c]; if (!n || (bits < 8 && c !== 3 && c !== 0)) return null;
@@ -46,11 +45,5 @@ export function readPsd(b: Buffer): { pix: Pix | null; layers: number } {
   const ch = b.readUInt16BE(12), h = b.readUInt32BE(14), w = b.readUInt32BE(18), bits = b.readUInt16BE(22), m = b.readUInt16BE(24); let o = 26; o += 4 + b.readUInt32BE(o); o += 4 + b.readUInt32BE(o); const ll = b.readUInt32BE(o), layers = ll > 6 ? Math.abs(b.readInt16BE(o + 8)) : 0; o += 4 + ll; if (bits !== 8 || (m !== 3 && m !== 1) || w * h > 36e6 || o + 2 > b.length) return { pix: null, layers };
   const how = b.readUInt16BE(o), use = Math.min(ch, m === 3 ? 4 : 1), out = new Uint8Array(w * h * 4).fill(255); o += 2; let lens: number[] = []; if (how === 1) { for (let i = 0; i < ch * h; i++) lens.push(b.readUInt16BE(o + i * 2)); o += ch * h * 2; } else if (how) return { pix: null, layers };
   for (let c = 0; c < use; c++) for (let y = 0; y < h; y++) { const at = (x: number, v: number) => { if (x >= w) return; const i = (y * w + x) * 4; if (m === 1) out[i] = out[i + 1] = out[i + 2] = v; else out[i + c] = v; }; if (how === 0) { for (let x = 0; x < w; x++) at(x, b[o + x]); o += w; continue; } const end = o + lens[c * h + y]; let x = 0; while (o < end) { const n = b.readInt8(o++); if (n >= 0) { for (let i = 0; i <= n; i++) at(x++, b[o++]); } else if (n !== -128) { const v = b[o++]; for (let i = 0; i < 1 - n; i++) at(x++, v); } } o = end; } return { pix: { w, h, d: out }, layers };
-}
-/** Colours, transparency and greyness, from a grid of up to 40,000 points. */
-export function study(p: Pix) {
-  const step = Math.max(1, Math.floor(Math.sqrt((p.w * p.h) / 40000))); let n = 0, clear = 0, soft = 0, grey = 0; const bins = new Map<number, [number, number, number, number]>();
-  for (let y = 0; y < p.h; y += step) for (let x = 0; x < p.w; x += step) { const i = (y * p.w + x) * 4, r = p.d[i], g = p.d[i + 1], b = p.d[i + 2], a = p.d[i + 3]; n++; if (a < 8) { clear++; grey++; continue; } if (a < 248) soft++; if (Math.abs(r - g) < 5 && Math.abs(g - b) < 5) grey++; const k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5), v = bins.get(k) || [0, 0, 0, 0]; v[0]++; v[1] += r; v[2] += g; v[3] += b; bins.set(k, v); }
-  const cols = [...bins.values()].sort((a, b) => b[0] - a[0]).map(([k, r, g, b]) => [r / k, g / k, b / k]), out: number[][] = []; for (const c of cols) { if (out.length >= 8) break; if (out.every((o) => Math.hypot(o[0] - c[0], o[1] - c[1], o[2] - c[2]) > 34)) out.push(c); } return { clear: clear / n, soft: soft / n, grey: grey / n > .995, palette: out.map((c) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`) };
 }
 export const headOf = (f: string, n = 262144) => { const fd = fs.openSync(f, 'r'); try { const s = fs.fstatSync(fd).size, b = Buffer.alloc(Math.min(n, s)); fs.readSync(fd, b, 0, b.length, 0); return b; } finally { fs.closeSync(fd); } };

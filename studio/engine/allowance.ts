@@ -28,7 +28,7 @@ export class Allowance {
     try {
       const f = (q as any).usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET; if (typeof f !== 'function') return keep({ mute: true, note: 'This version of Claude Code cannot be asked. It shows after a message.' });
       const u: any = await Promise.race([f.call(q, { skipBehaviors: true }), read.then(() => { throw new Error('closed'); }), new Promise((_, no) => { t = setTimeout(() => no(new Error('slow')), SLOW); })]);
-      if (!u?.rate_limits_available) return keep({ note: 'This sign-in does not say how much is left. It shows after a message.' }); if (!u.rate_limits) return keep({ note: 'Claude did not answer just now. This is what was seen last.' });
+      if (!u?.rate_limits_available) return keep({ note: Object.keys(this.d.accounts.get(k)?.used || {}).length ? 'It does not say how much is left just now. This is what was seen last.' : 'This sign-in does not say how much is left. It shows after a message.' }); if (!u.rate_limits) return keep({ note: 'Claude did not answer just now. This is what was seen last.' });
       const { windows, extra } = heard(u.rate_limits, now()); this.d.accounts.tell(k, windows); keep({ extra, at: now() });
     } catch { keep({ note: 'Claude could not be asked just now. This is what was seen last.' }); } finally { clearTimeout(t); end(); ac.abort(); }
   }
