@@ -1,5 +1,5 @@
 [
-{"id": "sofa", "src": "sofa_02", "name": "Buttoned velvet sofa", "jp": "ベルベットのソファ", "kind": "floor", "price": 4800, "scale": 0.82, "line": "Two seats. One raccoon tested it for a week."},
+{"id": "sofa", "src": "sofa_02", "name": "Buttoned velvet sofa", "jp": "ベルベットのソファ", "kind": "floor", "price": 4800, "scale": 0.82, "line": "Two seats. One is mine on Sundays."},
 {"id": "lounge", "src": "mid_century_lounge_chair", "name": "Lounge chair", "jp": "ラウンジチェア", "kind": "floor", "price": 3600, "scale": 0.86, "line": "You will fall asleep in it. I did."},
 {"id": "round_table", "src": "coffee_table_round_01", "name": "Marble coffee table", "jp": "大理石のテーブル", "kind": "floor", "price": 2200, "scale": 0.8, "line": "Fits four plates. Or one very big cake."},
 {"id": "side_table", "src": "side_table_01", "name": "Side table", "jp": "サイドテーブル", "kind": "floor", "price": 1300, "scale": 0.85, "line": "Exactly tea-height."},
@@ -50,7 +50,7 @@
 {"id": "urn", "src": "antique_ceramic_vase_01", "name": "Painted jar", "jp": "染付の壺", "kind": "small", "price": 1900, "scale": 0.72, "line": "Older than both of us."},
 {"id": "shell", "src": "lambis_shell", "name": "Spider shell", "jp": "クモガイ", "kind": "small", "price": 450, "scale": 1.5, "line": "Hold it to your ear. That is the fridge."},
 {"id": "camera", "src": "vintage_video_camera", "name": "Film camera", "jp": "古い撮影機", "kind": "small", "price": 1600, "scale": 1.25, "line": "Someone filmed a wedding with it."},
-{"id": "pillows", "src": "throw_pillows_01", "name": "Throw pillows", "jp": "クッション", "kind": "small", "price": 800, "scale": 0.55, "line": "I have not sat on these. Much."},
+{"id": "pillows", "src": "throw_pillows_01", "name": "Throw pillows", "jp": "クッション", "kind": "small", "price": 800, "scale": 0.55, "line": "Nobody has sat on these. Officially."},
 {"id": "frame2", "src": "standing_picture_frame_02", "name": "White photo stand", "jp": "白い写真立て", "kind": "small", "price": 400, "scale": 1.0, "line": "Put a picture of me in it.", "dye": false, "turn": 206},
 {"id": "basket", "src": "wicker_basket_01", "name": "Bread basket", "jp": "パンかご", "kind": "small", "price": 550, "scale": 0.9, "line": "Fill it. Then call me."},
 {"id": "diya", "src": "brass_diya_lantern", "name": "Brass lantern", "jp": "真鍮のランタン", "kind": "small", "price": 1250, "scale": 0.9, "line": "Throws little stars on the wall.", "keep": "body|lantern$|brass_diya_lantern$"},

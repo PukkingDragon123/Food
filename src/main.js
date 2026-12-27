@@ -81,6 +81,7 @@ async function boot() {
     if (/^(plan|shelf)$/.test(params.get('play'))) return decorate(game, { start: params.get('play') });
     if (params.get('play') in game.visits.by) game.visits.by[params.get('play')].soon = true;                                  // somebody at the door, right away
     if (params.get('play') === '1' || params.get('play') in game.visits.by) return life.live({ first: { cut: true, look: [1.9, 2.9, 1.0] } });
+    if (params.get('play') === 'messy') { life.live({ first: { cut: true, look: [4.4, 0.0, 0.3] } }); return game.messy.enter(); }
     await ses.run(params.get('play')).catch((e) => console.error('step', e)); await life.clear(); return life.live();   // one step, then back on your feet
   }
   loaderDone();

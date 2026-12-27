@@ -1,0 +1,5 @@
+// the furniture of the plan drawer, unpacked so that Blender can read it -> assets_src/messy/raw    node tools/unpack_decor.mjs
+import {NodeIO} from '@gltf-transform/core'; import {ALL_EXTENSIONS} from '@gltf-transform/extensions'; import {MeshoptDecoder,MeshoptEncoder} from 'meshoptimizer'; import fs from 'fs'; import {dequantize} from '@gltf-transform/functions';
+await MeshoptDecoder.ready; const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder}); let T=0; const out='assets_src/messy/raw'; fs.mkdirSync(out,{recursive:true}); const L=[];
+for (const f of fs.readdirSync('public/assets/decor').filter(f=>f.endsWith('.glb'))) { const d=await io.read('public/assets/decor/'+f); let t=0,p=0; d.getRoot().listMeshes().forEach(m=>m.listPrimitives().forEach(q=>{t+=(q.getIndices()?.getCount()||0)/3;p++})); T+=t; L.push(f.slice(0,-4)+':'+(t|0)+'t '+p+'p '+d.getRoot().listTextures().map(t=>t.getSize()?.[0]).join('/')); await d.transform(dequantize()); for (const e of d.getRoot().listExtensionsUsed()) if (/meshopt|quant/i.test(e.extensionName)) e.dispose(); await io.write(`${out}/${f}`,d); }
+
