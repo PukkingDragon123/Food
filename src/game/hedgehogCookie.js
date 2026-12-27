@@ -199,7 +199,7 @@ export async function phaseAlmonds(s) {
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
       if (!nudged && total >= 24) { nudged = true; s.say('Click the tray when they look prickly enough.', 'トゲトゲになったら天板をクリック'); }
-      if (finished) { poll(); res(); }
+      if (finished || cs.every((c) => (c.almonds?.length || 0) >= 36)) { poll(); res(); }       // all of them prickly: no need to say so
     });
   });
   offIn(); live(); trayOff(); meter.set(1, `${cs.length} / ${cs.length}`); meter.remove();

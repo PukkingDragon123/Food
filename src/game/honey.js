@@ -239,7 +239,8 @@ export async function phasePour(s) {
   k.scene.attach(bowlObj);
   h = s.hint('hold to pour', '押したまま流す', () => cellW(order[0]).add(new V3(0, 0.03, 0)), { offset: [30, -20] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let n = 0, tilt = 0.55, pouring = 0, glide = null, want = 0;       // want runs on the clock, the batter follows const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
+  let n = 0, tilt = 0.55, pouring = 0, glide = null, want = 0;       // want runs on the clock, the batter follows
+  const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
   const g0 = s.bowl.grams;
   const tgt = cellW(order[0]);
   await new Promise((res) => {

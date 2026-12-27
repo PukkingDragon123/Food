@@ -40,6 +40,10 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
       const c = s.state.cookies.find((q) => !q.busy && !q.nosed), b = c && new THREE.Box3().setFromObject(c.vol.mesh); if (c) { const m = b.getCenter(new V3());
         if (!c.domed) { await click(scr(m)); await run(1.4); } else { const e = m.clone().setZ(b.max.z - 0.0045).setY(b.min.y + (b.max.y - b.min.y) * 0.5); await path([scr(e), scr(e.clone().add(new V3(0, 0, 0.007))), scr(e.clone().add(new V3(0, 0, 0.014)))], 1.4); await run(0.5); } continue; }
     }
+    if (ph === 'almonds' && s.state.cookies) {                                                       // stroke the back of the balder ones
+      const c = [...s.state.cookies].sort((p, q) => (p.almonds?.length || 0) - (q.almonds?.length || 0))[0], b = new THREE.Box3().setFromObject(c.vol.mesh), m = b.getCenter(new V3()), bk = c.back.clone().applyQuaternion(c.vol.mesh.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize(), sd = new V3(-bk.z, 0, bk.x), R = (b.max.x - b.min.x) * 0.5;
+      const at = (u, v) => scr(m.clone().setY(b.max.y - 0.002 - Math.abs(v) * 0.004).addScaledVector(bk, R * u).addScaledVector(sd, R * v)); await path(Array.from({ length: 26 }, (_, i) => at(0.12 + 0.62 * i / 25, 0.55 * Math.sin(i * 1.25))), 3); await run(0.4); continue;
+    }
     if (/click round/.test(txt)) {                                                                    // pencil rings on the food: the one that faces you best
       let best = null, bd = 0.2; const cam = game.engine.camera; s.k.scene.traverse((o) => { if (o.geometry?.type !== 'RingGeometry' || !o.visible || !o.parent.visible || o.userData.hit) return; const q = o.getWorldPosition(new V3()), n = new V3(0, 0, 1).transformDirection(o.matrixWorld), f = n.dot(cam.position.clone().sub(q).normalize()); if (f > bd) { bd = f; best = [o, q]; } });
       if (best && tries % 5 !== 4) { best[0].userData.hit = tries % 3 === 0; await click(scr(best[1])); await run(1.6); continue; }
