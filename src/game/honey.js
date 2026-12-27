@@ -323,7 +323,7 @@ export async function phaseTrim(s) {
   h.remove();
   // flat across the rim, blade along z, sweeping from the far left to the right
   const rimY = m.localToWorld(new V3(0, M.floor + M.depth + 0.0012, 0)).y;
-  const qK = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2);
+  const qK = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI));   // edge first
   const x0 = -0.085, x1 = 0.085;
   const at = (x) => m.localToWorld(new V3(x, 0, 0)).setY(rimY);
   await arc(knife, { pos: at(x0), quat: qK }, { dur: 0.8, height: 0.08, squash: 0 });

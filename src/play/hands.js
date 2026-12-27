@@ -23,12 +23,13 @@ const FLAT = [[1.0, 2.2, -1.67, -0.92, TABLE_Y], [0.16, 2.34, -3.22, -2.55, 0.85
 const HOLD = {
   Whisk: { bar: [[0.030, 0.031, 0], [0.095, 0.031, 0]], end: [-1, 0, 0], r: 0.0095, tool: 3 }, Spatula: { bar: [[0, 0.006, 0.045], [0, 0.006, 0.125]], end: [0, 0, -1], r: 0.007, tool: 3 },
   Spoon: { bar: [[-0.065, 0.022, 0], [-0.110, 0.022, 0]], end: [1, 0, 0], r: 0.004, tool: 3 }, HoneyDipper: { bar: [[0.080, 0.021, 0], [0.125, 0.021, 0]], end: [-1, 0, 0], r: 0.006, tool: 3 },
-  Knife: { bar: [[0.004, 0, 0.012], [0.050, 0, 0.012]], end: [-1, 0, 0], r: 0.009, thumb: 1, tool: 3 }, Skewer: { pen: [-0.040, 0.0015, 0], end: [1, 0, 0], r: 0.0015, tool: 3 },
+  Knife: { bar: [[-0.138, -0.0015, 0.029], [-0.185, -0.0015, 0.028]], end: [1, 0, 0], r: 0.0105, thumb: 1, tool: 3 }, Skewer: { pen: [-0.040, 0.0015, 0], end: [1, 0, 0], r: 0.0015, tool: 3 },
   Pan: { bar: [[0, 0.034, -0.200], [0, 0.034, -0.250]], end: [0, 0, 1], r: 0.009, tool: 2 }, PipingBag: { bar: [[-0.045, 0.036, 0], [-0.080, 0.036, 0]], end: [1, 0, 0], r: 0.027, tool: 3, helper: 'nozzle' },
   RollingPin: { ends: 0.118, at: [0, 0.016, 0], r: 0.011, tool: 3 }, Basket: { edge: 0.213, tool: 1, left: true },
   Bowl: { wall: 0.052, two: true }, Tray: { edge: 0.012, two: true, tool: 1 }, Board: { edge: 0.010, two: true }, PlateRinka: { edge: 0.018, two: true }, GlassPlate: { edge: 0.016, two: true }, SquarePlate: { edge: 0.008, two: true },
-  Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
+  Steady: { steady: 0.022 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
+const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36, -0.84], [0.62, -0.92], [0.24, -0.95]];
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 
 // how an empty hand works in each step, unless the step says otherwise
@@ -183,6 +184,9 @@ export class Hands {
     this.near = this._around(mid, [it.o]); const dims = [size.x, size.y, size.z].sort((a, b) => a - b), look = this.look;
     const best = (list, make, knobs = null) => { let top = null; for (const x of list) { const T = make(x), c = this._cost(side, T.p, T.q, knobs && this._knobs(T.pose || knobs), look) + (x.bias || 0) + (x.over || 0); if (!top || c < top.c) top = { c, x, T }; } g.c = top.c; return top; };
     if (H.ends) { const ax = v(1, 0, 0).transformDirection(o.matrixWorld), k = Math.sign(ax.dot(B.r) || 1) * side; g.kind = 'bar'; g.H = { bar: [[H.at[0] + H.ends * k, H.at[1], H.at[2]], [H.at[0] + H.ends * k, H.at[1], H.at[2]]], end: [-k, 0, 0], r: H.r }; g.x = { t: 0, thumb: 1, turn: 0, r: H.r }; g.loose = 0.62; return g; }
+    if (H.steady != null) {                                                                             // the other hand keeps it from rolling away: round its end, clear of the blade
+      const from = side3.clone().multiplyScalar(0.85).addScaledVector(B.f, -0.40).addScaledVector(UP, 0.30).normalize(), n = B.f.clone().addScaledVector(from, -from.dot(B.f)).normalize(), T = this._pinched(mid.clone().addScaledVector(side3, H.steady), clamp(dims[1] * 0.86, 0.02, 0.074), n, from, side), inv = _m.copy(o.matrixWorld).invert().clone(); g.kind = 'pinch'; g.pl = T.p.clone().applyMatrix4(inv); g.ql = o.getWorldQuaternion(new Q()).invert().multiply(T.q); g.pose0 = T.pose; return g;
+    }
     if (H.pen && !other) { g.kind = 'pen'; g.H = H; return g; }
     if (H.helper === 'nozzle' && other) { g.kind = 'bar'; g.H = { bar: [H.tip2, H.tip], end: H.end, r: 0.018 }; }
     else if (H.bar) { g.kind = 'bar'; g.H = H; }
@@ -288,25 +292,34 @@ export class Hands {
     for (let n = 0; n < 3; n++) { let worst = 0; want.set(0, 0, 0); for (const [k, r] of K) { const w = v(k.x * hand.side, k.y, k.z).applyQuaternion(q).add(p).add(at), d = this.clear(w, r + 0.001, _hitp); if (d < r) { const dir = w.clone().sub(_hitp); if (dir.lengthSq() < 1e-9) dir.copy(UP); dir.normalize(); if (dir.y < -0.2) dir.copy(UP); const m = r - d; if (m > worst) { worst = m; want.copy(dir).multiplyScalar(m); } } } if (!worst) break; at.add(want); }
     const F = hand.free; F.push = (F.push ||= v()).lerp(at, 1 - Math.exp(-dt * (at.lengthSq() > F.push.lengthSq() ? 30 : 7))); p.add(F.push);
   }
-  /** A hand with nothing to do lies on the table beside the work, fingers draped over whatever is under them. */
+  /** A hand with nothing to do lies on the table beside the work, fingers draped over whatever is under them. Never in the scales or under the bowl: it looks for a free place, or waits in your lap. */
   _rest(hand) {
-    const cam = this.B.cam, side = hand.side, n = _a.set(0.60 * side, -0.58, 0.5).unproject(cam).sub(this.B.at).normalize(), t = (TABLE_Y - this.B.at.y) / n.y, p = this.B.at.clone().addScaledVector(n, t); if (!(t > 0.05 && t < 1.0)) return null; const [x0, x1, z0, z1, h] = FLAT[0]; if (p.x < x0 - 0.25 || p.x > x1 + 0.25 || p.z < z0 || p.z > z1 + 0.35) return null;
-    p.x = clamp(p.x, x0 + 0.06, x1 - 0.06); p.z = clamp(p.z, z0 + 0.1, z1 - 0.045); hand.lay ||= p.clone(); if (hand.lay.distanceTo(p) > 0.09) hand.lay.copy(p); const w = hand.lay.clone().setY(h - this.low + 0.001), q = this._down(w, side, 0.03, 0.22 * side); w.sub(v(0, 0, -0.05 * U).applyQuaternion(q)).setY(h - this.low + 0.001); return { p: w, q, from: POSE.open, to: mix(POSE.relaxed, POSE.closed, 0.2) };
+    const cam = this.B.cam, side = hand.side, L = hand.lay ||= { p: v(), eye: v(), t: -9, ok: false }, eye = _a.set(0.6 * side, -0.58, 0.5).unproject(cam).sub(this.B.at).normalize(); const moved = eye.distanceTo(L.eye) > 0.10 || L.at?.distanceTo(this.B.at) > 0.06;
+    if (moved || this.time - L.t > 0.7) {
+      const was = L.ok && !moved ? this._layAt(hand, L.ndc) : null; L.t = this.time; if (!was) { L.ok = false; L.eye.copy(eye); (L.at ||= v()).copy(this.B.at); for (const n of REST) { const T = this._layAt(hand, n); if (T) { L.ok = true; L.ndc = n; L.T = T; break; } } }
+    }
+    return L.ok ? { p: L.T.p.clone(), q: L.T.q.clone(), from: POSE.open, to: mix(POSE.relaxed, POSE.closed, 0.2) } : null;
+  }
+  _layAt(hand, [nx, ny]) {
+    const side = hand.side, n = v(nx * side, ny, 0.5).unproject(this.B.cam).sub(this.B.at).normalize(), t = (TABLE_Y - this.B.at.y) / n.y; if (!(t > 0.05 && t < 1.0)) return null; const p = this.B.at.clone().addScaledVector(n, t), [x0, x1, z0, z1, h] = FLAT[0]; if (p.x < x0 - 0.25 || p.x > x1 + 0.25 || p.z < z0 || p.z > z1 + 0.35) return null;
+    p.x = clamp(p.x, x0 + 0.06, x1 - 0.06); p.z = clamp(p.z, z0 + 0.1, z1 - 0.045); const w = p.setY(h - this.low + 0.001), q = this._down(w, side, 0.03, 0.22 * side); w.sub(v(0, 0, -0.05 * U).applyQuaternion(q)).setY(h - this.low + 0.001);
+    const near = this._around(w, this.lead ? [this.lead.o] : [], 0.16).filter((s) => s.size.y > 0.017), dough = this.game.session?.sheetPivot, dw = dough?.visible && dough.parent ? dough.getWorldPosition(v()) : null; if (dw && Math.hypot(w.x - dw.x, w.z - dw.z) < 0.125) return null; if (near.length) { const E = this.elbow(w, side), K = [...this._knobs(POSE.relaxed).map(([k, r]) => [v(k.x * side, k.y, k.z).applyQuaternion(q).add(w), r]), ...[0.2, 0.4, 0.6].map((k) => [w.clone().lerp(E, k), 0.034])]; for (const s of near) for (const [k, r] of K) if (s.far(k, r + 0.006) < r + 0.004) return null; }
+    return { p: w, q };
   }
 
   // ---------------------------------------------------------------- every frame
   update(dt) {
     if (!this.pair) return; const { game } = this, { engine: { camera: cam }, walker, input } = game; this.time += dt; { const ph = game.session?.phase, w = this.wish?.phase === ph ? this.wish : null, m = MOOD[ph]; if (ph !== this._ph) { this._ph = ph; if (!w) this.wish = null; } this.mood = w ? w.kind : m?.[0] || null; this.both = w ? w.both : !!m?.[1]; } this.dt = dt; cam.updateMatrixWorld(); this._body(cam); const [R, L] = this.pair, ses = game.session, table = !walker?.on && ses?.phase && this.mood !== 'off' && !document.querySelector('.board, .shop.on, .viewfinder');
-    const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool ? this._under() : null; this.look = null;
+    const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool && !first?.kept ? this._under() : null; this.look = null;
     if (first) { const c = input.locked ? null : this._under(); if (HOLD[first.name]?.tool === 3 && c) this.look = c.p; }
     const lead = first && (HOLD[first.name]?.left ? L : R), Hf = first && (HOLD[first.name] || {}); this.lead = first || null; if (first) { plan.set(lead, { it: first }); if (Hf.two || Hf.ends || Hf.helper || Hf.halves || (!Hf.bar && !Hf.pen && !Hf.left && this._wide(first.o))) plan.set(lead === R ? L : R, { it: first, other: true }); }
     const spare = first ? (lead === R ? L : R) : null, next = spare && !plan.has(spare) && things.find((t) => t !== first && !this._child(t.o, first.o) && !this._wide(t.o) && t.tool < 3); if (next) plan.set(spare, { it: next });
     if (table && !plan.has(L)) { const b = ses.k?.p?.Bowl, w = first ? first.o.getWorldPosition(_a) : hit?.p; if (b?.visible && w && first?.o !== b && first?.tool === 3) { const c = b.getWorldPosition(_b); if (Math.hypot(w.x - c.x, w.z - c.z) < 0.2 && w.y - c.y < 0.36 && w.y > c.y - 0.05) plan.set(L, { it: { o: b, name: 'Bowl' }, other: true }); } }     // steady the bowl
     if (act) { act.t += dt; if (act.t > act.dur) this.acts.shift(); else plan.set(first && lead === R ? L : R, { act }); }
-    if (hit) { const x = hit.p.clone().project(cam).x; if (this.side == null || this.side > 0 && x < -0.30 || this.side < 0 && x > 0.02) this.side = x < -0.30 ? -1 : 1; } const P1 = this.side < 0 && !this.both ? L : R;                    // whatever is on your left is the left hand's
+    if (hit) { const x = hit.p.clone().project(cam).x; if (this.side == null || this.side > 0 && x < -0.20 || this.side < 0 && x > 0.03) this.side = x < -0.20 ? -1 : 1; } const P1 = this.side < 0 && !this.both ? L : R;                    // whatever is on your left is the left hand's
     if (table && hit && !plan.has(P1) && !input.locked) plan.set(P1, { free: hit });
     if (table && !plan.has(L)) plan.set(L, this.both && plan.get(R)?.free ? { free: hit } : { rest: true });
-    if (table && (first || hit) && !plan.has(R)) plan.set(R, { rest: true });
+    if (table && !plan.has(R)) plan.set(R, { rest: true });
 
     if (table && this._job) for (const h of this.pair) { const J = this._job(h.side); if (J) plan.set(h, { free: { job: J, p: J.at, n: UP } }); }
 

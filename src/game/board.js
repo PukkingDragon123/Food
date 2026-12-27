@@ -621,6 +621,8 @@ export async function phaseCut(s) {
   const lay = [[-0.255, -0.055], [-0.255, 0.03], [-0.255, 0.115], [-0.335, -0.055], [-0.335, 0.03], [-0.335, 0.115]];
   const rest = new Map();
   const cutters = recipeCutters(s);
+  // the middle of a cutter is a hole: it still counts as the cutter, until you hold it
+  for (const c of cutters) if (!c.userData.pad) { const pad = c.userData.pad = new THREE.Mesh(new THREE.CircleGeometry(0.031, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false })); pad.position.y = 0.012; pad.userData.pickable = true; c.add(pad); }
   await Promise.all(cutters.map((c, i) => {
     const pos = center.clone().add(new THREE.Vector3(lay[i][0], 0, lay[i][1]));
     pos.y = TABLE_Y + 0.0002;
@@ -630,7 +632,7 @@ export async function phaseCut(s) {
   const hand = { c: null, yaw: 0, busy: false, ghost: null };
   const holdY = () => boardY + (v.top || SHEET) + 0.022;
   const take = (c) => {
-    hand.c = c; hand.yaw = c.rotation.y;
+    hand.c = c; hand.yaw = c.rotation.y; c.userData.pad.layers.disable(0); s.game.hands?.keep(c, 'Cutter');
     s.audio.play('ceramic_clink', { vol: 0.15, rate: 1.6 });
     hand.ghost = guideRibbon(c.userData.cutter.shape);
     hand.ghost.scale.setScalar(c.userData.cutter.scale || CUT_SCALE);
@@ -639,7 +641,7 @@ export async function phaseCut(s) {
   };
   const putBack = (c) => {
     if (hand.ghost) { hand.ghost.removeFromParent(); hand.ghost = null; }
-    hand.c = null;
+    hand.c = null; c.userData.pad.layers.enable(0); s.game.hands?.drop(c);
     arc(c, rest.get(c), { dur: 0.55, height: 0.06, squash: 0.03 }).then(() => s.k.scene.attach(c));
   };
   let hintCut = null;

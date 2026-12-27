@@ -837,9 +837,10 @@ export async function phasePuffCut(s) {
     const h = s.hint('drag left and right to saw', '左右にドラッグして切る', () => c.holder.localToWorld(new V3(0.04, cutY + 0.01, 0)), { offset: [20, -20] });
     const g = s.ov.gesture('back-forth', { anchor: () => c.holder.localToWorld(new V3(0, cutY + 0.02, 0.03)), size: 46 });
     // the knife lies flat, as it rests on the counter: blade along x, handle off to the right
-    const kq = new THREE.Quaternion();
-    const at = (prog, saw) => c.holder.localToWorld(new V3(0.11 + saw * 0.03, cutY - 0.0015, 0.075 - prog * 0.1));
+    const kq = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), Math.PI);
+    const at = (prog, saw) => c.holder.localToWorld(new V3(-0.030 + saw * 0.026, cutY - 0.0015, 0.075 - prog * 0.1));
     await arc(knife, { pos: at(0, 0), quat: c.holder.getWorldQuaternion(new THREE.Quaternion()).multiply(kq) }, { dur: 0.8, height: 0.1, squash: 0 });
+    s.game.hands?.keep(knife, 'Knife'); s.game.hands?.keep(c.holder, 'Steady');
     let prog = 0, saw = 0, lastX = null, dir = 0;
     await new Promise((res) => {
       const off = s.game.engine.add(() => {
@@ -859,7 +860,7 @@ export async function phasePuffCut(s) {
         if (prog >= 1) { off(); res(); }
       });
     });
-    h.remove(); g.remove(); ring.removeFromParent();
+    h.remove(); g.remove(); ring.removeFromParent(); s.game.hands?.drop(knife); s.game.hands?.drop(c.holder);
     await makeLid(s, c, cutY);
     // lid off and set down beside its shell, cut side up
     const lid = c.lid.pivot;

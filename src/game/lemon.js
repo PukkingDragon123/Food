@@ -82,9 +82,9 @@ export async function phaseHalve(s) {
   knife.body.quaternion.identity(); knife.body.position.set(0, 0, 0);
   const top = at.y + H + 0.004;
   let slide = 0, depth = 0;
-  const kpose = () => ({ pos: new V3(at.x + slide, top - depth * (H + 0.004), at.z), quat: yaw(0) });
+  const kpose = () => ({ pos: new V3(at.x + slide, top - depth * (H + 0.004), at.z), quat: yaw(180) });          // handle to your right
   await arc(knife, kpose, { dur: 0.9, height: 0.08, squash: 0 });
-  k.scene.attach(knife);
+  k.scene.attach(knife); s.game.hands?.keep(knife, 'Knife'); s.game.hands?.keep(lemon, 'Steady');
   s.audio.play('butter_knife', { vol: 0.25, rate: 1.3 });
   // a pencil line along the top shows where it goes
   const guide = dashedLine(new V3(at.x - 0.05, top - 0.0035, at.z), new V3(at.x + 0.05, top - 0.0035, at.z));
@@ -96,7 +96,7 @@ export async function phaseHalve(s) {
     const off = s.game.engine.add((dt) => {
       const p = s.input.planeHit(new V3(0, 0, 1), at);
       if (s.input.down && p) {
-        const x = THREE.MathUtils.clamp(p.x - at.x, -0.06, 0.06);
+        const x = THREE.MathUtils.clamp(p.x - at.x, -0.012, 0.06);
         if (lastX !== null) {
           const dx = x - lastX;
           // sawing cuts; pushing straight down through the peel helps a little too
@@ -119,6 +119,7 @@ export async function phaseHalve(s) {
   });
   h.remove(); guide.removeFromParent(); guide.geometry.dispose();
   // through: two halves fall open, cut faces up
+  s.game.hands?.drop(knife); s.game.hands?.drop(lemon);
   const [A, Bc] = await halves;
   s.audio.play('squeeze', { vol: 0.55, rate: 1.1 });
   s.audio.play('wood_tap', { vol: 0.3, rate: 1.2 });
@@ -128,7 +129,7 @@ export async function phaseHalve(s) {
   A.cup.position.set(at.x, cy, at.z - G.cut); A.cup.quaternion.copy(qa);
   Bc.cup.position.set(at.x, cy, at.z + G.cut); Bc.cup.quaternion.copy(qb);
   s.state.cups = [A, Bc];
-  arc(knife, { pos: new V3(at.x + 0.02, top + 0.03, at.z - 0.12), quat: yaw(-8) }, { dur: 0.6, height: 0.02, squash: 0 });
+  arc(knife, { pos: new V3(at.x + 0.02, top + 0.03, at.z - 0.12), quat: yaw(172) }, { dur: 0.6, height: 0.02, squash: 0 });
   await Promise.all([
     arc(A.cup, { pos: new V3(at.x, at.y, at.z - 0.042), quat: yaw(-3) }, { dur: 0.55, height: 0.012, squash: 0.05 }),
     arc(Bc.cup, { pos: new V3(at.x + 0.004, at.y, at.z + 0.042), quat: yaw(3) }, { dur: 0.6, height: 0.012, squash: 0.05 }),
@@ -167,7 +168,7 @@ export async function phaseHollow(s) {
   };
   const rest = mid.clone().add(new V3(0.07, 0.05, 0));
   await arc(spoon, tipPose(rest, Math.PI * 0.9), { dur: 0.8, height: 0.08, squash: 0 });
-  k.scene.attach(spoon);
+  k.scene.attach(spoon); s.game.hands?.keep(spoon, 'Spoon');
   s.audio.play('ceramic_clink', { vol: 0.2, rate: 1.7 });
   let h = s.hint('hold and drag through the flesh', '押したまま果肉をすくう', () => cups[0].cup.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { offset: [20, -40] });
   const meshes = () => cups.map((c) => c.vol.mesh);
@@ -210,7 +211,7 @@ export async function phaseHollow(s) {
     const v = hold.cup.vol;
     const L = v.toLocal(hit.point);
     const n = hit.face ? hit.face.normal.clone() : UP.clone();
-    const dirA = hold.last ? Math.atan2(-(L.z - hold.last.z), L.x - hold.last.x) : 0;
+    const dirA = Math.PI * 0.9 + (hold.last ? 0.4 * Math.sin(Math.atan2(-(L.z - hold.last.z), L.x - hold.last.x) - Math.PI * 0.9) : 0);   // the wrist turns with the stroke; the handle stays yours
     const sp = tipPose(hit.point, dirA, 0.5);
     spoon.position.lerp(sp.pos, 0.5); spoon.quaternion.slerp(sp.quat, 0.5);
     if (hold.last && L.distanceTo(hold.last) < 0.0015) return;
@@ -224,7 +225,7 @@ export async function phaseHollow(s) {
   // after enough, you can call it done; scraping clean finishes the last bits
   const doneOff = k.clickable(k.p.Board, { label: 'scrape the rest', jp: 'のこりをこそげる', lift: 0, onClick: () => { if (left.every((x) => x < 0.6)) finished = true; } });
   await new Promise((res) => { const poll = s.game.engine.add(() => { if (finished && !busy) { poll(); res(); } }); });
-  offIn(); live(); doneOff(); h?.remove();
+  offIn(); live(); doneOff(); h?.remove(); s.game.hands?.drop(spoon);
   s.audio.play('squeeze', { vol: 0.4, rate: 0.9 });
   await Promise.all(cups.map((c) => c.vol.ops([{ op: 'fill', empty: true }])));
   s.state.lemonJuice = scoops;
