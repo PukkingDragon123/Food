@@ -1,0 +1,13 @@
+/** Is everything still there after an update? Run once with the old version and once with the new one, on the same made-up workshop.
+ *  node test/update.mjs before [program.exe]   works a little and writes down what there is
+ *  node test/update.mjs after [program.exe]    opens the same data with the new version and compares */
+import { workshop } from './window.mjs'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
+const [, , when, exe = ''] = process.argv, root = path.join(fs.realpathSync.native(os.tmpdir()), 'crumb-update'), note = path.join(root, 'was.json'); if (when === 'before') { fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root, { recursive: true }); }
+const W = await workshop({ root }), { app, page } = await W.launch(undefined, exe && path.resolve(exe)), api = (m, a) => page.evaluate(([m, a]) => window.studio.call(m, a), [m, a]); let bad = 0;
+try {
+  await page.locator('.app').waitFor({ timeout: 40000 }); if (when === 'before') { for (const n of ['STONE', 'MIMIC']) await api('project.add', { path: path.join(W.games, n) }); await api('settings.set', { setup: true, quality: 'off', limits: { daily: 9 } }); const p = (await api('projects')).find((x) => x.name === 'STONE'); await api('idea.add', { projectId: p.id, title: 'A bell that answers', body: 'Only at night.' }); await api('task.add', { projectId: p.id, title: 'Carve the door', body: 'Slowly.' }); await api('memory.add', { projectId: p.id, kind: 'art', text: 'Warm rim light, never neon.' }).catch(() => {}); }
+  const ps = await api('projects'), p = ps.find((x) => x.name === 'STONE'), now = { projects: ps.map((x) => x.name).sort(), ideas: (await api('ideas', { projectId: p.id })).map((x) => `${x.title}|${x.body}`), tasks: (await api('tasks', { projectId: p.id })).tasks?.map((x) => x.title) || [], daily: (await api('boot')).settings.limits.daily, mon: (await api('shop')).mon };
+  if (when === 'before') { assert.equal(now.projects.length, 2); assert.equal(now.ideas.length, 1); assert.equal(now.daily, 9); fs.writeFileSync(note, JSON.stringify(now)); console.log('written down', JSON.stringify(now)); }
+  else { const was = JSON.parse(fs.readFileSync(note, 'utf8')); assert.deepEqual({ ...now, mon: 0 }, { ...was, mon: 0 }); assert.ok(now.mon >= was.mon, 'mon went missing'); assert.ok(Array.isArray(await api('stacks', { projectId: p.id })), 'the new parts work on the old data'); console.log('everything is still there', JSON.stringify(now)); }
+} catch (e) { bad = 1; console.log('not ok', e.message); }
+await app.close().catch(() => {}); W.buffer?.close(); W.api.close(); process.exit(bad);

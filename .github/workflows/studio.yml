@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: studio-${{ github.ref }}
   cancel-in-progress: true
@@ -39,6 +40,15 @@ jobs:
       - name: Open the packaged studio and use it
         run: node test/ui.mjs --packaged
         timeout-minutes: 14
+      - name: Install the version people have, and work in it a little
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}', HANDED_OUT: '52130330663' }
+        run: |
+          gh run download $env:HANDED_OUT --repo $env:GITHUB_REPOSITORY --name Crumbcraft-Studio-Setup --dir was
+          if ($LASTEXITCODE -ne 0) { Write-Output '::warning::The earlier installer is no longer kept, so the update was not tested'; exit 0 }
+          Start-Process was/Crumbcraft-Studio-Setup.exe -ArgumentList '/S' -Wait
+          node test/update.mjs before "$env:LOCALAPPDATA\Programs\crumbcraft-studio\Crumbcraft Studio.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The earlier version did not work' }
       - name: Install it, as a person would
         shell: pwsh
         run: |
@@ -48,6 +58,7 @@ jobs:
           if (!(Test-Path "$env:LOCALAPPDATA\Programs\crumbcraft-studio\resources\claude\claude.exe")) { throw 'Claude Code is missing' }
           (Get-Item $exe).VersionInfo | Format-List ProductName, FileDescription, ProductVersion
           if (!(Test-Path ([Environment]::GetFolderPath('Desktop') + '\Crumbcraft Studio.lnk'))) { throw 'No shortcut on the desktop' }
+          if (Test-Path was) { node test/update.mjs after $exe; if ($LASTEXITCODE -ne 0) { throw 'Something was lost in the update' } }
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: studio-pictures, path: studio/test/.build/shots, if-no-files-found: ignore }
