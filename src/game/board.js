@@ -89,7 +89,7 @@ function makeSheet(s) {
   const pivot = new THREE.Group();
   pivot.position.copy(center);
   s.k.scene.add(pivot);
-  const v = new DoughVolume([SN, SNY, SN], SH);
+  const v = new DoughVolume([SN, SNY, SN], SH); v.material.side = THREE.DoubleSide; v.material.shadowSide = THREE.BackSide;      // peeled up, the sheet is seen from below
   v.group.position.set(-SHALF, 0, -SHALF);
   pivot.add(v.group);
   v.hm = new Float32Array(HMN * HMN); v.half = SHALF;
@@ -157,16 +157,100 @@ async function turnOut(s) {
   bowl.grams = 0; bowl.parts = {};
 }
 
+// ------------------------------------------------------------------ pinch, pull, rub
+/** Resolves on a press that satisfies test(): the start of something held. */
+const pressOn = (s, test) => new Promise((res) => { const off = s.input.on((t) => { if (t !== 'down') return; const hit = test(); if (hit) { off(); res(hit); } }); });
+const TEAR = 0.046;                                                  // how far a neck of dough stretches before it lets go
+
+/**
+ * Pinch and pull. The dough comes along on a neck that thins and lets go; let go of it too soon and it springs back.
+ * r: the piece as a ball. make(): the piece itself, hidden, { holder, ... }. Resolves as it tears: the piece hangs where the pointer has it.
+ */
+async function tearOff(s, { r = 0.0165, make, first }) {
+  const v = s.sheet, eng = s.game.engine, I = await v.info(), V = I.volume, rest = V - (4 / 3) * Math.PI * r ** 3 * 0.86, col = (I.color || s.state.dough.color).map((c) => Math.round(c));
+  let piece = null;
+  for (let tries = 0; ; tries++) {
+    const hit = await pressOn(s, () => rayHit(s, [v.mesh])); piece ||= make(); first?.(); first = null;
+    s.audio.play('squeeze', { vol: 0.35, rate: 1.25 });
+    const L = toLocal(v, hit.point), out = new THREE.Vector3(L.x - I.centroid[0], 0, L.z - I.centroid[2]), dir = out.lengthSq() > 1e-6 ? out.clone().normalize() : new THREE.Vector3(1, 0, 0);
+    const from = L.clone().addScaledVector(dir, -Math.min(out.length(), r * 0.5)); from.y = Math.max(L.y - r * 0.4, r * 0.72);
+    const lo = r + 0.003, hi = 2 * SHALF - lo, tip = new THREE.Vector3(), reach = (len) => { tip.copy(from).addScaledVector(dir, len); tip.y += r * 0.7 * Math.min(1, len / TEAR); tip.x = clamp(tip.x, lo, hi); tip.z = clamp(tip.z, lo, hi); return tip; };
+    const shape = (len) => {                                           // drawn again from the same start every time, so it stretches and never swells
+      const u = clamp(len / TEAR, 0, 1), D = reach(len).clone().sub(from), X = (D.lengthSq() > 1e-8 ? D.clone() : dir.clone()).normalize(), Z = new THREE.Vector3().crossVectors(X, UP).normalize(), Y = new THREE.Vector3().crossVectors(Z, X), ax = [...X.toArray(), ...Y.toArray(), ...Z.toArray()], n = 8, ops = [{ op: 'back' }], fat = 0.55 + 0.45 * Math.min(1, u * 2.2);
+      for (let i = 0; i <= n; i++) { const t = i / n, p = from.clone().addScaledVector(D, t), rr = r * fat * (i === n ? 0.97 : 0.94 * (1 - 0.86 * Math.pow(u, 0.85) * Math.sin(Math.PI * Math.pow(t, 0.8)))); p.y -= Math.sin(Math.PI * t) * u * 0.005; ops.push({ op: 'ball', c: p.toArray(), r: [Math.max(rr, D.length() / n), rr, rr], ax, color: col, lump: 0.0004, k: 0.005, seed: 7 }); }
+      ops.push({ op: 'conserve', V }); return ops;
+    };
+    v.ops([{ op: 'snap' }]);
+    const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05, rate: 1.25 }); let len = 0, sent = -1;
+    const torn = await new Promise((res) => {
+      const off = eng.add((dt) => {
+        const down = s.input.down, p = down && s.input.planeHit(UP, new THREE.Vector3(0, hit.point.y, 0)), was = len; let want = 0;
+        if (p) { const d = toLocal(v, p).sub(L).setY(0); want = Math.min(d.length(), TEAR * 1.25); if (want > 0.004) dir.lerp(d.normalize(), 1 - Math.exp(-dt * 12)).setY(0).normalize(); }
+        len += (want - len) * (1 - Math.exp(-dt * (down ? 12 : 20))); loop.set(Math.min(0.6, Math.abs(len - was) / Math.max(dt, 1e-3) * 4), 0.05);
+        if (!v.busy && Math.abs(len - sent) > 0.0007) { sent = len; v.ops(shape(len)); }
+        if (len > TEAR || (!down && was > TEAR * 0.6)) { off(); res(true); } else if (!down && len < 0.0012) { off(); res(false); }
+      });
+    });
+    loop.stop(0.1);
+    if (!torn && tries < 2) { v.ops([{ op: 'back', end: true }]); squash(s.sheetPivot, 0.09, 0.4); s.audio.play('squeeze', { vol: 0.2, rate: 1.6 }); continue; }
+    const C = toWorld(v, reach(Math.max(len, TEAR * 0.7)).clone()), q = from.clone().addScaledVector(dir, r * 0.8), a = from.clone().addScaledVector(dir, r * 0.3), b = from.clone().addScaledVector(dir, r * 2); piece = await piece;
+    await v.ops([{ op: 'back', end: true }, { op: 'carve', a: a.toArray(), b: b.toArray(), r: r * 0.8, k: 0.006 }, { op: 'ball', c: q.toArray(), r: [r * 0.75, r * 0.24, r * 0.24], ax: [dir.x, 0, dir.z, 0, 1, 0, -dir.z, 0, dir.x], color: col, lump: 0.0004, k: 0.007, seed: 2 }, { op: 'conserve', V: rest }]);
+    piece.holder.position.copy(C).y -= r * 0.7; piece.holder.visible = true;
+    s.audio.play('squeeze', { vol: 0.5, rate: 1.7 }); s.audio.play('knead', { vol: 0.3, rate: 1.5 }); squash(s.sheetPivot, 0.10, 0.5); s.ov.pointer?.feel('excited', 0.6);
+    piece.heal = (async () => { for (const k of [0.16, 0.24, 0.34, 0.45, 0.5]) await v.ops([{ op: 'round', k }, { op: 'smooth', c: [SHALF, 0.012, SHALF], r: 0.09, s: 0.2 }, { op: 'conserve', V: rest }]); })();
+    return piece;
+  }
+}
+
+/** What you tore off hangs from the pointer, still quivering, until you let go of it. */
+function carry(s, holder) {
+  const pos = holder.position.clone(), y = pos.y + 0.010; let t = 0;
+  return new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      t += dt; const p = s.input.planeHit(UP, new THREE.Vector3(0, y + 0.01, 0)); if (p) { p.y = y; if (p.distanceTo(pos) < 0.5) pos.lerp(p, 1 - Math.exp(-dt * 15)); }
+      const k = 0.24 * Math.exp(-t * 6) * Math.cos(t * 27); holder.position.copy(pos); holder.scale.set(1 - k * 0.5, 1 + k, 1 - k * 0.5);
+      if (!s.input.down) { off(); holder.scale.set(1, 1, 1); res(); }
+    });
+  });
+}
+
+/** Something worked through a lump by rubbing it about: streaks first, then none. Only held, it still turns under you, slower. */
+async function workIn(s, vol, pivot, { color, R, need = 0.5, seed = 3, flat, clean = false, first }) {
+  const V = (await vol.info()).volume, home = pivot.position.clone(), mid = vol.half ?? SHALF, acc = new THREE.Vector3(), last = new THREE.Vector3(), sway = new THREE.Vector3(); let q = 0, sent = 0, on = false, was = false, beat = 0, washed = !clean;
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05, rate: 1.1 });
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const down = s.input.down; if (down && !was) { const hit = rayHit(s, [vol.mesh]); on = !!hit; if (hit) { last.copy(hit.point); first?.(); first = null; s.audio.play('knead', { vol: 0.45, rate: 1.1 }); } } was = down;
+      const p = on && down && s.input.planeHit(UP, new THREE.Vector3(0, home.y + R * 0.7, 0)); sway.set(0, 0, 0);
+      if (p) {
+        const d = p.clone().sub(last).setY(0), l = Math.min(0.02, d.length()); last.copy(p); acc.add(d); q = Math.min(1, q + dt * 0.28 + l / need); loop.set(Math.min(0.7, 0.12 + l / Math.max(dt, 1e-3) * 1.6), 0.06);
+        sway.copy(p).sub(home).setY(0).clampLength(0, R * 0.6).multiplyScalar(0.3); pivot.rotation.y += dt * 0.7 + l * 9;
+        if (!vol.busy) {
+          const at = toLocal(vol, p), c = new THREE.Vector3(at.x - mid, 0, at.z - mid).clampLength(0, R * 0.55), D = dirLocal(vol, acc).setY(0).clampLength(0, R * 0.34), ops = [{ op: 'smudge', c: [mid + c.x, R * 0.62, mid + c.z], r: R * 0.95, delta: [D.x, 0, D.z], mix: 0.22 }, { op: 'press', c: [mid + c.x, 0, mid + c.z], r: R * 0.7, amt: 0.05, floor: 0 }];
+          if (!washed && q > 0.4) { washed = true; ops.push({ op: 'regather', c: [mid, 0, mid], lump: R * 0.05 }); }      // the powder on the outside is inside now
+          if (q - sent > 0.05) { ops.push({ op: 'tint', color, t: q, seed }); sent = q; } if (++beat % 2 === 0) ops.push({ op: 'round', k: 0.24, flat }, { op: 'conserve', V }); acc.set(0, 0, 0); vol.ops(ops);
+        }
+      } else loop.set(0, 0.1);
+      pivot.position.lerp(sway.add(home), 1 - Math.exp(-dt * 14));
+      if (q >= 1) { off(); res(); }
+    });
+  });
+  loop.stop(0.2); s.audio.play('knead', { vol: 0.5, rate: 1.2 });
+  tween(0.2, () => pivot.position.lerp(home, 0.4)).then(() => pivot.position.copy(home));
+  await vol.ops([{ op: 'tint', color, t: 1, seed }, { op: 'tint', color, t: 1, seed: seed + 9 }, { op: 'round', k: 0.35, flat }, { op: 'smooth', c: [mid, R * 0.6, mid], r: R * 2, s: 0.25 }, { op: 'conserve', V }]);
+  squash(pivot, 0.16, 0.45);
+}
+
 // ------------------------------------------------------------------ knead
 /** One knead: press with the heel of the hand and push away; on release the far half folds back over. */
-async function kneadCycle(s, i, dial) {
+async function kneadCycle(s, i, dial, N) {
   const mid = [0.080, 0.092, 0.070, 0.098, 0.084][i % 5], tight = i * 0.0008; dial?.zone([['good', mid - 0.028, mid + 0.028], ['best', mid - 0.012 + tight, mid + 0.012 - tight]]);
   const v = s.sheet, pv = s.sheetPivot;
   const at = () => pv.position.clone().add(new THREE.Vector3(0, (v.top || 0.03) + 0.01, 0.03));
   const g = i < 2 ? s.ov.gesture('drag-up', { anchor: at, size: 42 }) : null;
   const h = i === 0 ? s.hint('press, push away', '押して、向こうへ', () => pv.position.clone().add(new THREE.Vector3(0.09, 0.05, 0)), { offset: [24, -30] }) : null;
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let pushed = 0, pressT = 0;
+  let pushed = 0, pressT = 0, gave = false;
   const last = new THREE.Vector3(), acc = new THREE.Vector3();
   await new Promise((res) => {
     let was = false, on = false;
@@ -179,7 +263,7 @@ async function kneadCycle(s, i, dial) {
       }
       if (!down && was && on) {
         on = false;
-        if (pushed > 0.03) { off(); res(); if (dial) { const how = dial.read(pushed); dial.p = Math.min(1, (i + 1) / 5); dial.cheer(how || (pushed > mid ? 'oops' : 'soft')); if (how === 'best') dial.best = (dial.best || 0) + 1; } return; }
+        if (pushed > 0.03) { off(); res(); if (dial) { const how = dial.read(pushed); dial.p = Math.min(1, (i + 1) / N); dial.cheer(how || (pushed > mid ? 'oops' : 'soft')); if (how === 'best') dial.best = (dial.best || 0) + 1; } return; }
       }
       was = down;
       if (!down || !on) { loop.set(0, 0.1); return; }
@@ -187,7 +271,8 @@ async function kneadCycle(s, i, dial) {
       if (!p) return;
       const d = p.clone().sub(last); d.y = 0;
       if (-d.z > 0) pushed += -d.z;                 // only pushing away stretches the dough
-      dial?.set(pushed, (i + Math.min(1, pushed / mid) * 0.6) / 5);
+      if (!gave && pushed > mid - 0.012) { gave = true; s.audio.play('squeeze', { vol: 0.32, rate: 1.15 }); squash(pv, 0.05, 0.3); }      // far enough: it gives under your palm
+      dial?.set(pushed, (i + Math.min(1, pushed / mid) * 0.6) / N);
       acc.add(d); last.copy(p); pressT += dt;
       loop.set(Math.min(0.8, d.length() / Math.max(dt, 1e-3) * 2.5), 0.05);
       if (!v.busy) {
@@ -223,16 +308,12 @@ async function foldOver(s) {
   const [cx, , cz] = info.centroid;
   const n = dirLocal(v, new THREE.Vector3(0, 0, -1)); n.y = 0; n.normalize();   // the far half comes up and over toward you
   const top = Math.max(0.008, info.top * 0.9);
-  // two hands take the far edge, bring it up and over and press it down
-  const H = s.game.hands, mid = toWorld(v, new THREE.Vector3(cx, top, cz)), R = halfWidth(v) * 0.85; let want = 0.3, th = 0.3;
-  const fold = H?.job((side) => { if (side > 0) th += (want - th) * Math.min(1, H.dt * 11); return { at: new THREE.Vector3(mid.x + side * 0.040, mid.y + Math.sin(th) * R * 0.9 + 0.004, mid.z - Math.cos(th) * R), kind: 'palm', press: 1, dip: 0.15 - Math.sin(th) * 0.35, pose: th < 2.4 ? H.POSE.cradle : undefined }; });
   await v.ops([{ op: 'foldBegin' }], { nomesh: true });
   s.audio.play('cloth', { vol: 0.25, rate: 0.75 });
-  for (const th of [0.55, 1.15, 1.75, 2.35, 2.85, Math.PI]) { want = th; await v.ops([{ op: 'foldStep', f: [cx, cz], n: [n.x, n.z], top, theta: th }]); }
+  for (const th of [0.55, 1.15, 1.75, 2.35, 2.85, Math.PI]) { await v.ops([{ op: 'foldStep', f: [cx, cz], n: [n.x, n.z], top, theta: th }]); }
   await v.ops([{ op: 'foldEnd' }, { op: 'knead', absorb: 0.45, diffuse: 0.3 }, { op: 'smooth', c: [cx, top, cz], r: 0.09, s: 0.22 }, { op: 'round', k: 0.34 }, ...(v.V0 ? [{ op: 'conserve', V: v.V0 }] : [])]);
   s.audio.play('knead', { vol: 0.75, rate: 0.85 });
   s.bowl._spawnDust(toWorld(v, new THREE.Vector3(cx, top * 0.6, cz)), 4, 0.05);
-  fold?.();
 }
 
 /** Slide the dough back to the middle of the board (data shift + visual glide), optionally a quarter turn. */
@@ -241,9 +322,6 @@ async function recenter(s, turn) {
   const info = await v.info();
   const dx = SHALF - info.centroid[0], dz = SHALF - info.centroid[2];
   const jobs = [];
-  // turned with a hand on either side; if the pin is still held, the free one does it
-  const H = s.game.hands, pinUp = s.k.p.RollingPin.position.distanceTo(pv.position) < 0.3; let turned = 0; const at = pv.position, rr = Math.min(0.095, halfWidth(v) + 0.012);
-  const stop = turn && H?.job((side) => { if (pinUp && side > 0) return null; const a = (turned - 0.5) * 1.1; return { at: new THREE.Vector3(at.x + side * Math.cos(a) * rr, at.y + (v.top || 0.02) + 0.004, at.z - side * Math.sin(a) * rr), kind: 'palm', press: 1, dip: 0.05, yaw: -0.10 }; });
   if (Math.hypot(dx, dz) > 0.003) {
     await v.ops([{ op: 'shift', d: [dx, 0, dz] }]);
     const g = v.group;
@@ -253,9 +331,9 @@ async function recenter(s, turn) {
   if (turn) {
     const r0 = pv.rotation.y;
     s.audio.play('cloth', { vol: 0.15, rate: 1.3 });
-    jobs.push(tween(0.5, (e) => { pv.rotation.y = r0 + e * Math.PI / 2; turned = e; }, ease.inOut));
+    jobs.push(tween(0.5, (e) => { pv.rotation.y = r0 + e * Math.PI / 2; }, ease.inOut));
   }
-  await Promise.all(jobs); stop?.();
+  await Promise.all(jobs);
 }
 
 /** Pinch off a little dough, dust it with cocoa and squish it brown: the faces. */
@@ -263,28 +341,19 @@ async function faceDough(s) {
   const v = s.sheet, k = s.k;
   const { center } = boardFrame(s);
   s.game.hands?.use('pinch');
+  s.view(k.frame(s.sheetPivot.position.clone().add(new THREE.Vector3(-0.045, 0.01, 0.018)), { back: 0.25, up: 0.29, fov: 38 }), { duration: 0.9 });
   s.say('Pinch off a little for the faces.', '顔用に少しちぎって');
-  const h = s.hint('pinch off a piece', '少しちぎる', () => s.sheetPivot.position.clone().add(new THREE.Vector3(0.07, 0.04, 0.02)), { offset: [20, -30] });
-  const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
-  h.remove();
-  s.audio.play('squeeze', { vol: 0.35, rate: 1.3 });
-  const pL = toLocal(v, hit.point);
-  const inward = new THREE.Vector3(SHALF - pL.x, 0, SHALF - pL.z).setLength(0.006);
-  const cL = pL.clone().add(inward);
-  const V = (20 / 1.15) * 1e-6, rf = Math.cbrt((V * 3) / (4 * Math.PI) / 0.8);
-  const fp = new THREE.Group();
+  s.ov.keepClear([0, -0.06].map((dx) => () => s.sheetPivot.position.clone().add(new THREE.Vector3(dx, 0.02, 0))));
+  const edge = (dx) => () => s.sheetPivot.position.clone().add(new THREE.Vector3(-0.055 + dx, 0.03, 0.03)), h = s.hint('pinch and pull', 'つまんでひっぱる', edge(0), { offset: [30, 26] }), gp = s.ov.gesture('drag-right', { anchor: edge(-0.03), size: -46 });
+  const V = (20 / 1.15) * 1e-6, rf = Math.cbrt((V * 3) / (4 * Math.PI) / 0.8), color = s.state.dough?.color || [240, 222, 182];
   const dest = center.clone().add(new THREE.Vector3(-0.132, 0, 0.082));
-  fp.position.copy(hit.point);
-  s.k.scene.add(fp);
-  const f = new DoughVolume([FN, FNY, FN], FH);
-  f.group.position.set(-FHALF, 0, -FHALF);
-  fp.add(f.group);
-  const color = s.state.dough?.color || [240, 222, 182];
-  await Promise.all([
-    v.ops([{ op: 'carve', a: [cL.x, cL.y, cL.z], b: [cL.x, cL.y + 0.004, cL.z], r: 0.0165, k: 0.004 }, { op: 'smooth', c: [cL.x, cL.y, cL.z], r: 0.03, s: 0.35 }]),
-    f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: Math.random() * 40 }]),
-  ]);
-  await arc(fp, { pos: dest, quat: new THREE.Quaternion() }, { dur: 0.6, height: 0.07, squash: 0.12 });
+  const make = async () => {
+    const fp = new THREE.Group(), f = new DoughVolume([FN, FNY, FN], FH); fp.visible = false; s.k.scene.add(fp); f.half = FHALF; f.group.position.set(-FHALF, 0, -FHALF); fp.add(f.group);
+    await f.create([{ op: 'ball', c: [FHALF, rf * 0.74, FHALF], r: [rf, rf * 0.8, rf], color, lump: 0.0012, k: 0, flatBottom: 0.0005, seed: Math.random() * 40 }]); return { holder: fp, vol: f };
+  };
+  const { holder: fp, vol: f } = await tearOff(s, { r: 0.0155, make, first: () => { h.remove(); gp.remove(); } });
+  await carry(s, fp);
+  await arc(fp, { pos: dest, quat: new THREE.Quaternion() }, { dur: 0.45, height: 0.045, squash: 0.14 });
   s.audio.play('knead', { vol: 0.35, rate: 1.4 });
   if (s.recipe === 'hedgehog') {            // no cocoa here: plain dough for the little round ears
     s.state.face = { vol: f, pivot: fp, color };
@@ -308,47 +377,32 @@ async function faceDough(s) {
   }
   await arc(tin, tinHome, { dur: 0.7, height: 0.06, squash: 0.04 });
   s.k.scene.attach(tin);
-  // squish it in
-  s.say('Squish until it is all brown.', '茶色になるまでこねて');
-  const hk = s.hint('squish', 'こねる', () => fp.position.clone().add(new THREE.Vector3(0, 0.035, 0)), { offset: [18, -30] });
-  const gk = s.ov.gesture('tap', { anchor: () => fp.position.clone().add(new THREE.Vector3(0, 0.03, 0)), size: 30 });
-  let col = color.slice();
-  const N = 4;
-  for (let i = 0; i < N; i++) {
-    await clickOn(s, () => rayHit(s, [f.mesh]));
-    if (i === 1) gk.remove(); if (i === N - 1) hk.remove();
-    s.audio.play('knead', { vol: 0.45, rate: 1.25 + i * 0.05 });
-    squash(fp, 0.28, 0.45);
-    const t = (i + 1) / N;
-    col = color.map((c, j) => Math.round(c + (COCOA_DOUGH[j] - c) * t));
-    const ops = [{ op: 'press', c: [FHALF, 0, FHALF], r: 0.02, amt: 0.3, floor: 0 }, { op: 'regather', c: [FHALF, 0, FHALF], color: col, lump: 0.0012 }];
-    for (let m = 0; m < N - 1 - i; m++) {
-      const a = Math.random() * 6.28, rr = 0.004 + Math.random() * 0.006;
-      ops.push({ op: 'paintBrush', c: [FHALF + Math.cos(a) * rr, rf * 1.45, FHALF + Math.sin(a) * rr], r: 0.007, paint: [92, 56, 38, 255], strength: 0.75, mat: 3 });
-    }
-    await f.ops(ops);
-  }
+  // rubbed in: streaks first, then brown all through
+  await s.view(k.frame(dest.clone().add(new THREE.Vector3(0.012, 0.012, 0)), { back: 0.155, up: 0.175, fov: 36 }), { duration: 0.8 });
+  s.say('Rub it in until it is all brown.', '茶色になるまでこねて');
+  const on = () => fp.position.clone().add(new THREE.Vector3(0, 0.02, 0)), hk = s.hint('hold and rub', '押しながらこねる', on, { offset: [70, -46] }), gk = s.ov.gesture('circle', { anchor: on, size: 34 });
+  await workIn(s, f, fp, { color: COCOA_DOUGH, R: rf, need: 0.42, flat: 0.62, clean: true, first: () => { hk.remove(); gk.remove(); } });
+  const col = COCOA_DOUGH.slice();
   s.state.face = { vol: f, pivot: fp, color: col };
   s.say('Perfect little cocoa dough.', 'ココア生地のできあがり');
 }
 
 export async function phaseKnead(s) {
   if (!s.sheet) await turnOut(s);
-  await s.view(s.k.frame(boardFrame(s).center.clone().add(new THREE.Vector3(0, 0.01, 0.01)), { back: 0.36, up: 0.40, fov: 40 }), { duration: 0.9 });
-  s.say('Knead. Heel of your hand: push it away, fold it back.', 'こねて。押して、たたむ');
+  const tiny = s.recipe === 'seal', N = tiny ? 3 : 5, zoom = clamp(halfWidth(s.sheet) / 0.034, 1, 1.4); s.game.hands?.use('palm', false);       // two hands over a lump this small would hide all of it
+  await s.view(s.k.frame(boardFrame(s).center.clone().add(new THREE.Vector3(0, 0.01, -0.012)), { back: 0.22 * zoom, up: 0.25 * zoom, fov: 38 }), { duration: 0.9 });
+  s.say(tiny ? 'Knead. Push it away, it folds itself back.' : 'Knead. Heel of your hand: push it away, fold it back.', 'こねて。押して、たたむ');
   const v = s.sheet; v.V0 = (await v.info()).volume;
-  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => boardFrame(s).center, side: -1, gap: 560, frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'], max: 0.15 });
-  for (let i = 0; i < 5; i++) { dial.text(`${i + 1} / 5`); await kneadCycle(s, i, dial); }
-  // gathered up: both hands go round it and tuck it into a smooth cushion
-  { const H = s.game.hands, at = s.sheetPivot.position; let turn = 0, end = 0;
-    const stop = H?.job((side) => { if (side > 0) turn += H.dt; const a = Math.sin(turn * 4.2) * 0.42 * (1 - end), R = halfWidth(v) + 0.016; return { at: new THREE.Vector3(at.x + side * Math.cos(a) * R, at.y + 0.020, at.z + side * Math.sin(a) * R), kind: 'cup', press: 1, yaw: 0.42, dip: 0.12 }; });
-    for (let i = 0; i < 5; i++) { s.audio.play('cloth', { vol: 0.16, rate: 1.0 + i * 0.07 }); await Promise.all([v.ops([{ op: 'round', k: 0.34 + i * 0.06 }, { op: 'smooth', c: [SHALF, 0.015, SHALF], r: 0.1, s: 0.2 }, { op: 'conserve', V: v.V0 }]), wait(0.26)]); }
-    end = 1; stop?.(); }
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => boardFrame(s).center, side: -1, gap: 560, ...(tiny ? { art: 'dish_seal' } : { frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'] }), max: 0.15 });
+  for (let i = 0; i < N; i++) { dial.text(`${i + 1} / ${N}`); await kneadCycle(s, i, dial, N); }
+  // gathered up: it is tucked round and round into a smooth cushion
+  { const pv = s.sheetPivot, r0 = pv.rotation.y; tween(1.5, (e, u) => { pv.rotation.y = r0 + e * Math.PI; const k = Math.sin(u * 19) * 0.03 * (1 - u); pv.scale.set(1 - k, 1 + k, 1 - k); }).then(() => pv.scale.set(1, 1, 1));
+    for (let i = 0; i < 5; i++) { s.audio.play('cloth', { vol: 0.16, rate: 1.0 + i * 0.07 }); await Promise.all([v.ops([{ op: 'round', k: 0.34 + i * 0.06 }, { op: 'smooth', c: [SHALF, 0.015, SHALF], r: 0.1, s: 0.2 }, { op: 'conserve', V: v.V0 }]), wait(0.26)]); } }
   s.audio.play('knead', { vol: 0.6 });
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.22, floor: 0 }, { op: 'smooth', c: [SHALF, 0.01, SHALF], r: 0.1, s: 0.25 }]);
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
   await v.ops([{ op: 'conserve', V: v.V0 }]);
-  dial.set(0, 1); dial.cheer((dial.best || 0) >= 3 ? 'best' : 'good', 96); dial.remove(1100); if (dial.best >= 5) s.game.profile.stat('knead_perfect');
+  dial.set(0, 1); dial.cheer((dial.best || 0) >= N * 0.6 ? 'best' : 'good', 96); dial.remove(1100); if (dial.best >= N) s.game.profile.stat('knead_perfect');
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
   if (s.base !== 'tart') await faceDough(s);
@@ -441,14 +495,14 @@ async function rollOut(s, { quick = false } = {}) {
         if (st.p90 <= sheetT(s) + 0.0008 && st.passes >= (quick ? 1 : 3)) { off(); res(); return; }
         if (st.sinceTurn >= 1) {
           st.sinceTurn = 0; st.turning = true; st.lastU = null; st.axis = null;
-          tween(0.25, (e) => { pin.position.y = st.y + e * 0.03; }, ease.out).then(() => recenter(s, true)).then(() => v.ops([{ op: 'tidy' }, { op: 'conserve', V: V0 }])).then(() => { st.turning = false; st.y = pin.position.y; });
+          tween(0.25, (e) => { pin.position.y = st.y + e * 0.03; }, ease.out).then(() => recenter(s, true)).then(() => v.ops([{ op: 'tidy', r: 6 }, { op: 'conserve', V: V0 }])).then(() => { st.turning = false; st.y = pin.position.y; });
         }
       }
     });
   });
   loop.stop(0.2); meter.set(1); if (!quick) { const c = s.ov.project(center); s.ov.word(combo >= 5 ? 'perfect' : 'done', c.x, c.y - innerHeight * 0.2, 92); s.ov.burst(c.x, c.y, 'star', 8, 170); } meter.remove(900);
   h?.remove(); g?.remove();
-  await v.ops([{ op: 'tidy' }, { op: 'conserve', V: V0 }]);
+  await v.ops([{ op: 'tidy', r: 9 }, { op: 'conserve', V: V0 }]);
   await arc(pin, home, { dur: 0.9, height: 0.14, squash: 0 });
   s.k.scene.attach(pin);
   pin.spin.rotation.x = 0;
@@ -584,6 +638,16 @@ function traySlots(s) {
   return out;
 }
 
+/** A view of the pieces on the tray, however many there are and wherever they lie. tools: the near edge of the table is in it too, with what lies there. */
+function onPieces(s, tools = false) {
+  const b = new THREE.Box3(), at = (q) => () => q.holder.getWorldPosition(new THREE.Vector3()), c = new THREE.Vector3(); for (const q of s.state.cookies) b.expandByPoint(at(q)());
+  b.getCenter(c).setY(TRAY_HOME.pos().y); s.ov.keepClear(s.state.cookies.map(at));
+  const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, row = dz < 0.03, room = 0.142 - (c.z - TRAY_HOME.pos().z);
+  let w = clamp(Math.max(dx + 0.075, (dz + 0.075) * 1.32) / 0.2, 0.8, 1.12); if (tools) w = Math.max(row ? 0.86 : 1.04, 1.12 * w * Math.min(1, room / 0.142)); else if (row) w *= 0.84;
+  c.add(tools ? new THREE.Vector3(0.038 * w, 0, room / 2 - 0.025) : row ? new THREE.Vector3(0, 0, -0.034) : new THREE.Vector3(0.038, 0, 0.02));      // one row goes under the note and over the gauge, right in front of you
+  return s.k.frame(c, { back: 0.195 * w, up: 0.24 * w, fov: 38 });
+}
+
 const TRAY_HOME = { pos: () => B(1.98, 1.49, TABLE_Y), yaw: 1 };
 
 async function trayToTable(s) {
@@ -595,88 +659,136 @@ async function trayToTable(s) {
   s.audio.play('tray', { vol: 0.45 });
 }
 
-/** Cut one cookie at the cutter's current spot; the piece hops onto the next tray slot. */
-async function cutCookie(s, cutter, slot) {
-  const v = s.sheet, pv = s.sheetPivot, tray = s.k.p.Tray;
-  const { top: boardY } = boardFrame(s);
-  const p = cutter.position.clone();
-  const L = toLocal(v, p);
-  const y0 = cutter.position.y;
-  await tween(0.13, (e) => { cutter.position.y = y0 + (boardY - 0.0004 - y0) * e; }, ease.in);
-  s.audio.play('wood_tap', { vol: 0.5, rate: 1.25 });
-  s.audio.play('squeeze', { vol: 0.2, rate: 1.6 });
-  s.rig.shake(0.002);
-  const id = DoughVolume.reserveId();
-  const dims = cutDims(s);
-  const ck = DoughVolume.adopt(id, dims, CH, v.wi);
-  const rel = cutter.rotation.y - pv.rotation.y;
-  const res = await v.ops([{ op: 'cut', shape: cutter.userData.cutter.shape, c: [L.x, L.z], rot: -rel, scale: cutter.userData.cutter.scale || CUT_SCALE, newId: id, dims, h: CH }]);
-  const o = res?.results?.[0]?.origin;
-  if (!o) { ck.dispose(); await tween(0.15, (e) => { cutter.position.y = boardY - 0.0004 + (y0 - boardY) * e; }); return null; }
-  const holder = new THREE.Group();
-  v.group.add(holder);
-  holder.position.set(o[0] + CHALF, o[1], o[2] + CHALF);
-  holder.add(ck.group);
-  ck.group.position.set(-CHALF, 0, -CHALF);
+/** Cut one cookie where the cutter stands. It stays there, in its hole in the sheet, until the scraps are peeled away. */
+async function cutCookie(s, cutter) {
+  const v = s.sheet, pv = s.sheetPivot, L = toLocal(v, cutter.position), id = DoughVolume.reserveId(), dims = cutDims(s), ck = DoughVolume.adopt(id, dims, CH, v.wi), U = cutter.userData.cutter;
+  const rel = cutter.rotation.y - pv.rotation.y, at = cutter.position.clone();
+  const res = await v.ops([{ op: 'cut', shape: U.shape, c: [L.x, L.z], rot: -rel, scale: U.scale || CUT_SCALE, newId: id, dims, h: CH }]), o = res?.results?.[0]?.origin;
+  if (!o || (ck.mesh.geometry.attributes.position?.count || 0) < 50) { ck.dispose(); return null; }
+  const holder = new THREE.Group(); v.group.add(holder);
+  holder.position.set(o[0] + CHALF, o[1], o[2] + CHALF); holder.scale.set(0.985, 1, 0.985);
+  holder.add(ck.group); ck.group.position.set(-CHALF, 0, -CHALF);
   s.k.scene.attach(holder);
-  await tween(0.16, (e) => { cutter.position.y = boardY - 0.0004 + (y0 - boardY + 0.0004) * e; }, ease.out);
-  if (!ck.mesh.geometry.attributes.position || ck.mesh.geometry.attributes.position.count < 50) { ck.dispose(); holder.removeFromParent(); return null; }
-  slot.used = true;
-  const tq = tray.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw((Math.random() - 0.5) * 14));
-  s.audio.play('cloth', { vol: 0.15, rate: 1.5 });
-  await arc(holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq.clone().multiply(new THREE.Quaternion().setFromAxisAngle(UP, rel)) }), { dur: 0.7, height: 0.1, squash: 0.1 });
-  tray.attach(holder);
-  s.audio.play('knead', { vol: 0.2, rate: 1.7 });
-  const cookie = { vol: ck, holder, shape: s.recipe === 'hedgehog' ? 'hedgehog_dome' : cutter.userData.cutter.shape };
-  s.state.cookies.push(cookie);
-  return cookie;
+  const cookie = { vol: ck, holder, shape: s.recipe === 'hedgehog' ? 'hedgehog_dome' : U.shape, rel, cut: { x: at.x, z: at.z, r: reachOf(U), U, yaw: cutter.rotation.y } };
+  s.state.cookies.push(cookie); return cookie;
+}
+/** How much room a cutter needs, on average round its edge. */
+const edgeOf = (U) => (U.edge ||= outline(U.shape, 0.003)), reachOf = (U) => (U.reach ||= edgeOf(U).reduce((a, p, _, l) => a + Math.hypot(p[0], p[1]) / l.length, 0) * (U.scale || CUT_SCALE));
+
+/** The edge of the sheet that lies nearest to you: where you would lift it. */
+const rim = (v) => {
+  const b = new THREE.Box3().setFromObject(v.mesh), x0 = (b.min.x + b.max.x) / 2, p = new THREE.Vector3(x0, b.min.y + 0.006, b.max.z - 0.006), q = new THREE.Vector3(); let best = -1e9;
+  for (let dx = -0.036; dx < 0.037; dx += 0.006) for (let z = b.max.z; z > b.min.z; z -= 0.003) { const L = toLocal(v, q.set(x0 + dx, b.min.y, z)); if (heightAt(v, L.x, L.z) < 0.002) continue; const sc = z - Math.abs(dx) * 0.4; if (sc > best) { best = sc; p.x = x0 + dx; p.z = z - 0.006; } break; }
+  return () => p.clone();
+};
+/** Dough here, or a fingertip away? */
+const doughNear = (v, p) => { const q = new THREE.Vector3(); for (const r of [0, 0.007, 0.014]) for (let i = 0; i < (r ? 8 : 1); i++) { const L = toLocal(v, q.set(p.x + Math.cos(i * 0.785) * r, p.y, p.z + Math.sin(i * 0.785) * r)); if (heightAt(v, L.x, L.z) > 0.002) return true; } return false; };
+
+/**
+ * The scraps come off in one piece: drag them and the sheet curls up behind your fingers, and what you cut stays on the board. Strokes add up.
+ * The curl is a bend of the finished mesh round a cylinder, so nothing waits for the dough worker.
+ */
+async function peelScraps(s, to, grip = null) {
+  const v = s.sheet, pv = s.sheetPivot, eng = s.game.engine, src = v.mesh.geometry, P0 = src.attributes.position.array, N0 = src.attributes.normal.array, g = src.clone(), P = g.attributes.position.array, N = g.attributes.normal.array, D = new THREE.Vector3(), RHO = 0.021, PHI = 2.25;
+  const m = new THREE.Mesh(g, v.material); m.receiveShadow = true; m.frustumCulled = false; m.visible = false; v.group.add(m);
+  // its shadow is thrown from a little behind it, seen from the sun: thin and turned over, it would only shade itself
+  const sun = s.game.apartment?.sun, away = sun ? sun.target.getWorldPosition(new THREE.Vector3()).sub(sun.getWorldPosition(new THREE.Vector3())).normalize() : UP.clone().negate(), sh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }));
+  sh.castShadow = true; sh.frustumCulled = false; sh.position.copy(dirLocal(v, away)).multiplyScalar(0.009); m.add(sh);
+  const near = rim(v), h = grip ? null : s.hint('peel the scraps off', 'まわりをはがす', near, { offset: [70, -8] }), ge = grip ? null : s.ov.gesture('drag-up', { anchor: () => near().add(new THREE.Vector3(0, 0, -0.045)), size: 58 });
+  const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05, rate: 1.45 }), last = new THREE.Vector3(), start = new THREE.Vector3(); let s0 = 0, W = 1, f = 0, want = 0, on = !!grip, was = !!grip, set = false, tick = 0; if (grip) { last.copy(grip); start.copy(grip); }
+  const bend = (f) => {
+    for (let i = 0; i < P.length; i += 3) {
+      const x = P0[i], y = P0[i + 1], z = P0[i + 2], u = x * D.x + z * D.z - s0, a = f - u; if (a <= 0) { P[i] = x; P[i + 1] = y; P[i + 2] = z; N[i] = N0[i]; N[i + 1] = N0[i + 1]; N[i + 2] = N0[i + 2]; continue; }
+      const th = Math.min(a / RHO, PHI), ex = Math.max(0, a - RHO * PHI), sn = Math.sin(th), cs = Math.cos(th), d = f - RHO * sn - ex * cs + sn * y - u, nd = N0[i] * D.x + N0[i + 2] * D.z, ny = N0[i + 1], tn = th < 1.2 ? th : 1.2 + (th - 1.2) * (Math.PI - 1.2) / (PHI - 1.2), cn = Math.cos(tn), nn = Math.sin(tn), k = nd * cn + ny * nn - nd;      // the turned-over side is lit as if it lay flat: raw dough glows, it does not go dark
+      P[i] = x + D.x * d; P[i + 2] = z + D.z * d; P[i + 1] = RHO * (1 - cs) + ex * sn + cs * y; N[i] = N0[i] + D.x * k; N[i + 2] = N0[i + 2] + D.z * k; N[i + 1] = ny * cn - nd * nn;
+    }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
+  };
+  await new Promise((res) => {
+    const off = eng.add((dt) => {
+      const down = s.input.down, p = s.input.planeHit(UP, new THREE.Vector3(0, pv.position.y + 0.01, 0));
+      if (down && !was && p && rayHit(s, [v.mesh, s.k.p.Board.body, ...s.state.cookies.map((c) => c.vol.mesh)])) { on = true; last.copy(p); start.copy(p); }
+      was = down; if (!down) on = false;
+      if (on && p) {
+        if (!set) {                                                    // whichever way you pull, it starts from the edge behind you
+          const d = p.clone().sub(start).setY(0);
+          if (d.length() > 0.007) { D.copy(dirLocal(v, d)).setY(0).normalize(); s0 = 1e9; let s1 = -1e9; for (let i = 0; i < P0.length; i += 3) { const u = P0[i] * D.x + P0[i + 2] * D.z; if (u < s0) s0 = u; if (u > s1) s1 = u; } W = s1 - s0; set = true; h?.remove(); ge?.remove(); m.visible = true; v.mesh.visible = false; s.audio.play('cloth', { vol: 0.3, rate: 0.8 }); last.copy(p); }
+        } else { want = Math.min(W, want + Math.max(0, dirLocal(v, p.clone().sub(last)).dot(D)) * 1.45); last.copy(p); }
+      }
+      if (!set) return;
+      const f0 = f; f += (want - f) * (1 - Math.exp(-dt * 11)); const sp = (f - f0) / Math.max(dt, 1e-3); loop.set(Math.min(0.55, sp * 3), 0.05);
+      if (f > f0 + 1e-5) bend(f); tick += f - f0; if (tick > 0.028) { tick = 0; s.audio.play('squeeze', { vol: 0.10, rate: 1.7 + f * 3 }); }
+      if (f > W * 0.78) { off(); res(); }
+    });
+  });
+  loop.stop(0.15); h?.remove(); ge?.remove(); s.audio.play('cloth', { vol: 0.35, rate: 1.1 });
+  // free: up it goes, and is squashed into a ball on the way
+  const from = pv.position.clone(), f1 = f, ball = v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0024 }]);
+  await tween(0.34, (e) => { bend(f1 + (W * 1.12 - f1) * e); pv.position.lerpVectors(from, to, e * 0.35).y = from.y + 0.075 * e; }, ease.out); await ball; const mid = pv.position.clone(); v.mesh.visible = true; s.audio.play('knead', { vol: 0.5, rate: 1.2 });
+  const c0 = new THREE.Vector3(SHALF, 0.03, SHALF);
+  await tween(0.36, (e) => { pv.position.lerpVectors(mid, to, e).y = mid.y + (to.y - mid.y) * e * e; const k = Math.max(0.02, 1 - e * 2.4); m.scale.setScalar(k); m.position.copy(c0).multiplyScalar(1 - k); m.visible = k > 0.03; const b = Math.min(1, 0.35 + e * 1.3); v.mesh.scale.setScalar(b); v.mesh.position.set(SHALF, 0, SHALF).multiplyScalar(1 - b); }, ease.linear);
+  pv.position.copy(to); v.mesh.scale.setScalar(1); v.mesh.position.set(0, 0, 0); m.removeFromParent(); g.dispose(); sh.material.dispose(); s.audio.play('knead', { vol: 0.6, rate: 0.95 }); squash(pv, 0.22, 0.5);
 }
 
 export async function phaseCut(s) {
-  const k = s.k, v = s.sheet;
+  const k = s.k, v = s.sheet, pv = s.sheetPivot, V3 = THREE.Vector3;
   const { center, top: boardY } = boardFrame(s);
-  await s.view(k.frame(center.clone().add(new THREE.Vector3(0.1, 0, -0.08)), { back: 0.5, up: 0.52, fov: 40 }), { duration: 1.3 });
+  const wide = k.frame(center.clone().add(new V3(0.08, 0, -0.07)), { back: 0.46, up: 0.49, fov: 40 }), close = s.recipe === 'hedgehog' ? k.frame(center.clone().add(new V3(-0.01, 0, 0.018)), { back: 0.23, up: 0.32, fov: 40 }) : k.frame(center.clone().add(new V3(-0.055, 0, 0.030)), { back: 0.26, up: 0.36, fov: 40 }), over = k.frame(center.clone().add(new V3(0, 0.01, -0.005)), { back: 0.29, up: 0.33, fov: 40 });
+  await s.view(wide, { duration: 1.3 });
   if (s.recipe === 'hedgehog') s.say('Round cutter. Same size each, so they bake evenly.', '丸型で。大きさをそろえると焼きむらがない');
   else s.say('Tray. And cutters. Pick a shape.', '天板と型。好きな型をどうぞ');
   await trayToTable(s);
   const slots = traySlots(s);
   // cutters come off the counter and line up beside the board
-  const lay = [[-0.255, -0.055], [-0.255, 0.03], [-0.255, 0.115], [-0.335, -0.055], [-0.335, 0.03], [-0.335, 0.115]];
+  const lay = [[-0.208, -0.075], [-0.208, 0.005], [-0.208, 0.085], [-0.278, -0.075], [-0.278, 0.005], [-0.278, 0.085]];
   const rest = new Map();
   const cutters = recipeCutters(s);
   // the middle of a cutter is a hole: it still counts as the cutter, until you hold it
   for (const c of cutters) if (!c.userData.pad) { const pad = c.userData.pad = new THREE.Mesh(new THREE.CircleGeometry(0.031, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false })); pad.position.y = 0.012; pad.userData.pickable = true; c.add(pad); }
   await Promise.all(cutters.map((c, i) => {
-    const pos = center.clone().add(new THREE.Vector3(lay[i][0], 0, lay[i][1]));
+    const pos = center.clone().add(new V3(lay[i][0], 0, lay[i][1]));
     pos.y = TABLE_Y + 0.0002;
     rest.set(c, { pos, quat: yaw(-8 + i * 5) });
     return wait(i * 0.08).then(() => arc(c, rest.get(c), { dur: 0.75, height: 0.14, squash: 0.04 })).then(() => { s.k.scene.attach(c); s.audio.play('ceramic_clink', { vol: 0.12, rate: 1.8 }); });
   }));
-  const hand = { c: null, yaw: 0, busy: false, ghost: null };
-  const holdY = () => boardY + (v.top || SHEET) + 0.022;
+  const hand = { c: null, yaw: 0, busy: false, ghost: null, open: true, near: false };
+  const holdY = () => boardY + Math.min(0.012, v.top || SHEET) + 0.022;
   const take = (c) => {
+    if (!hand.near) { hand.near = true; s.view(close, { duration: 0.9 }); }
     hand.c = c; hand.yaw = c.rotation.y; c.userData.pad.layers.disable(0); s.game.hands?.keep(c, 'Cutter');
     s.audio.play('ceramic_clink', { vol: 0.15, rate: 1.6 });
-    hand.ghost = guideRibbon(c.userData.cutter.shape);
+    hand.ghost = guideRibbon(c.userData.cutter.shape); hand.ghost.userData.fx = true;
     hand.ghost.scale.setScalar(c.userData.cutter.scale || CUT_SCALE);
     s.k.scene.add(hand.ghost);
-    tween(0.3, (e) => { hand.ghost.material.uniforms.uA.value = e * 0.7; });
   };
   const putBack = (c) => {
     if (hand.ghost) { hand.ghost.removeFromParent(); hand.ghost = null; }
     hand.c = null; c.userData.pad.layers.enable(0); s.game.hands?.drop(c);
     arc(c, rest.get(c), { dur: 0.55, height: 0.06, squash: 0.03 }).then(() => s.k.scene.attach(c));
   };
-  let hintCut = null;
-  const offs = cutters.map((c) => k.clickable(c, { label: c.userData.cutter.en, jp: c.userData.cutter.jp, onClick: () => {
+  // room for one here? Biscuits already cut keep their edges
+  const _e = new V3(), whole = (c) => {      // and hardly any of it hangs over the edge of the sheet
+    const U = c.userData.cutter, pts = edgeOf(U), sc = U.scale || CUT_SCALE, co = Math.cos(c.rotation.y), si = Math.sin(c.rotation.y); let n = 0, m = 0;
+    for (let i = 0; i < pts.length; i += 3) { const [x, z] = pts[i]; m++; const L = toLocal(v, _e.set(c.position.x + (x * co + z * si) * sc, boardY, c.position.z + (z * co - x * si) * sc)); if (heightAt(v, L.x, L.z) > 0.002) n++; }
+    return n >= m * (s.state.cookies.length ? 0.84 : 0.6);
+  };
+  const bites = (c, q) => {                  // would it bite into one that is there already?
+    const U = c.userData.cutter, pts = edgeOf(U), sc = U.scale || CUT_SCALE, sq = q.cut.U.scale || CUT_SCALE, a = c.rotation.y, co = Math.cos(a), si = Math.sin(a), cq = Math.cos(q.cut.yaw), sq2 = Math.sin(q.cut.yaw), dx = c.position.x - q.cut.x, dz = c.position.z - q.cut.z;
+    if (Math.hypot(dx, dz) > (q.cut.r + reachOf(U)) * 1.6) return false; let n = Math.hypot(dx, dz) < q.cut.r * 0.6 ? 9 : 0;
+    for (const [x, z] of pts) { const X = dx + (x * co + z * si) * sc, Z = dz + (z * co - x * si) * sc; if (sd2(q.cut.U.shape, (X * cq - Z * sq2) / sq, (Z * cq + X * sq2) / sq) * sq < -0.0006) n++; }
+    return n > 2;
+  };
+  const free = (c) => whole(c) && !s.state.cookies.some((q) => q.cut && bites(c, q));
+  let hintCut = null, hintPeel = null, grip = null, done = false;
+  const offs = cutters.map((c) => k.clickable(c, { label: c.userData.cutter.en, jp: c.userData.cutter.jp, enabled: () => hand.open, onClick: () => {
     if (hand.busy) return;
     if (hand.c === c) { putBack(c); return; }
     if (hand.c) putBack(hand.c);
     take(c);
-    if (!hintCut) hintCut = s.hint('click to cut · wheel turns', 'クリックで型抜き · ホイールで回転', () => c.position.clone().add(new THREE.Vector3(0.05, 0.03, 0)), { offset: [24, -20], life: 6 });
+    if (!hintCut) hintCut = s.hint('press it through · wheel turns', '押しこむ · ホイールで回転', () => c.position.clone().add(new V3(0.05, 0.03, 0)), { offset: [24, -20], life: 6 });
   } }));
-  let rerolls = 0, done = false; const meter = new Meter(s.ov, { icon: 'i_cutter', beads: slots.length }); meter.count(s.state.cookies.length);
-  const trayOff = k.clickable(k.p.Tray.parts.Tray || k.p.Tray, { label: 'finished cutting', jp: '型抜きおわり', lift: 0, onClick: () => { if (s.state.cookies.length && !hand.busy) done = true; } });
+  const meter = new Meter(s.ov, { icon: 'i_cutter', beads: slots.length });
+  const trayOff = k.clickable(k.p.Tray.parts.Tray || k.p.Tray, { label: 'finished cutting', jp: '型抜きおわり', lift: 0, enabled: () => hand.open && s.state.cookies.length > 0, onClick: () => { if (!hand.busy) done = true; } });
   const offWheel = s.input.on((t, d) => {
     if (t === 'wheel' && hand.c) hand.yaw -= d * 0.22;
     if (t === 'key' && (d === 'r' || d === 'R') && hand.c) hand.yaw -= Math.PI / 8;
@@ -684,59 +796,85 @@ export async function phaseCut(s) {
   const follow = s.game.engine.add((dt) => {
     const c = hand.c;
     if (!c || hand.busy) return;
-    const p = s.input.planeHit(UP, new THREE.Vector3(0, holdY(), 0));
+    const p = s.input.planeHit(UP, new V3(0, holdY(), 0));
     if (!p) return;
     p.x = clamp(p.x, center.x - 0.15, center.x + 0.15); p.z = clamp(p.z, center.z - 0.14, center.z + 0.14);
     c.position.lerp(p, Math.min(1, dt * 18));
     c.position.y += (holdY() - c.position.y) * Math.min(1, dt * 12);
     c.rotation.set(0, c.rotation.y + (hand.yaw - c.rotation.y) * Math.min(1, dt * 14), 0);
     if (hand.ghost) {
-      const L = toLocal(v, c.position);
+      const L = toLocal(v, c.position), a = hand.ghost.material.uniforms.uA;
       hand.ghost.position.set(c.position.x, boardY + Math.max(heightAt(v, L.x, L.z), 0.0005) + 0.0012, c.position.z);
-      hand.ghost.rotation.y = c.rotation.y;
+      hand.ghost.rotation.y = c.rotation.y; a.value += ((free(c) ? 0.75 : 0.12) - a.value) * Math.min(1, dt * 12);
       hand.ghost.material.uniforms.uT.value += dt;
     }
   });
-  await new Promise((res) => {
-    const offDown = s.input.on(async (t) => {
-      if (t !== 'up' || done) return;
-      if (s.input.pick()) return;          // a cutter or the tray: their own click handlers decide
-      if (hand.c && !hand.busy) {
-        if (!rayHit(s, [v.mesh, k.p.Board.body])) return;
-        const slot = slots.find((q) => !q.used);
-        if (!slot) return;
-        hand.busy = true;
-        if (hand.ghost) hand.ghost.visible = false;
-        const ck = await cutCookie(s, hand.c, slot);
-        if (hand.ghost) hand.ghost.visible = true;
-        hand.busy = false;
-        if (ck) { meter.count(s.state.cookies.length); const c = s.ov.project(ck.holder.getWorldPosition(new THREE.Vector3())); s.ov.burst(c.x, c.y, 'star', 5, 70); s.ov.pointer?.feel('excited', 0.7); }
-        if (ck && s.state.cookies.length === 1) s.say('Cute. Keep going.', 'かわいい。どんどん');
-        if (!slots.some((q) => !q.used)) { done = true; }
-      } else if (!hand.c && !hand.busy && !s.state.cookies.length) {     // nothing cut yet: the dough is still whole, a cutter comes first
-        const c = cutters[0], h = s.hint('pick a cutter first', '先に型をえらぶ', () => c.position.clone().add(new THREE.Vector3(0.01, 0.03, 0)), { circle: 40, life: 2.6 }); void h;
-      } else if (!hand.c && !hand.busy && rayHit(s, [v.mesh])) {
-        const info = await v.info();
-        if (info.volume < 2.4e-5) { s.say('That is the last of it.', 'それで最後'); return; }
-        hand.busy = true;
-        rerolls++;
-        s.say('Squash the scraps together and roll again.', 'まとめて、もう一回のばす');
-        s.audio.play('knead', { vol: 0.6 });
-        await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0022 }]);
-        await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.05, amt: 0.3, floor: 0 }, { op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.06, amt: 0.2 }]);
-        await rollOut(s, { quick: true });
-        hand.busy = false;
-      }
-      if (done) { offDown(); res(); }
+  // steel on dough: it rests, sinks, gives, and knocks on the wood. Hold on and it stays down for a twist
+  const stamp = async (c) => {
+    hand.busy = true; hand.ghost.visible = false;
+    const y0 = c.position.y, L = toLocal(v, c.position), yD = boardY + Math.max(0.004, heightAt(v, L.x, L.z)), yB = boardY - 0.0004;
+    await tween(0.07, (e) => { c.position.y = y0 + (yD - y0) * e; }, ease.in); s.audio.play('squeeze', { vol: 0.28, rate: 1.35 });
+    const cutting = cutCookie(s, c);
+    await tween(0.14, (e) => { c.position.y = yD + (yB - yD) * e; }, ease.in);
+    s.audio.play('wood_tap', { vol: 0.5, rate: 1.25 }); s.rig.shake(0.002); squash(pv, 0.035, 0.3);
+    const ck = await cutting, r0 = c.rotation.y; let t = 0;
+    while (s.input.down) { await wait(0.016); t += 0.016; c.rotation.y = r0 + Math.sin(t * 16) * 0.045 * Math.min(1, t * 4); }
+    if (ck) {
+      squash(ck.holder, 0.10, 0.4).then(() => { if (ck.cut) ck.holder.scale.set(0.985, 1, 0.985); }); const n = s.state.cookies.length, q = s.ov.project(ck.holder.getWorldPosition(new V3())); meter.count(n); s.audio.play('knead', { vol: 0.16, rate: 1.5 + n * 0.05 }); s.ov.burst(q.x, q.y, 'star', 5, 70); s.ov.pointer?.feel('excited', 0.7);
+      if (n === 1) s.say('Cute. Fit in as many as you can.', 'かわいい。すきまなくね');
+      if (n >= 3) peelHint();
+    }
+    await tween(0.13, (e) => { c.position.y = yB + (y0 - yB) * e; }, ease.out);
+    if (hand.ghost) hand.ghost.visible = true; hand.busy = false; if (s.state.cookies.length >= slots.length) done = true;
+  };
+  /** Cut until you say so, or the tray would be full. */
+  const peelHint = () => { hintPeel ||= s.hint('done? peel the edge off', 'できたら、ふちをはがす', rim(v), { offset: [96, -64] }); };
+  const cutting = () => new Promise((res) => {
+    done = false; grip = null; hand.open = true;
+    const offDown = s.input.on((t) => {
+      if (t !== 'down' || done || hand.busy || s.input.pick() || !rayHit(s, [v.mesh, k.p.Board.body, ...s.state.cookies.map((c) => c.vol.mesh)])) return;          // a cutter or the tray: their own click handlers decide
+      if (!hand.c && !s.state.cookies.some((c) => c.cut)) { s.hint('pick a cutter first', '先に型をえらぶ', () => cutters[0].position.clone().add(new V3(0.01, 0.03, 0)), { circle: 40, life: 2.6 }); return; }     // no room for a biscuit there: that is an edge to take hold of
+      const p = s.input.planeHit(UP, new V3(0, boardY + 0.01, 0)), n = s.state.cookies.filter((c) => c.cut).length;
+      if (hand.c && free(hand.c)) stamp(hand.c); else if (n && p && doughNear(v, p)) { grip = p; if (n > 1 || hand.c) peelHint(); } else { s.ov.pointer?.feel('confused', 0.6); s.audio.play('ceramic_clink', { vol: 0.12, rate: 1.3 }); }
     });
-    const poll = s.game.engine.add(() => { if (done && !hand.busy) { poll(); offDown(); res(); } });
+    const poll = s.game.engine.add(() => {
+      if (grip && !done) { if (!s.input.down) { grip = null; s.ov.pointer?.feel('confused', 0.6); s.audio.play('ceramic_clink', { vol: 0.12, rate: 1.3 }); } else { const p = s.input.planeHit(UP, new V3(0, boardY + 0.01, 0)); if (p && p.distanceTo(grip) > 0.012) done = true; } }
+      if (done && !hand.busy) { poll(); offDown(); hand.open = false; res(); }
+    });
   });
+  /** Off the board one after another, each onto its own place. */
+  const trayUp = async () => {
+    const tray = k.p.Tray, jobs = []; let i = 0;
+    for (const c of s.state.cookies.filter((q) => q.cut)) {
+      const slot = [7, 6, 8, 4, 3, 5, 1, 0, 2].map((q) => slots[q]).find((q) => !q.used), n = i++; if (!slot) break; slot.used = true; c.cut = null; c.holder.scale.set(1, 1, 1);
+      const tq = tray.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw((Math.random() - 0.5) * 14)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, c.rel));
+      s.audio.play('cloth', { vol: 0.12, rate: 1.4 + n * 0.05 });
+      jobs.push(arc(c.holder, () => ({ pos: tray.localToWorld(slot.local.clone()), quat: tq }), { dur: 0.55, height: 0.09, squash: 0.12, onLand: () => s.audio.play('knead', { vol: 0.22, rate: 1.4 + n * 0.07 }) }).then(() => tray.attach(c.holder)));
+      await wait(0.12);
+    }
+    await Promise.all(jobs);
+  };
+  const side = center.clone().add(new V3(0.128, 0, -0.082));
+  for (;;) {
+    await cutting(); hintCut?.remove(); hintPeel?.remove(); hintPeel = null; if (hand.c) putBack(hand.c);
+    if (!grip) s.view(over, { duration: 0.8 }); s.game.hands?.use('off');
+    await peelScraps(s, side, grip); s.game.hands?.use();
+    s.view(wide, { duration: 0.8 }); await trayUp();
+    const left = slots.filter((q) => !q.used).length, I = left > 2 && await v.info(); if (!I || I.volume < 4.2e-5) break;
+    // enough scraps for a few more, if you like
+    await arc(pv, { pos: center, quat: new THREE.Quaternion() }, { dur: 0.5, height: 0.05, squash: 0.12 }); s.audio.play('knead', { vol: 0.4 });
+    const hr = s.hint('roll the scraps again', 'もう一回のばす', () => pv.position.clone().add(new V3(0.02, 0.05, 0)), { offset: [30, -40] }), hd = s.hint('or done', 'これでおわり', () => k.p.Tray.getWorldPosition(new V3()).add(new V3(-0.06, 0.02, 0.05)), { offset: [-20, 30] });
+    done = false; hand.open = true;
+    const again = await new Promise((res) => { const fin = (r) => { o(); p(); res(r); }, o = s.input.on((t) => { if (t === 'down' && !s.input.pick() && rayHit(s, [v.mesh])) fin(true); }), p = s.game.engine.add(() => { if (done) fin(false); }); });
+    hand.open = false; hr.remove(); hd.remove(); if (!again) break;
+    s.audio.play('knead', { vol: 0.6 }); s.view(close, { duration: 0.8 });
+    await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.05, amt: 0.3, floor: 0 }, { op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.06, amt: 0.2 }]);
+    await rollOut(s, { quick: true });
+  }
   meter.remove(); offs.forEach((f) => f()); trayOff(); offWheel(); follow();
-  hintCut?.remove();
-  if (hand.c) putBack(hand.c);
   s.say(s.state.cookies.length >= 9 ? 'Tray is full. Lovely.' : 'That will do.', s.state.cookies.length >= 9 ? '天板いっぱい' : 'じゅうぶん');
   s.game.profile.stat('cookies_cut', s.state.cookies.length);
-  await wait(0.5);
+  await wait(0.3);
   // cutters go home to the counter
   cutters.forEach((c, i) => {
     const spots = [[1.5, 2.72], [1.39, 2.70], [1.29, 2.71], [1.42, 2.81], [1.31, 2.82], [1.21, 2.77]];
@@ -788,14 +926,14 @@ function decorate(cookie, mode, hit, size, color, plainColor, prev) {
 export async function phaseDecorate(s) {
   const k = s.k, tray = k.p.Tray;
   const tc = tray.getWorldPosition(new THREE.Vector3());
-  await s.view(k.frame(tc.clone().add(new THREE.Vector3(0, 0.0, 0.01)), { back: 0.2, up: 0.3, fov: 38 }), { duration: 1.3 });
+  await s.view(onPieces(s, true), { duration: 1.3 });
   s.game.engine.focus(0.36, 0.12, 1.4);
   const hh = s.recipe === 'hedgehog';
   if (s.recipe === 'seal') s.say('Cocoa paste. Two sleepy little lines for eyes, a dot for the nose. Tiny.', 'ココアで、ねむい目と鼻。ちいさくね');
   else if (hh) s.say('Ears from the plain dough. Chocolate for eyes and the nose tip.', '耳はプレーン生地、目と鼻はチョコで');
   else s.say('Faces. Make them yours.', '顔をつけて。自由にね');
   // tool spots along the near edge of the tray
-  const near = (dx, dz = 0.145) => tray.localToWorld(new THREE.Vector3(dx, 0, dz)).setY(TABLE_Y + 0.0002);
+  const near = (dx, dz = 0.142) => tray.localToWorld(new THREE.Vector3(dx, 0, dz)).setY(TABLE_Y + 0.0002);
   const tools = [];
   const face = s.state.face;
   if (face) { tools.push({ mode: hh ? 'plain' : 'face', obj: face.pivot, pick: () => [face.vol.mesh] }); arc(face.pivot, { pos: near(-0.1), quat: new THREE.Quaternion() }, { dur: 0.8, height: 0.12, squash: 0.1 }).then(() => k.scene.attach(face.pivot)); }
@@ -818,33 +956,33 @@ export async function phaseDecorate(s) {
     cur.tool = t;
     s.audio.play('cloth', { vol: 0.12, rate: 1.5 });
     toolHint?.remove();
-    const T = TOOLS[t.mode];
-    toolHint = s.hint(T.hint, T.hjp, () => t.obj.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { offset: [-60, -36], life: 4.5 });
+    const T = { ...TOOLS[t.mode], ...(hh && t.mode === 'plain' ? { hint: 'two little ears', hjp: '小さな耳をふたつ' } : hh && t.mode === 'chips' ? { hint: 'eyes and a nose', hjp: '目と鼻' } : {}) };
+    toolHint = s.hint(T.hint, T.hjp, () => t.obj.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { offset: [44, 46], life: 4.5 });
   };
   tools.forEach(grab);
   if (tools.length) select(tools.find((t) => t.mode === cur.mode) || tools[0]);
-  // live preview of the dot size while holding
-  const ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: 0.35, depthWrite: false }));
-  ghost.visible = false; ghost.renderOrder = 6;
-  k.scene.add(ghost);
+  // what you are about to press on is there in your fingers: a real bead of it, above the spot, growing while you hold
+  const srgb = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace), LOOK = { face: [srgb(face?.color || COCOA_DOUGH), 0.62], plain: [srgb(plainColor), 0.62], chips: [srgb([52, 29, 18]), 0.3], blush: [srgb([240, 146, 146]), 0.95] };
+  const ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshPhysicalMaterial({ roughness: 0.6, clearcoat: 0.2, clearcoatRoughness: 0.5 }));
+  ghost.visible = false; ghost.castShadow = true; k.scene.add(ghost); const bead = { s: 0, h: 0.006, wait: 0 }, _n = new THREE.Vector3(), _up = new THREE.Quaternion();
   const meshes = () => s.state.cookies.map((c) => c.vol.mesh);
   const cookieOf = (mesh) => s.state.cookies.find((c) => c.vol.mesh === mesh);
-  let placed = 0, hold = null, finished = false;
-  const ovenOff = k.clickable(tray.parts.Tray || tray, { label: 'to the oven', jp: 'オーブンへ', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (placed >= 1) finished = true; } });
+  let placed = 0, hold = null, finished = false; const sizeOf = (dt) => cur.mode === 'chips' ? (hh ? 0.0013 : 0.0021) + Math.min(1, dt / 0.9) * 0.001 : cur.mode === 'blush' ? 0.0030 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
+  const ovenOff = k.clickable(tray.parts.Tray || tray, { label: s.recipe === 'seal' ? 'they are done' : 'to the oven', jp: s.recipe === 'seal' ? 'できあがり' : 'オーブンへ', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (placed >= 1) finished = true; } });
   const offIn = s.input.on((t, e) => {
     if (t === 'down') {
       const hit = rayHit(s, meshes());
-      hold = hit ? { hit, t0: performance.now(), cookie: cookieOf(hit.object), last: toLocal(cookieOf(hit.object).vol, hit.point), drew: 0 } : null;
+      hold = hit ? { hit, t0: performance.now(), cookie: cookieOf(hit.object), last: toLocal(cookieOf(hit.object).vol, hit.point), at: hit.point.clone(), drew: 0 } : null;
     }
     if (t === 'up' && hold) {
       const dt = (performance.now() - hold.t0) / 1000;
       if (!hold.drew && cur.mode !== 'skewer') {
-        const size = cur.mode === 'chips' ? (hh ? 0.0013 : 0.0021) + Math.min(1, dt / 0.9) * 0.001 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
-        decorate(hold.cookie, cur.mode, hold.hit, size, face?.color || COCOA_DOUGH, plainColor);
+        const size = sizeOf(dt);
+        bead.wait = 0.16; bead.s = 0; squash(hold.cookie.holder, 0.05, 0.3); decorate(hold.cookie, cur.mode, hold.hit, size, face?.color || COCOA_DOUGH, plainColor);
         s.audio.play(cur.mode === 'chips' ? 'chocolate_snap' : cur.mode === 'blush' ? 'cloth' : 'knead', { vol: cur.mode === 'chips' ? 0.2 : 0.25, rate: cur.mode === 'knead' ? 1.8 : 1.5 });
         placed++;
       }
-      hold = null; ghost.visible = false;
+      hold = null;
     }
   });
   const lean = new THREE.Vector3(-0.50, -0.80, -0.42).normalize(), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), lean), tip = new THREE.Vector3(); let had = false;
@@ -853,36 +991,35 @@ export async function phaseDecorate(s) {
       const q = rayHit(s, meshes())?.point || s.input.planeHit(UP, new THREE.Vector3(0, tc.y + 0.012, 0));
       if (q) { q.y += s.input.down ? 0 : 0.012; if (!had) tip.copy(skw.position).addScaledVector(lean, 0.075); had = true; tip.lerp(q, 1 - Math.exp(-dts * (s.input.down ? 30 : 16))); skw.quaternion.slerp(lq, 1 - Math.exp(-dts * 12)); skw.position.copy(tip).addScaledVector(_dir.set(1, 0, 0).applyQuaternion(skw.quaternion), -0.075); }
     } else had = false;
+    const lk = LOOK[cur.mode], over = lk && rayHit(s, meshes()); bead.wait -= dts; ghost.visible = !!over && bead.wait <= 0 && !hold?.drew;
+    if (ghost.visible) {
+      const K = 1 - Math.exp(-dts * 22), z = sizeOf(hold ? (performance.now() - hold.t0) / 1000 : 0), nn = _n.copy(over.face.normal).applyQuaternion(over.object.getWorldQuaternion(_up)); bead.s += (z - bead.s) * K; bead.h += ((hold ? 0 : 0.0045) - bead.h) * K;
+      ghost.material.color.copy(lk[0]); ghost.material.roughness = lk[1]; ghost.position.copy(over.point).addScaledVector(nn, bead.h + bead.s * 0.3); const flatK = hold || cur.mode === 'blush' ? 0.55 : 0.85; ghost.quaternion.setFromUnitVectors(UP, nn); ghost.scale.set(bead.s, bead.s * flatK, bead.s);
+    }
     if (!hold || !s.input.down) return;
     const dt = (performance.now() - hold.t0) / 1000;
     const hit = rayHit(s, [hold.cookie.vol.mesh]);
     if (!hit) return;
     const L = toLocal(hold.cookie.vol, hit.point);
-    const moved = L.distanceTo(hold.last);
+    const pm = s.input.planeHit(UP, hold.hit.point), moved = pm ? pm.distanceTo(hold.at) : 0;      // how far the hand went, not the dough: held still, a line does not climb on itself
     if (cur.mode === 'skewer' && moved > 0.0012 && !hold.cookie.vol.busy) {
       decorate(hold.cookie, 'skewer', hit, 0, null, null, hold.last);
-      hold.last.copy(L); hold.drew++; placed++;
+      hold.last.copy(L); hold.at.copy(pm); hold.drew++; placed++;
       if (hold.drew % 3 === 1) s.audio.play('paper_bag', { vol: 0.06, rate: 2.2 });
     } else if ((cur.mode === 'face' || cur.mode === 'plain') && moved > 0.0022 && !hold.cookie.vol.busy) {
       decorate(hold.cookie, cur.mode, hit, 0.001, face?.color || COCOA_DOUGH, plainColor);   // a thin rope of dough
-      hold.last.copy(L); hold.drew++; placed++;
-      ghost.visible = false;
-    } else if (!hold.drew && cur.mode !== 'skewer') {
-      const size = cur.mode === 'chips' ? (hh ? 0.0013 : 0.0021) + Math.min(1, dt / 0.9) * 0.001 : cur.mode === 'blush' ? 0.0048 : 0.0014 + Math.min(1, dt / 0.9) * 0.0028;
-      ghost.visible = true;
-      ghost.position.copy(hit.point);
-      ghost.scale.set(size, size * (cur.mode === 'blush' ? 0.15 : 0.45), size);
+      hold.last.copy(L); hold.at.copy(pm); hold.drew++; placed++;
     }
   });
   let nudged = false;
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
-      if (!nudged && placed >= 6) { nudged = true; s.say('When you are happy, click the tray. Oven is hot.', 'できたら天板をクリック。オーブンは温まってる'); }
+      if (!nudged && placed >= 6) { nudged = true; s.recipe === 'seal' ? s.say('When you are happy, click the tray.', 'できたら天板をクリック') : s.say('When you are happy, click the tray. Oven is hot.', 'できたら天板をクリック。オーブンは温まってる'); }
       if (finished) { poll(); res(); }
     });
   });
   tools.forEach((t) => t.off?.()); ovenOff(); offIn(); live(); if (cur.tool?.mode === 'skewer') lay();
-  toolHint?.remove(); ghost.removeFromParent();
+  toolHint?.remove(); ghost.removeFromParent(); ghost.geometry.dispose(); ghost.material.dispose();
   s.game.engine.focus(1.2, 0.5, 0);
   s.game.profile.stat('decorations', placed);
 }
@@ -1037,4 +1174,4 @@ async function skipHedgehogBoard(s, ph, order, idx, v) {
 
 function plainOf(s) { return (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8)); }
 
-export { SHALF, CHALF, CH, CN, CNY_DOME, COCOA_DOUGH, boardFrame, rayHit, clickOn, TRAY_HOME, makeSheet, traySlots, trayToTable, squash, toLocal, plainOf };
+export { onPieces, pressOn, tearOff, carry, workIn, SHALF, CHALF, CH, CN, CNY_DOME, COCOA_DOUGH, boardFrame, rayHit, clickOn, TRAY_HOME, makeSheet, traySlots, trayToTable, squash, toLocal, plainOf };
