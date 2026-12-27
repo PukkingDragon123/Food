@@ -33,7 +33,8 @@ while True:
     loop.append(n[0])
 R0 = v[loop]; c0 = R0.mean(0); ang = np.arctan2(R0[:, 1] - c0[1], R0[:, 0] - c0[0]); V = [v]; prev = loop; base = len(v)
 for i in range(1, 15):
-    t = i / 14; z = 0.0445 + t * 0.215; k = sm(t, 0, 0.75); r = np.stack([(0.0262 + 0.0125 * k - 0.004 * sm(t, .8, 1)) * np.cos(ang), (0.0158 + 0.0195 * k - 0.004 * sm(t, .8, 1)) * np.sin(ang)], -1); own = R0[:, :2] - c0[:2]; m = sm(t, 0, 0.25); xy = own * (1 - m) + r * m
+    t = i / 14; z = 0.0445 + t * 0.130; k = sm(t * 0.605, 0, 0.75);                      # it ends well before the elbow, where the sleeve bends
+    r = np.stack([(0.0262 + 0.0125 * k - 0.004 * sm(t, .8, 1)) * np.cos(ang), (0.0158 + 0.0195 * k - 0.004 * sm(t, .8, 1)) * np.sin(ang)], -1); own = R0[:, :2] - c0[:2]; m = sm(t, 0, 0.25); xy = own * (1 - m) + r * m
     ring = np.c_[xy + c0[:2] * (1 - m), R0[:, 2] * (1 - m) * (1 - t) + z * (m + (1 - m) * t)]; ring[:, 2] = np.maximum(ring[:, 2], V[-1][-len(loop):, 2] + 0.004 if i > 1 else R0[:, 2] + 0.004); V.append(ring); cur = list(range(base, base + len(loop))); base += len(loop)
     F += [(prev[j], prev[(j + 1) % len(loop)], cur[(j + 1) % len(loop)], cur[j]) for j in range(len(loop))]; prev = cur
 v = np.concatenate(V); bm.free()

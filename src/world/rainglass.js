@@ -131,7 +131,8 @@ export class RainMaps {
     this.mat.uniforms.uTime.value += dt;
     this.mat.uniforms.uRain.value = rain;
     this.acc += dt;
-    if (this.acc < 1 / 30) return; // 30 Hz is plenty
+    if (this.acc < 1 / 30 || (rain < 0.002 && this.dry)) return;   // 30 Hz is plenty, and a dry pane is drawn once
+    this.dry = rain < 0.002;
     this.acc = 0;
     const r = this.renderer;
     const prev = r.getRenderTarget();

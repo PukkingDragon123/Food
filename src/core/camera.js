@@ -39,6 +39,7 @@ export class CameraRig {
     const away = mid.clone().sub(from.t.clone().lerp(to.t, 0.5)).setY(0).normalize().multiplyScalar(Math.min(0.5, dist * 0.18));
     mid.add(away).add(new THREE.Vector3(0, lift, 0));
     const curve = new THREE.CatmullRomCurve3([from.p, mid, to.p], false, 'centripetal');
+    const was = this.move; this.move = null; was?.onDone();            // a new glide takes over: whoever waited for the last one carries on
     return new Promise((res) => {
       this.move = { from, to, curve, dur, k: 0, onDone: () => { opts.onDone?.(); res(); } };
     });

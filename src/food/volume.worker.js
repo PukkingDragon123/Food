@@ -657,6 +657,23 @@ const OPS = {
     OPS.ball(v, { c: [o.c[0], (o.c[1] || 0) + r * 0.74, o.c[2]], r: [r, r * 0.8, r], color: o.color || [cr / n, cg / n, cb / n], lump: o.lump ?? 0.0025, k: 0, flatBottom: 0.0005, seed: Math.random() * 100 });
   },
   /** Slide everything by d (meters): re-centres dough after a fold without resculpting it. */
+  /** Tucked round under the hands: the shape leans towards a soft low boule of the same volume. {k, flat} */
+  round(v, o) {
+    const { nx, ny, nz, h, d } = v, c = v.centroid(), V = v.volume(), flat = o.flat ?? 0.52, k = o.k ?? 0.3, r = Math.cbrt((V * 3) / (4 * Math.PI) / flat) * 1.02, ry = r * flat, cy = ry * 0.94;
+    for (let q = 0; q < nz; q++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const n = i + nx * (j + ny * q), x = i * h - c[0], y = j * h - cy, z = q * h - c[2], e = Math.hypot(x / r, y / ry, z / r), g = Math.hypot(x / (r * r), y / (ry * ry), z / (r * r)), s = e < 0.05 ? -ry : (e * (e - 1)) / Math.max(g, 1e-6);
+      d[n] += (clamp(Math.max(s, 0.0012 - j * h), -v.band, v.band) - d[n]) * k;
+    }
+  },
+  /** Dough is never lost or made: {V} grows or shrinks the whole skin evenly until the volume is back. */
+  conserve(v, o) {
+    const { d, h } = v, floor = v.nx;
+    for (let n = 0; n < 6; n++) {
+      let vol = 0, skin = 0; for (let i = 0; i < d.length; i++) { const f = clamp(0.5 - d[i] / h, 0, 1); vol += f; if (f > 0 && f < 1 && i % (v.nx * v.ny) >= floor) skin++; }
+      const miss = o.V / h ** 3 - vol; if (!skin || Math.abs(miss) < vol * 0.004) return;
+      const by = clamp((miss / skin) * h, -h * 0.8, h * 0.8); for (let i = 0; i < d.length; i++) d[i] = clamp(d[i] - by, -v.band, v.band);
+    }
+  },
   shift(v, o) {
     const [dx, dy, dz] = o.d;
     v.warp(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (x, y, z, s) => { s[0] = x - dx; s[1] = y - dy; s[2] = z - dz; return true; });

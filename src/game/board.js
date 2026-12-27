@@ -91,7 +91,7 @@ function makeSheet(s) {
   const v = new DoughVolume([SN, SNY, SN], SH);
   v.group.position.set(-SHALF, 0, -SHALF);
   pivot.add(v.group);
-  v.hm = new Float32Array(HMN * HMN);
+  v.hm = new Float32Array(HMN * HMN); v.half = SHALF;
   v.top = 0;
   v.onMesh = () => heightmap(v);
   v.middle = () => sheetMiddle(v);
@@ -207,8 +207,15 @@ async function kneadCycle(s, i) {
 /** Half the breadth of the dough as it lies now. */
 const halfWidth = (v) => { const g = v.mesh?.geometry; if (!g?.attributes.position) return 0.05; g.computeBoundingBox(); const b = g.boundingBox; return Math.min(0.12, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2) || 0.05; };
 
+/** Pressed out under the palms until it is thin enough to fold: a fold doubles the height. */
+async function flatten(v, h) {
+  for (let n = 0; n < 9; n++) { const i = await v.info(); if (i.top <= h * 1.04) return i; const [x, , z] = i.centroid; await v.ops([{ op: 'press', c: [x, 0, z], r: 0.062, amt: Math.min(0.24, 1 - h / i.top), floor: 0 }]); }
+  return v.info();
+}
+
 async function foldOver(s) {
   const v = s.sheet;
+  await flatten(v, 0.026);
   const info = await v.info();
   const [cx, , cz] = info.centroid;
   const n = dirLocal(v, new THREE.Vector3(0, 0, -1)); n.y = 0; n.normalize();   // the far half comes up and over toward you
@@ -219,7 +226,7 @@ async function foldOver(s) {
   await v.ops([{ op: 'foldBegin' }], { nomesh: true });
   s.audio.play('cloth', { vol: 0.25, rate: 0.75 });
   for (const th of [0.55, 1.15, 1.75, 2.35, 2.85, Math.PI]) { want = th; await v.ops([{ op: 'foldStep', f: [cx, cz], n: [n.x, n.z], top, theta: th }]); }
-  await v.ops([{ op: 'foldEnd' }, { op: 'knead', absorb: 0.45, diffuse: 0.3 }, { op: 'smooth', c: [cx, top, cz], r: 0.09, s: 0.22 }]);
+  await v.ops([{ op: 'foldEnd' }, { op: 'knead', absorb: 0.45, diffuse: 0.3 }, { op: 'smooth', c: [cx, top, cz], r: 0.09, s: 0.22 }, { op: 'round', k: 0.34 }, ...(v.V0 ? [{ op: 'conserve', V: v.V0 }] : [])]);
   s.audio.play('knead', { vol: 0.75, rate: 0.85 });
   s.bowl._spawnDust(toWorld(v, new THREE.Vector3(cx, top * 0.6, cz)), 4, 0.05);
   fold?.();
@@ -326,11 +333,17 @@ export async function phaseKnead(s) {
   if (!s.sheet) await turnOut(s);
   await s.view(s.k.frame(boardFrame(s).center.clone().add(new THREE.Vector3(0, 0.01, 0.01)), { back: 0.36, up: 0.40, fov: 40 }), { duration: 0.9 });
   s.say('Knead. Heel of your hand: push it away, fold it back.', 'こねて。押して、たたむ');
+  const v = s.sheet; v.V0 = (await v.info()).volume;
   for (let i = 0; i < 5; i++) await kneadCycle(s, i);
-  const v = s.sheet;
+  // gathered up: both hands go round it and tuck it into a smooth cushion
+  { const H = s.game.hands, at = s.sheetPivot.position; let turn = 0, end = 0;
+    const stop = H?.job((side) => { if (side > 0) turn += H.dt; const a = Math.sin(turn * 4.2) * 0.42 * (1 - end), R = halfWidth(v) + 0.016; return { at: new THREE.Vector3(at.x + side * Math.cos(a) * R, at.y + 0.020, at.z + side * Math.sin(a) * R), kind: 'cup', press: 1, yaw: 0.42, dip: 0.12 }; });
+    for (let i = 0; i < 5; i++) { s.audio.play('cloth', { vol: 0.16, rate: 1.0 + i * 0.07 }); await Promise.all([v.ops([{ op: 'round', k: 0.34 + i * 0.06 }, { op: 'smooth', c: [SHALF, 0.015, SHALF], r: 0.1, s: 0.2 }, { op: 'conserve', V: v.V0 }]), wait(0.26)]); }
+    end = 1; stop?.(); }
   s.audio.play('knead', { vol: 0.6 });
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.22, floor: 0 }, { op: 'smooth', c: [SHALF, 0.01, SHALF], r: 0.1, s: 0.25 }]);
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
+  await v.ops([{ op: 'conserve', V: v.V0 }]);
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
   if (s.base !== 'tart') await faceDough(s);

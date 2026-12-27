@@ -98,6 +98,7 @@ export async function opening(game, ses) {
     rig.set(B(6.05, 0.72, 1.42), B(3.6, 1.35, 0.62), 46); rig.update(0); game.engine.focus(3, 2.5, 0.6); audio.play('door_open', { vol: 0.5 }); ov.fade(false, 900);
     rig.goTo(B(4.05, 0.98, 1.46), B(1.9, 1.5, 0.86), { duration: 7.5, fov: 46, lift: 0 }); for (let i = 0; i < 6; i++) { audio.play('footsteps', { vol: 0.16, dur: 0.5, rate: 0.9 + Math.random() * 0.1 }); await wait(1.05); if (skipped) return; }
     // 2 find the light: the switch is by the doorway, where a hand would feel for it
+    if (game.hands) game.hands.awake = true;
     await or(rig.goTo(B(3.98, 0.72, 1.32), B(3.46, 0.52, 1.2), { duration: 1.7, fov: 42 })); if (skipped) return;
     await or(click(apt.nodes.Switch_Main, 'find the light', '明かりをつける', { at: () => B(3.46, 0.5, 1.2), circle: 74, offset: [104, 14] })); if (skipped) return;
     audio.play('lighter_click', { vol: 0.5, rate: 0.8 }); for (const on of [1, 0, 1]) { lamp(on); await wait(on ? 0.09 : 0.12); } lamp(1); game.engine.focus(1.1, 0.8, 0.8); await wait(0.9); if (skipped) return;
@@ -115,7 +116,7 @@ export async function opening(game, ses) {
     rustle(1.2, 0.55); magnet.visible = true; magnet.position.copy(bag.localToWorld(new V3(0.0, 0.29, 0.03))); magnet.quaternion.setFromEuler(new THREE.Euler(-0.2, 0.2, 0.3)); magnet.scale.setScalar(0.6);
     rig.goTo(B(2.02, 0.30, 1.14), B(1.70, 1.06, 0.84), { duration: 1.3, fov: 38 }); tween(0.6, (e) => magnet.scale.setScalar(0.6 + 0.4 * e)); await or(arc(magnet, { pos: B(1.86, 1.00, TOP + 0.004), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, -0.10, 'YXZ')) }, { dur: 0.75, height: 0.12, squash: 0.1 })); if (skipped) return; audio.play('wood_tap', { vol: 0.5, rate: 1.2 });
     await or(say("Anyway, I'm hungry.", 'とにかく、おなかすいた')); if (skipped) return;
-    await or(click(magnet, 'take the recipe', 'レシピを受けとる', { at: () => magnet.position.clone(), circle: 62, offset: [70, -30] })); if (skipped) return; audio.play('page_turn', { vol: 0.2 });
+    await or(click(magnet, 'take the recipe', 'レシピを受けとる', { at: () => magnet.position.clone(), circle: 62, offset: [70, -30] })); if (skipped) return; audio.play('page_turn', { vol: 0.2 }); game.hands?.keep(magnet, 'Treat');
     // 6 the rain stops for it
     const cam = game.engine.camera; await or(arc(magnet, () => ({ pos: cam.localToWorld(new V3(0, -0.02, -0.30)), quat: cam.getWorldQuaternion(new THREE.Quaternion()) }), { dur: 0.7, height: 0.04, squash: 0.03 })); if (skipped) return;
     const keep = game.engine.add(() => { if (magnet.visible) { magnet.position.copy(cam.localToWorld(new V3(Math.sin(t) * 0.004, -0.02 + Math.sin(t * 1.4) * 0.003, -0.30))); magnet.quaternion.copy(cam.quaternion); magnet.rotateY(Math.sin(t * 0.9) * 0.10); } });
@@ -126,7 +127,7 @@ export async function opening(game, ses) {
   await play();
   if (!done) { veil.style.setProperty('--veil', '.45s'); veil.classList.add('on'); await new Promise((r) => setTimeout(r, 480)); rig.set(apt.stations.overview.pos, apt.stations.overview.target, apt.stations.overview.fov); }
   // hand the flat over exactly as the kitchen expects it
-  skipped = true; ov.fade(false, 300); w.set(1); scene.remove(w.out); w.out.userData.free(); apt.rain = 0; apt.lampOn(true); ov.clearHints?.(); for (const o of away) o.visible = true; bear.visible = true; off(); scene.remove(root); bagG.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); rain.stop(1); btn.remove(); removeEventListener('keydown', esc);
+  skipped = true; if (game.hands) { game.hands.drop(magnet); game.hands.awake = false; } ov.fade(false, 300); w.set(1); scene.remove(w.out); w.out.userData.free(); apt.rain = 0; apt.lampOn(true); ov.clearHints?.(); for (const o of away) o.visible = true; bear.visible = true; off(); scene.remove(root); bagG.scene.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); rain.stop(1); btn.remove(); removeEventListener('keydown', esc);
   profile.data.introDone = true; await profile.store(); if (!done) { veil.style.setProperty('--veil', '1s'); veil.classList.remove('on'); }
 }
 export { url };

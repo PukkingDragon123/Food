@@ -133,10 +133,20 @@ export class CookieSession {
   }
 
   /** Resolve when obj is clicked (with hover lift + label). */
+  /** Whatever you are asked for has to be in the picture: pull back until it is, and say where to go back to. */
+  bring(obj) {
+    const r = this.rig, d = r.move ? { pos: r.move.to.p, target: r.move.to.t, fov: r.move.to.f } : { pos: r.pos, target: r.target, fov: r.fov }, back = { pos: d.pos.clone(), target: d.target.clone(), fov: d.fov };
+    const cam = new THREE.PerspectiveCamera(d.fov, this.game.engine.camera.aspect, 0.01, 20), c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3()), seen = (pos, target, pts, x, y) => { cam.position.copy(pos); cam.lookAt(target); cam.updateMatrixWorld(); return pts.every((p) => { const q = p.clone().project(cam); return q.z < 1 && Math.abs(q.x) < x && Math.abs(q.y) < y; }); };
+    if (seen(back.pos, back.target, [c], 0.86, 0.82)) return null;
+    const dir = back.pos.clone().sub(back.target), T = back.target.clone().lerp(c, 0.5); let D = dir.length(); dir.normalize(); while (D < 1.7 && !seen(T.clone().addScaledVector(dir, D), T, [back.target, c], 0.70, 0.60)) D *= 1.05;
+    this.view({ pos: T.clone().addScaledVector(dir, D), target: T, fov: d.fov }, { duration: 0.95 }); return back;
+  }
+
   click(obj, label, jp, o = {}) {
+    const back = this.bring(obj);
     this.loose.waiting++;                    // your hands are free: anything on the table can be picked up
     return new Promise((res) => {
-      const off = this.k.clickable(obj, { label, jp, ...o, onClick: (hit) => { off(); this.loose.waiting--; res(hit); } });
+      const off = this.k.clickable(obj, { label, jp, ...o, onClick: (hit) => { off(); this.loose.waiting--; if (back) this.view(back, { duration: 0.95 }); res(hit); } });
     });
   }
 
