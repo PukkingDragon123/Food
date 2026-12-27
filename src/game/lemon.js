@@ -201,7 +201,7 @@ export async function phaseHollow(s) {
     const inf = await Promise.all(cups.map((c) => c.vol.info()));
     left = inf.map((x, i) => x.volume / Math.max(1e-9, info0[i].volume));
     if (scoops === 2) { h.remove(); h = null; }
-    if (left.every((x) => x < 0.22)) finished = true;
+    if (left.every((x) => x < 0.32)) finished = true;
     if (scoops === 6 && !finished) s.say('Scrape right to the walls. The pith stays.', 'かべまでこそげて。わたは残す');
   };
   const live = s.game.engine.add(() => {

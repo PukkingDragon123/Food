@@ -311,7 +311,12 @@ export class Hands {
     } else {
       at = hit.p.clone().addScaledVector(hit.n, 0.004).addScaledVector(UP, 0.020 * (1 - F.press)); pose = mood === 'idle' ? mix(POSE.relaxed, POSE.hover, 0.35) : over ? POSE.reach : POSE.hover; if (down) pose = mix(POSE.hover, POSE.point, 0.45); q = this._down(at, side, 0.40 + 0.12 * F.press, 0.14 * side); this.S.at(pose, 0); spot = this.S.pad(0, v()).lerp(this.S.j[0][3], 0.4); spot.x *= side;
     }
-    const p = at.clone().sub(spot.applyQuaternion(q)); this._push(hand, p, q, pose, dt); return { p, q, pose, soft: true };
+    const p = at.clone().sub(spot.applyQuaternion(q)); this._push(hand, p, q, pose, dt); this._over(hand, p, dt); return { p, q, pose, soft: true };
+  }
+  /** The arm goes over a rim, never through it: the whole hand rises until wrist and forearm are clear. */
+  _over(hand, p, dt) {
+    const F = hand.free; let up = 0; if (this.near.length) { const E = this.elbow(p, hand.side, v()); for (; up < 0.15; up += 0.010) { let hit = false; for (const t of [0, 0.08, 0.16, 0.25, 0.35, 0.46, 0.58]) { const c = _t5.copy(p).lerp(E, t), r = 0.015 + 0.012 * t; c.y += up * (1 - t * 0.35); if (this._bump(c, r + 0.002) < r) { hit = true; break; } } if (!hit) break; } }
+    F.up = damp(F.up || 0, up, up > (F.up || 0) ? 18 : 6, dt); p.y += F.up;
   }
   /** Out of the way of anything solid. */
   _push(hand, p, q, pose, dt) {

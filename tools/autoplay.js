@@ -22,6 +22,7 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
       if (!/Cutter/.test(g.hands.lead?.name || '')) { await click(live.filter((x) => !/finished/.test(x.i.label))[0].p); await run(0.6); }
       const c = s.sheetPivot.getWorldPosition(new V3()), [ox, oz] = [[-0.035, -0.035], [0.035, -0.035], [-0.035, 0.035], [0.035, 0.035], [0, 0]][tries % 5]; await click(scr(c.add(new V3(ox, 0.008, oz)))); await run(1.6); continue;
     }
+    if (ph === 'hollow' && s.state.cups) { const c = scr(mid(s.state.cups[tries % 2].vol.mesh)), k = (tries >> 1) % 4; await path(k % 2 ? ring(c, H * (0.03 + 0.02 * k), 2) : saw(c.add(new THREE.Vector2(0, (k - 1) * H * 0.02)), H * 0.09, 3), 1.8); await run(1.2); if (tries > 30 && live.length) await click(live[0].p); continue; }
     const btn = document.querySelector('.viewfinder .shutter, .viewfinder button, .card .ice, .result button, .again button'); if (btn && btn.offsetParent) { btn.click(); await run(0.6); continue; }
     if (/timer|\d min/.test(txt)) { const c = scr(w(hint)), turn = ['puff', 'honey'].includes(id) ? 2.6 : 2.4; await path(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(c.x + Math.cos(-1.57 + i / 15 * turn) * 14, c.y + Math.sin(-1.57 + i / 15 * turn) * 14)), 1.4); await run(0.6); continue; }
     if (ges && tries % 5 !== 4) {
