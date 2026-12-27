@@ -18,7 +18,7 @@ To run it from this folder instead, double-click `Start Crumbcraft Studio.cmd`. 
 | Build, Brainstorm | Two Claudes on the same project: one changes files, the other only thinks along, so you can talk while it works |
 | Board | Ideas you had, tasks to build, finished work to look at |
 | Library | Your models, pictures and sounds, a million free Sketchfab models, references, memory, the project book |
-| Create | A video editor, a playbook read out of 54 Roblox videos, and packs of your own assets ready to sell |
+| Create | A video editor that cuts your takes by itself, takes any video apart and cuts yours the same way, a slop check for films and posts, a playbook read out of 54 Roblox videos, and packs of your own assets ready to sell |
 | Shop | Mon, the studio's play money, comes from finished work and buys clothes for Clawd and things for the flat. It has nothing to do with real spending |
 
 Downloading from Sketchfab needs a free account: paste its API token once under **Library, Assets, Sketchfab**. Every model keeps its maker and license in `CREDITS`, and only what you made yourself can go into a pack.

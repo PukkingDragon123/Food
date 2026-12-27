@@ -38,6 +38,7 @@ jobs:
       - run: npm run dist
       - name: Open the packaged studio and use it
         run: node test/ui.mjs --packaged
+        timeout-minutes: 14
       - name: Install it, as a person would
         shell: pwsh
         run: |
