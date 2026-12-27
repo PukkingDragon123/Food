@@ -88,10 +88,10 @@ export class Sheet {
     ov.audio?.play('page_turn', { vol: 0.34, rate: 1.05 });
     const frame = (dt) => {
       dt = Math.min(dt, 0.05); t += dt; k += (want - k) * (1 - Math.exp(-dt * (want ? 8.5 : 12)));
-      const D = 0.25, th = Math.tan(cam.fov * Math.PI / 360), s = Math.min(2 * D * th * 0.93 / h, 2 * D * th * cam.aspect * 0.9 / w); rig.scale.setScalar(s);        // it fills the height of the view whatever the lens
+      const D = 0.118, th = Math.tan(cam.fov * Math.PI / 360), s = Math.min(2 * D * th * 0.93 / h, 2 * D * th * cam.aspect * 0.9 / w); rig.scale.setScalar(s);        // it fills the height of the view whatever the lens
       rx += (-P.y * 0.07 - rx) * Math.min(1, dt * 6); ry += (P.x * 0.09 - ry) * Math.min(1, dt * 6); const e = 1 - k;
-      rig.position.set(e * 0.03, -e * h * s * 1.25 + Math.sin(t * 1.1) * 0.0004, -D); rig.rotation.set(rx - e * 0.75, ry + e * 0.25, e * -0.16 + Math.sin(t * 0.8) * 0.003);
-      if (coc) { coc.focusDistance = THREE.MathUtils.lerp(was[0], D, k); coc.focusRange = THREE.MathUtils.lerp(was[1], 0.16, k); engine.dof.bokehScale = THREE.MathUtils.lerp(was[2], 2.2, k); }
+      rig.position.set(e * 0.014, -e * h * s * 1.25 + Math.sin(t * 1.1) * 0.0002, -D); rig.rotation.set(rx - e * 0.75, ry + e * 0.25, e * -0.16 + Math.sin(t * 0.8) * 0.003);
+      if (coc) { coc.focusDistance = THREE.MathUtils.lerp(was[0], D, k); coc.focusRange = THREE.MathUtils.lerp(was[1], 0.09, k); engine.dof.bokehScale = THREE.MathUtils.lerp(was[2], 2.2, k); }
       let dirty = false; for (const m of marks) { const n = m.k + (m.to - m.k) * (1 - Math.exp(-dt * 9)); if (Math.abs(n - m.k) > 0.002) { m.k = n; dirty = true; } } if (dirty) draw();
       if (want === 0 && k < 0.02) { engine.late.delete(frame); removeEventListener('keydown', key, true); rig.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); if (coc) [coc.focusDistance, coc.focusRange, engine.dof.bokehScale] = was; this.open = null; }
     };

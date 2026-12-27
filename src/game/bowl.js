@@ -124,8 +124,10 @@ export class Bowl {
   async volume() { return (await this.vol.info())?.volume || 0; }
 
   /** All of it comes together a little, wherever the tool is: `part` of the whole job (0..1), so when the work is done it is mixed, on any machine. */
-  blend(part, { toward, flourKeep = 0.9, V = 0 } = {}) {
-    return this.ops([{ op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }, ...this._keep(V)]);
+  blend(part, { toward, flourKeep = 0.9, V = 0, flow = 0, gather = false } = {}) {
+    // runny things settle to their own slope; dough is drawn in from the sides into one shaggy lump
+    const c = [HALF, 0.02, HALF], n = part * 20, body = flow ? [{ op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }, { op: 'avalanche', bowl: BOWL, wet: true, tan: flow, passes: 8, rate: 0.16 }] : !gather ? [] : [{ op: 'round', k: 1 - Math.exp(-0.16 * n), flat: 0.5 }, { op: 'smooth', c, r: 0.1, s: 0.10 * Math.min(2, n) }];
+    return this.ops([...body, { op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }, ...this._keep(V)]);
   }
 
   /** Batter left alone finds its level: slowly, a few visible steps. */
@@ -136,9 +138,9 @@ export class Bowl {
   /** Bring the dough together: pull toward the middle, smooth, then one round ball. */
   async gather() {
     const c = [HALF, 0.02, HALF], V = this.mass();
-    for (let i = 0; i < 3; i++) await this.ops([{ op: 'pinch', c, r: 0.09, amt: 0.12 }, { op: 'smooth', c, r: 0.09, s: 0.4 }, { op: 'contain', ...BOWL }]);
+    for (let i = 0; i < 3; i++) await this.ops([{ op: 'round', k: 0.34, flat: 0.5 }, { op: 'smooth', c, r: 0.09, s: 0.3 }, ...this._keep(V)]);          // (pinching it together would eat it)
     await this.ops(this._keep(V)); const info = await this.vol.info();
-    await this.ops([{ op: 'regather', c: [HALF, 0, HALF] }, { op: 'contain', ...BOWL }]);
+    await this.ops([{ op: 'regather', c: [HALF, 0, HALF], V }, { op: 'contain', ...BOWL }]);
     return info;
   }
 

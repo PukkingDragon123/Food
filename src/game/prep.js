@@ -151,13 +151,13 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
         if (first) { first = false; onFirst?.(); }
         const L = s.bowl.toLocal(tip), D = acc.clone().transformDirection(s.bowl.vol.mesh.matrixWorld.clone().invert()).multiplyScalar(acc.length() * 1.35);
         s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r, flow });
-        const p = Math.min(1, done / travel); if (p - mixed > 0.05) { s.bowl.blend(p - mixed, { toward, flourKeep, V: air(p) }); mixed = p; }
+        const p = Math.min(1, done / travel); if (p - mixed > 0.05) { s.bowl.blend(p - mixed, { toward, flourKeep, V: air(p), flow, gather: !isWhisk }); mixed = p; }
         acc.set(0, 0, 0);
       }
       if (done >= travel) { off(); res(); }
     });
   });
-  if (mixed < 1) await s.bowl.blend(1 - mixed, { toward, flourKeep, V: air(1) });
+  if (mixed < 1) await s.bowl.blend(1 - mixed, { toward, flourKeep, V: air(1), flow, gather: !isWhisk });
   loop.stop(0.3); h.remove(); g.remove();
   const how = ring.finish(); s.game.profile.stat('whisked'); if (how === 'best') s.game.profile.stat('whisk_perfect');
   await arc(tool, home, { dur: 0.9, height: 0.15, squash: 0 });

@@ -649,7 +649,7 @@ const OPS = {
   },
   /** Re-gather all dough into one ball of equal volume (scrap re-roll). */
   regather(v, o) {
-    const vol = v.volume();
+    const vol = o.V || v.volume();
     if (vol < 1e-8) return;
     let cr = 0, cg = 0, cb = 0, n = 0;
     for (let i = 0; i < v.d.length; i++) if (v.d[i] < 0) { cr += v.col[i * 3]; cg += v.col[i * 3 + 1]; cb += v.col[i * 3 + 2]; n++; }
