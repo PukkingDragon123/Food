@@ -46,7 +46,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
   const h = s.hint(`hold to pour · ${target}g`, `長押しで注ぐ · ${target}g`, () => rest.clone().add(new THREE.Vector3(0.02, 0.1, 0)), { offset: [10, -20] });
   const g = s.ov.gesture('tilt', { anchor: () => rest.clone().add(new THREE.Vector3(0, 0.05, 0)), size: 46 });
   const start = s.bowl.parts[kind] || 0;
-  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_' + kind, max: target * 1.7, zones: [['good', target * 0.85, target * 1.18], ['best', target * 0.95, target * 1.06], ['bad', target * 1.4, target * 1.7]] });
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_' + kind, max: target * 1.7, zones: [['good', target * 0.85, target * 1.18], ['best', target * 0.95, target * 1.06], ['bad', target * 1.4, target * 1.7]], read: `0 g<small>${target} g</small>` });
   if (s.scale.on && Math.abs(s.scale.grams()) > 0.5) s.scale.zero();            // the display starts from nought: what it says is what you added
   s.bowl.startPour(kind, () => bag.localToWorld(mouthLocal.clone().add(new THREE.Vector3(0, 0, 0))).add(new THREE.Vector3(0, 0, 0)),
     () => (st.tilt.x < 1.25 ? 0 : (st.tilt.x - 1.25) / 0.6 * (kind === 'flour' ? 34 : 24)));

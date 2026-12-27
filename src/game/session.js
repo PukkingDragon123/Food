@@ -134,7 +134,7 @@ export class CookieSession {
   hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }
 
   /** Which line of the recipe you are on; the pad on the table gets its tick. */
-  note(i) { if (i === this.noteIdx && this.padAt === i) return; const on = this.noteIdx > 0 && i > this.noteIdx; this.noteIdx = i; this.ov.setStep(i); if (!this.k?.p.Notepad.visible) return; this.drawPad(); if (on) this.audio.play('page_turn', { vol: 0.1, rate: 1.5 }); }
+  note(i) { if (i === this.noteIdx && this.padAt === i) return; const on = this.noteIdx > 0 && i > this.noteIdx; this.noteIdx = i; this.ov.setStep(i, i > 0 ? this.padData() : null); if (!this.k?.p.Notepad.visible) return; this.drawPad(); if (on) this.audio.play('page_turn', { vol: 0.1, rate: 1.5 }); }
   showSteps() {
     this.lastStep = this.R.steps.length + 1; this.k.p.Notepad.visible = true; this.drawPad();
     if (!this.told) { this.told = true; const h = this.hint('Tab: the recipe', '', null); setTimeout(() => h.remove(), 9000); }

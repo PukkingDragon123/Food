@@ -35,7 +35,7 @@ export async function openSky(game, kit) {
   el.onwheel = (e) => { sky.zoomT = THREE.MathUtils.clamp(sky.zoomT + Math.sign(e.deltaY) * 1.6, 9, 24); };
   const claim = async (n) => {
     const d = profile.data; d.unlocked['sky_' + n.k.id] = true; d.yen += n.k.yen; const p = ov.project(n.root.position, sky.cam); sky.pop(n); audio.play('furin', { vol: 0.35, rate: 1.4 }); audio.play('coin', { vol: 0.5 });
-    ov.burst(p.x, p.y, 'star', 14, 190, fx); ov.word('unlock', p.x, p.y - 150, 84, fx); await profile.store(); sky.refresh(); label(); show(n); game.skyNews?.();
+    ov.word('unlock', p.x, p.y - 150, 84, fx); await profile.store(); sky.refresh(); label(); show(n); game.skyNews?.();
   };
   const up = (e) => { if (!drag) return; drag = null; cursor.classList.remove('grab'); if (moved > 8) return; const n = sky.pick(e.clientX, e.clientY); if (!n) return; if (n.state === 'ready') claim(n); else { n.mat.uniforms.uWob.value = 0.08; audio.play('wood_tap', { vol: 0.12, rate: 2 }); hover(n); } };
   addEventListener('pointerup', up);

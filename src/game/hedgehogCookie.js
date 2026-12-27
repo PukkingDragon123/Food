@@ -154,7 +154,7 @@ export async function phaseShape(s) {
   const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.nosed)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
-      const n = cs.filter((c) => c.nosed).length; if (n !== made) { made = n; meter.count(n); if (n) { const c = cs.filter((q) => q.nosed).pop(), q = s.ov.project(c.holder.getWorldPosition(new V3())); s.ov.burst(q.x, q.y, 'star', 5, 70); } }
+      const n = cs.filter((c) => c.nosed).length; if (n !== made) { made = n; meter.count(n); if (n) { const c = cs.filter((q) => q.nosed).pop(), q = s.ov.project(c.holder.getWorldPosition(new V3())); } }
       if (finished || (cs.length && cs.every((c) => c.nosed))) { poll(); res(); }
     });
   });

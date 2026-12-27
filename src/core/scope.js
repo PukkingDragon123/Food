@@ -61,7 +61,7 @@ export class Scope {
     const { apartment: apt, engine, input, overlay, rig } = this.base, scene = apt.scene;
     for (const off of [...this.undo]) { try { off(); } catch (e) { console.error('scope', e); } } this.undo.clear();
     clearTweens(); input.release?.(); apt.hood = false; apt.work = null;
-    for (const g of [...(overlay.gauges || [])]) g.drop(); overlay.clearHints(); for (const it of [...overlay.items]) overlay._remove(it, true); overlay.sheet.close();
+    for (const g of [...(overlay.gauges || [])]) g.drop(); overlay.clearHints(); for (const it of [...overlay.items]) overlay._remove(it, true); overlay.sheet.close(); overlay.setStep(0);
     document.body.classList.remove('shooting'); for (const e of document.querySelectorAll('.viewfinder, .print, .flash, .hold')) e.remove();
     for (const v of volumesSince(this.vol)) v.dispose();
     // whatever the dish added leaves; whatever it moved goes home

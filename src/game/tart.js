@@ -808,7 +808,7 @@ async function frillRound(s, c, K, L, loop) {
     });
   });
   h.remove(); g.remove(); loop.set(0, 0.1); bag.scale.setScalar(1);
-  s.audio.play('squeeze', { vol: 0.3, rate: 1.4 }); { const q = s.ov.project(P.clone().setY(P.y + 0.05)); s.ov.word(broke ? 'nice' : 'perfect', q.x, q.y - innerHeight * 0.24); if (!broke) s.ov.burst(q.x, q.y, 'star', 9, 170); }
+  s.audio.play('squeeze', { vol: 0.3, rate: 1.4 }); { const q = s.ov.project(P.clone().setY(P.y + 0.05)); s.ov.word(broke ? 'nice' : 'perfect', q.x, q.y - innerHeight * 0.24); if (!broke) {} }
   // one last easy spin, back to where it faces you
   const by = bag.position.y, r0 = tin.rotation.y, r1 = (dir > 0 ? Math.ceil(r0 / TAU + 0.15) : Math.floor(r0 / TAU - 0.15)) * TAU;
   await tween(0.5 + Math.abs(r1 - r0) * 0.16, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; bag.position.y = by + 0.035 * Math.min(1, e * 2); }, ease.out);

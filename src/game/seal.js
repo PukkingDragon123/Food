@@ -91,7 +91,7 @@ export async function phaseScoop(s) {
   const f0 = pv.position.clone(), q0 = quat.clone(), p0 = tip.clone(), tipped = q(-0.95), land = base.clone().add(new V3(THREE.MathUtils.clamp(tip.x - base.x, -0.02, 0.02), 0, THREE.MathUtils.clamp(tip.z - base.z, -0.015, 0.02))), sc = pv.scale.x;
   await tween(0.32, (e) => { quat.slerpQuaternions(q0, tipped, Math.min(1, e * 1.5)); tip.copy(p0).y += Math.min(1, e * 1.5) * 0.022; pose(); pv.position.lerpVectors(f0, land, e * e); }, ease.linear);
   pv.position.copy(land); s.audio.play('knead', { vol: 0.75, rate: 0.7 }); s.rig.shake(0.004);
-  if (near) { const c = s.ov.project(land); s.ov.word('nice', c.x, c.y - innerHeight * 0.16, 84); s.ov.burst(c.x, c.y, 'star', 6, 120); }
+  if (near) { const c = s.ov.project(land); s.ov.word('nice', c.x, c.y - innerHeight * 0.16, 84); }
   tween(0.6, (e, t) => { const w = Math.sin(t * Math.PI * 2.4) * Math.exp(-t * 4.2) * 0.26; pv.scale.set(sc * (1 + w * 0.55), sc * (1 - w), sc * (1 + w * 0.55)); }, ease.linear).then(() => v.create(lump(g))).then(() => { pasteLook(v); pv.scale.set(1, 1, 1); s.audio.play('wood_tap', { vol: 0.2, rate: 1.6 }); });
   await arc(spat, home, { dur: 0.75, height: 0.08, squash: 0.02 });
   tween(0.3, (e) => pv.position.lerpVectors(land, base, e));
@@ -337,7 +337,7 @@ export async function phaseSealShape(s) {
   const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.muzzled)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
-      const n = cs.filter((c) => c.muzzled).length; if (n !== made) { made = n; meter.count(n); if (n) { const c = cs.filter((q) => q.muzzled).pop(), q = s.ov.project(c.holder.getWorldPosition(new V3())); s.ov.burst(q.x, q.y, 'star', 5, 70); } }
+      const n = cs.filter((c) => c.muzzled).length; if (n !== made) { made = n; meter.count(n); if (n) { const c = cs.filter((q) => q.muzzled).pop(), q = s.ov.project(c.holder.getWorldPosition(new V3())); } }
       if (finished || (cs.length && cs.every((c) => c.muzzled && !c.busy))) { poll(); res(); }
     });
   });

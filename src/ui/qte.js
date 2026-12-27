@@ -17,7 +17,7 @@ export class EggDial extends Skill {
   get z() { return [['best', 0.40 - this.perk, 0.66 + this.perk]]; }
   read() { const v = this.v, [, a, b] = this.z[0]; return v < 0.10 ? (this.tries ? 'good' : 'soft') : v > 0.88 ? 'hard' : v >= a && v <= b ? 'best' : 'good'; }
   flick(speed) { this.v = THREE.MathUtils.clamp(speed / 1.95, 0, 1); }
-  show(how) { if (how === 'soft') this.tries++; this.v = 0; this.ov.feel(how); }
+  show(how) { if (how === 'soft') this.tries++; this.v = 0; this.ov.word(how); }
   open() {}
 }
 
@@ -29,14 +29,15 @@ export class SkillDial extends Skill {
   set(v, p = null, html = null) { this.v = v; if (p != null) this.p = p; if (html != null) this.text(html); return this; }
   /** Which zone a value lies in: the narrow best wins over the good around it. */
   read(v = this.v) { let how = null; for (const [k, a, b] of this.z) if (v >= a && v <= b && (how == null || k === 'best' || (k === 'bad' && how !== 'best'))) how = k; return how; }
-  cheer(how) { if (how) this.ov.feel(how); return how; }
+  cheer(how) { if (how) this.ov.word(how); return how; }
 }
 
-/** How far a job has got. Nobody sees it but the job. */
+/** How far a job has got. If there is a number of things to do, it floats by the hand: 3 / 8. */
 export class Meter extends Skill {
-  constructor(ov) { super(ov); this.p = 0; }
+  constructor(ov, { beads = 0 } = {}) { super(ov); this.p = 0; this.n = beads; }
   set(p) { this.p = THREE.MathUtils.clamp(p, 0, 1); }
-  count() {} bump() {} combo() {}
+  count(n) { if (this.n && !this.gone) this.ov.number(`${n}<small>${this.n}</small>`, this); }
+  bump() {} combo() {}
 }
 
 /** Round and round at a steady pace: the smoother you stir, the faster it comes together (up to 1.9 times). */
@@ -49,5 +50,5 @@ export class WhiskRing extends Skill {
     return 1 + 0.9 * this.sync;
   }
   /** 'best' | 'good' | 'ok' */
-  finish() { const q = this.total > 0.4 ? this.inside / this.total : 0, how = q > 0.72 ? 'best' : q > 0.4 ? 'good' : 'ok'; this.drop(); if (how !== 'ok') this.ov.feel(how); return how; }
+  finish() { const q = this.total > 0.4 ? this.inside / this.total : 0, how = q > 0.72 ? 'best' : q > 0.4 ? 'good' : 'ok'; this.drop(); if (how !== 'ok') this.ov.word(how); return how; }
 }

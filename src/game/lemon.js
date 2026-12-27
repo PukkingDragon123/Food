@@ -120,7 +120,7 @@ export async function phaseHalve(s) {
     });
   });
   h.remove(); guide.removeFromParent(); guide.geometry.dispose();
-  meter.set(1); meter.remove(); { const c = s.ov.project(at); s.ov.word(combo >= 5 ? 'perfect' : 'nice', c.x, c.y - innerHeight * 0.22); s.ov.burst(c.x, c.y, 'star', 8, 150); }
+  meter.set(1); meter.remove(); { const c = s.ov.project(at); s.ov.word(combo >= 5 ? 'perfect' : 'nice', c.x, c.y - innerHeight * 0.22); }
   // through: two halves fall open, cut faces up
   s.game.hands?.drop(knife); s.game.hands?.drop(lemon);
   const [A, Bc] = await halves;

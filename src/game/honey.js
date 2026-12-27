@@ -314,7 +314,7 @@ export async function phasePour(s) {
   });
   loop.stop(0.2); meter.remove(); tongue.remove(); lines.removeFromParent(); lm.dispose();
   h.remove(); paw.remove();
-  { const even = want.every((w) => w > full * 0.9 && w < full * 1.14), q = s.ov.project(mid); s.ov.word(even ? 'perfect' : 'nice', q.x, q.y - innerHeight * 0.2); if (even) s.ov.burst(q.x, q.y, 'star', 10, 170); else if (Math.max(...want) > full * 1.25) s.say('That one will wear a hat.', 'ひとつ、帽子みたいになるよ'); }
+  { const even = want.every((w) => w > full * 0.9 && w < full * 1.14), q = s.ov.project(mid); s.ov.word(even ? 'perfect' : 'nice', q.x, q.y - innerHeight * 0.2); if (even) {} else if (Math.max(...want) > full * 1.25) s.say('That one will wear a hat.', 'ひとつ、帽子みたいになるよ'); }
   stream.removeFromParent();
   await arc(bowlObj, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 1.0, height: 0.1, squash: 0.02 });
   home.parent.attach(bowlObj);

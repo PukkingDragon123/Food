@@ -206,7 +206,7 @@ async function turnAll(s, iron, turner, view) {
         }, ease.linear);
         c.holder.position.copy(base); c.flipped = true; c.air = false; c.u.uDroop.value = 0; c.b = 0.02; c.look(); squash(c.holder, 0.16 + hgt * 0.5, 0.6);
         s.audio.play('knead', { vol: 0.4 + hgt, rate: 1.5 }); s.audio.play('boil', { vol: 0.34, rate: 2.2, dur: 1.2 }); s.game.puffs.spawn('steam', base.clone().add(new V3(0, 0.008, 0)), 5, 0.03); s.rig.shake(0.001 + hgt * 0.012);
-        const w = s.ov.project(base); s.ov.word(mark === 'best' ? 'perfect' : mark === 'good' ? 'nice' : mark === 'soft' ? 'soft' : 'oops', w.x, w.y - 46, turns > 1 ? 92 : 74); if (mark === 'best') s.ov.burst(w.x, w.y, 'star', turns > 1 ? 16 : 10, 150);
+        const w = s.ov.project(base); s.ov.word(mark === 'best' ? 'perfect' : mark === 'good' ? 'nice' : mark === 'soft' ? 'soft' : 'oops', w.x, w.y - 46, turns > 1 ? 92 : 74); if (mark === 'best') {} 
         (s.state.turned ||= []).push(mark); if (mark === 'best') s.game.profile.stat('flip_perfect');
         if (raw) { for (let i = 0; i < 12; i++) { const a = Math.random() * 6.28; s.game.drops.spawn(base.clone().add(new V3(Math.cos(a) * 0.03, 0.006, Math.sin(a) * 0.03)), new V3(Math.cos(a) * (0.2 + Math.random() * 0.4), 0.3 + Math.random() * 0.6, Math.sin(a) * (0.2 + Math.random() * 0.4)), 0.0014 + Math.random() * 0.002, BATTER); } fault(s, 'splatter'); s.say('Too soon. It is still soup on that side.', '早い。そっちはまだ液体'); }
         else if (mark === 'bad') { fault(s, 'burnt'); s.say('Well done. As in: very done.', 'よく焼けました。焼けすぎました'); }

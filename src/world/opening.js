@@ -87,7 +87,7 @@ export async function opening(game, ses) {
   const mouth = () => bag.localToWorld(new V3(0.05, 0.39, 0.02)), say = (en, jp) => { talk = 1; shake = Math.max(shake, 0.25); audio.play('squeak', { vol: 0.16, rate: 1.1 }); return ov.say(en, { jp, anchor: mouth, voice: 'squeak' }); };
   const click = (obj, en, jp, o) => new Promise((res) => { let undo; const h = ov.hint(en, { jp, anchor: o.at, circle: o.circle, offset: o.offset }); undo = k.clickable(obj, { label: '', tag: en, lift: 0, onClick: () => { undo(); h.remove(); res(); } }); skip.then(() => { undo(); h.remove(); }); });
 
-  const btn = document.createElement('button'); btn.className = 'ice small berry skip'; btn.textContent = 'Skip'; btn.onclick = skipNow; document.getElementById('hud').appendChild(btn); const esc = (e) => { if (e.key === 'Escape') skipNow(); }; addEventListener('keydown', esc);
+  const btn = document.createElement('button'); btn.className = 'ice skip'; btn.textContent = 'skip'; btn.onclick = skipNow; document.getElementById('hud').appendChild(btn); const esc = (e) => { if (e.key === 'Escape') skipNow(); }; addEventListener('keydown', esc);
   const rain = audio.loop('rain_ambience', { vol: 0.55, fadeIn: 0.6 }), veil = document.getElementById('veil'); const magnet = makeMagnet('bear'); magnet.visible = false; root.add(magnet); const bear = k.magnets.bear; bear.visible = false;
   let done = false;
   const play = async () => {
@@ -106,7 +106,7 @@ export async function opening(game, ses) {
     rustle(0.7, 0.45); await or(rig.goTo(B(3.3, 1.02, 1.34), B(1.60, 1.18, 0.905), { duration: 1.8, fov: 44 })); if (skipped) return; await or(rig.goTo(B(2.14, 0.34, 1.16), B(1.60, 1.18, 0.905), { duration: 1.9, fov: 38 })); if (skipped) return; const N = [['something moved', '何か動いた'], ['poke the bag', 'つついてみる'], ['one more poke', 'もう一回']];
     for (let i = 0; i < 3; i++) {
       await wait(0.35); rustle(0.5 + i * 0.25, 0.4); await or(click(bag, N[i][0], N[i][1], { at: () => bag.localToWorld(new V3(0.02, 0.17, 0.08)), circle: 58, offset: [70, 10] })); if (skipped) return;
-      rustle(1.1 + i * 0.3, 0.65); const p = ov.project(bag.localToWorld(new V3(0, 0.3, 0))); ov.burst(p.x, p.y, 'star', 4 + i * 2, 90); await wait(0.55); if (skipped) return;
+      rustle(1.1 + i * 0.3, 0.65); const p = ov.project(bag.localToWorld(new V3(0, 0.3, 0))); await wait(0.55); if (skipped) return;
     }
     // 4 she has been in there since the shop
     await wait(0.7); rustle(1.5, 0.6); await or(tween(0.55, (e) => { bow.position.y = lerp(bowIn, bowOut, e); }, ease.back)); if (skipped) return;

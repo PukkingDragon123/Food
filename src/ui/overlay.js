@@ -3,12 +3,13 @@ import { Sheet } from './sheet.js';
 
 const v3 = new THREE.Vector3();
 const div = (cls, parent, html = '') => { const e = document.createElement('div'); e.className = cls; if (html) e.innerHTML = html; parent?.appendChild(e); return e; };
+const WORDS = { best: 'perfect', perfect: 'perfect', good: 'good', nice: 'nice', soft: 'a little harder', hard: 'too hard', bad: 'too much', unlock: 'yours', done: 'done', ready: 'ready' };
 const at = (a) => (typeof a === 'function' ? a() : a);
 
 /**
- * As little as possible between you and the kitchen. What is left: a subtitle when somebody speaks, one line of help that goes away
- * by itself and comes back if you stand idle, a soft dot on the thing you are meant to touch, a number where a scale would have one.
- * Everything that wants reading is on paper (sheet.js); everything that wants judging is in the food.
+ * Floating words and nothing round them: a subtitle when somebody speaks, what to do beside the thing you do it to, a number beside
+ * the hand while you pour or count, which step you are on in the corner, how it went. No frames, no panels, no gauges.
+ * The recipe itself is on paper (sheet.js); everything that wants judging is in the food.
  */
 export class Overlay {
   constructor(engine, audio) {
@@ -17,7 +18,7 @@ export class Overlay {
     this.items = new Set();
     const k = () => document.documentElement.style.setProperty('--k', this.k = Math.max(0.8, Math.min(1.7, Math.min(innerHeight / 740, innerWidth / 1240)))); k(); addEventListener('resize', k);      // everything grows with the window
     this.fader = div('', document.body); this.fader.id = 'fader';
-    this.talk = div('talk', this.hud); this.subs = div('subs', this.talk); this.help = div('help', this.talk); this.num = div('num', this.world);
+    this.talk = div('talk', this.hud); this.subs = div('subs', this.talk); this.help = div('help', this.talk); this.num = div('num', this.world); this.where = div('where', this.hud, '<b></b><span></span>');
     this.purse = div('purse off', this.hud, '<div class="money"><span>0</span></div><div class="plus"></div>');
     this.sheet = new Sheet(this); this.idle = 0; this.sx = 0; this.sy = 0;
     engine.add((dt) => this.update(dt));
@@ -38,9 +39,9 @@ export class Overlay {
   }
 
   // ------------------------------------------------------------ help
-  /** One short line of help, bottom centre; `circle` puts a soft dot on the thing itself, `arrowTo` lets the dot drift to where it goes. */
+  /** One short line of help, floating over the thing it is about (bottom centre if it is about nothing in particular); `circle` puts a soft dot on the thing itself, `arrowTo` lets the dot drift to where it goes. */
   hint(text, { anchor, life = Infinity, arrowTo = null, circle = 0 } = {}) {
-    const el = div('do', this.help, `<span class="t">${text || ''}</span>`), it = { kind: 'hint', el, anchor, life, t: 0, arrowTo, circle, seen: 0 };
+    const el = div(anchor ? 'do float' : 'do', anchor ? this.world : this.help, `<span class="t">${text || ''}</span>`), it = { kind: 'hint', el, anchor, life, t: 0, arrowTo, circle, seen: 0 };
     if (circle || arrowTo) it.dot = div('mark', this.world);
     this.items.add(it); this.idle = 0; return { remove: () => this._remove(it), el };
   }
@@ -71,7 +72,13 @@ export class Overlay {
     for (const it of [...this.items]) {
       it.t += dt; if (it.t > it.life) { this._remove(it); continue; }
       if (it.kind === 'note') { if (it.voice && it.beat < it.beats && it.t > it.beat * 0.11) { it.beat++; this.audio?.play(it.voice, { vol: 0.13, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' }); } continue; }
-      if (it.kind === 'hint') { if (it === top) it.seen += dt; it.el.classList.toggle('on', it === top && (it.seen < 7 || this.idle > 8)); }
+      if (it.kind === 'hint') {
+        const on = it === top, a = it.anchor && on ? at(it.anchor) : null, s = a && this.project(a); it.el.classList.toggle('on', on && !(s && s.behind)); it.el.classList.toggle('quiet', !!I?.down);      // while you work it steps back
+        if (s) {
+          const k = this.k, w = it.w ||= it.el.offsetWidth / 2 + 16, X = Math.max(w, Math.min(innerWidth - w, s.x)), Y = Math.max(66 * k, Math.min(innerHeight - 118 * k, s.y - (Math.max(30, it.circle || 0) + 34) * k)) + Math.sin(it.t * 1.9) * 3 * k, q = it.at ? 1 - Math.exp(-dt * 12) : 1; it.at ||= { x: X, y: Y };
+          it.at.x += (X - it.at.x) * q; it.at.y += (Y - it.at.y) * q; it.el.style.transform = `translate(${it.at.x.toFixed(1)}px, ${it.at.y.toFixed(1)}px) translate(-50%, -50%)`;
+        }
+      }
       if (!it.dot) continue;
       const a = it.anchor ? at(it.anchor) : null, s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2 }; let x = s.x, y = s.y, o = s.behind ? 0 : 1;
       if (it.kind === 'gesture') { [x, y, o] = this._trace(it, s, o); if (I?.down) o = 0; }
@@ -96,9 +103,12 @@ export class Overlay {
   }
 
   // ------------------------------------------------------------ the recipe, on paper
-  setRecipe(steps) { this.steps = steps; this.stepAt = -1; }
-  setStep(i) { this.stepAt = i; }
-  hideSteps() {}
+  /** Which line you are on, floating in the corner. */
+  setStep(i, data = null) {
+    const st = data?.R?.steps?.[i - 1]; this.where.classList.toggle('on', !!st); if (!st) return; const [b, s] = this.where.children; if (s.textContent === st[1]) return;
+    b.textContent = `${data.R.name}  ${i}/${data.R.steps.length}`; s.textContent = st[1]; s.style.animation = 'none'; void s.offsetWidth; s.style.animation = '';
+  }
+  hideSteps(on = true) { this.where.classList.toggle('away', on); }
   /** The recipe, read before you commit. Resolves true to cook it, false to look at another. */
   recipeBoard(id, R) { return this.sheet.show('recipe', { id, R }); }
   /** The dish, how it went, what it earned. */
@@ -123,8 +133,11 @@ export class Overlay {
     const good = ['best', 'perfect', 'good', 'nice', 'done', 'ready', 'unlock'].includes(how), best = how === 'best' || how === 'perfect';
     this.pointer?.feel(good ? 'excited' : how === 'soft' ? 'confused' : 'surprised', 1.2); if (good) this.audio?.play('ceramic_clink', { vol: best ? 0.2 : 0.1, rate: best ? 1.5 : 1.2, verb: false });
   }
-  word(name) { this.feel(name); }
-  burst() {}
+  /** ...and one floating word, where it happened. */
+  word(name, x, y) {
+    this.feel(name); const t = WORDS[name]; if (!t) return; const P = this.input?.px || { x: innerWidth / 2, y: innerHeight / 2 }; if (x == null) { x = P.x; y = P.y - 64 * this.k; }
+    this._say?.remove(); const e = this._say = div(`word ${name === 'best' || name === 'perfect' ? 'best' : ''}`, this.world, t); e.style.left = Math.max(80, Math.min(innerWidth - 80, x)) + 'px'; e.style.top = Math.max(90, Math.min(innerHeight - 160, y)) + 'px'; setTimeout(() => e.remove(), 1500);
+  }
 
   // ------------------------------------------------------------ captions & fades
   caption(text, jp = '', life = 3.5) {

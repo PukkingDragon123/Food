@@ -499,7 +499,7 @@ async function rollOut(s, { quick = false } = {}) {
       }
     });
   });
-  loop.stop(0.2); meter.set(1); if (!quick) { const c = s.ov.project(center); s.ov.word(combo >= 5 ? 'perfect' : 'done', c.x, c.y - innerHeight * 0.2, 92); s.ov.burst(c.x, c.y, 'star', 8, 170); } meter.remove(900);
+  loop.stop(0.2); meter.set(1); if (!quick) { const c = s.ov.project(center); s.ov.word(combo >= 5 ? 'perfect' : 'done', c.x, c.y - innerHeight * 0.2, 92); } meter.remove(900);
   h?.remove(); g?.remove();
   await v.ops([{ op: 'tidy', r: 9 }, { op: 'conserve', V: V0 }]);
   await arc(pin, home, { dur: 0.9, height: 0.14, squash: 0 });
@@ -819,7 +819,7 @@ export async function phaseCut(s) {
     const ck = await cutting, r0 = c.rotation.y; let t = 0;
     while (s.input.down) { await wait(0.016); t += 0.016; c.rotation.y = r0 + Math.sin(t * 16) * 0.045 * Math.min(1, t * 4); }
     if (ck) {
-      squash(ck.holder, 0.10, 0.4).then(() => { if (ck.cut) ck.holder.scale.set(0.985, 1, 0.985); }); const n = s.state.cookies.length, q = s.ov.project(ck.holder.getWorldPosition(new V3())); meter.count(n); s.audio.play('knead', { vol: 0.16, rate: 1.5 + n * 0.05 }); s.ov.burst(q.x, q.y, 'star', 5, 70); s.ov.pointer?.feel('excited', 0.7);
+      squash(ck.holder, 0.10, 0.4).then(() => { if (ck.cut) ck.holder.scale.set(0.985, 1, 0.985); }); const n = s.state.cookies.length, q = s.ov.project(ck.holder.getWorldPosition(new V3())); meter.count(n); s.audio.play('knead', { vol: 0.16, rate: 1.5 + n * 0.05 }); s.ov.pointer?.feel('excited', 0.7);
       if (n === 1) s.say('Cute. Fit in as many as you can.', 'かわいい。すきまなくね');
       if (n >= 3) peelHint();
     }
