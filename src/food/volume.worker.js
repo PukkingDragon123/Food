@@ -714,7 +714,24 @@ const OPS = {
       }
     });
   },
+  /** The sheet draws itself together: notches close, crumbs join or go, and the rim is soft and round again. {r: cells} */
+  tidy(v, o) {
+    const { nx, ny, nz, h } = v, R = o.r ?? 3, N = nx * nz, T = new Float32Array(N), J = new Int16Array(N).fill(-1); let live = 0, sum = 0; const col = [0, 0, 0]; let cn = 0;
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) for (let j = ny - 2; j >= 0; j--) { const n = v.idx(i, j, k), d0 = v.d[n]; if (d0 < 0) { const d1 = v.d[v.idx(i, j + 1, k)], q = i + k * nx; T[q] = (j + clamp(d0 / (d0 - d1), 0, 1)) * h; J[q] = j; if (T[q] > h * 1.3) { live++; sum += T[q]; col[0] += v.col[n * 3]; col[1] += v.col[n * 3 + 1]; col[2] += v.col[n * 3 + 2]; cn++; } break; } }
+    if (!live) return; const mean = sum / live; for (let c = 0; c < 3; c++) col[c] = Math.round(col[c] / cn);
+    const blur = (src) => { let a = src; for (let pass = 0; pass < 2; pass++) for (const [st, n, m, sm] of [[1, nx, nz, nx], [nx, nz, nx, 1]]) { const b = new Float32Array(N); for (let l = 0; l < m; l++) { const o0 = l * sm; let s = 0; for (let x = -R; x <= R; x++) if (x >= 0 && x < n) s += a[o0 + x * st]; for (let x = 0; x < n; x++) { b[o0 + x * st] = s / (2 * R + 1); if (x + R + 1 < n) s += a[o0 + (x + R + 1) * st]; if (x - R >= 0) s -= a[o0 + (x - R) * st]; } } a = b; } return a; };
+    const occ = new Float32Array(N), th = new Float32Array(N); for (let q = 0; q < N; q++) if (T[q] > h * 1.3) { occ[q] = 1; th[q] = Math.min(T[q], mean * 1.6); }
+    const B = blur(occ), H = blur(th), e = Math.min(0.0024, mean * 0.42);
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const q = i + k * nx, b = B[q], side = (0.5 - b) * (2 * R + 1) * h; if (b < 0.02 && J[q] < 0) continue; const t = b > 0.05 ? H[q] / b : mean, src = J[q] >= 0 ? v.idx(i, J[q], k) : -1, c0 = src >= 0 ? v.col[src * 3] : col[0], c1 = src >= 0 ? v.col[src * 3 + 1] : col[1], c2 = src >= 0 ? v.col[src * 3 + 2] : col[2], fl = src >= 0 ? v.flour[src] : 0;
+      for (let j = 0; j < ny; j++) { const n = v.idx(i, j, k), y = j * h, x1 = side + e, y1 = Math.abs(y - t * 0.5) - t * 0.5 + e, d = Math.hypot(Math.max(x1, 0), Math.max(y1, 0)) + Math.min(Math.max(x1, y1), 0) - e; if (v.d[n] >= 0 && d < h) { v.col[n * 3] = c0; v.col[n * 3 + 1] = c1; v.col[n * 3 + 2] = c2; } v.d[n] = clamp(Math.max(d, 0.0005 - y), -v.band, v.band); v.flour[n] = Math.abs(y - t) < h * 1.6 ? fl : 0; }
+    }
+  },
+  /** A quick sweep of the pin is many small ones: however fast the hand (or slow the machine), the dough moves the same. */
   rollPass(v, o, post, out) {
+    const n = clamp(Math.ceil(Math.abs(o.u1 - o.u0) / 0.008), 1, 12); for (let i = 0; i < n; i++) OPS.rollStep(v, { ...o, u0: o.u0 + (o.u1 - o.u0) * i / n, u1: o.u0 + (o.u1 - o.u0) * (i + 1) / n }, post, out);
+  },
+  rollStep(v, o, post, out) {
     const { nx, ny, nz, h } = v, alongX = o.axis === 'x';
     const NU = alongX ? nx : nz, NA = alongX ? nz : nx;
     const id = (u, a, j) => (alongX ? v.idx(u, j, a) : v.idx(a, j, u));
@@ -796,14 +813,13 @@ const OPS = {
         const q = u + a * NU, t = T[q];
         if (t > 0 && t < 0.0024) { T[q - sg] += t; T[q] = 0; touched[q] = touched[q - sg] = 1; if (donor[q - sg] < 0) donor[q - sg] = donor[q]; }
       }
-      // dough that would slide off the end of the work area stays at the edge instead of vanishing
+      // what is left over (or would slide off the work area) thickens the sheet it belongs to: never a ridge at the far edge
       let after = 0;
       for (let u = 0; u < NU; u++) if ((u - front) * sg >= 0) after += T[u + a * NU];
       let rest = before - after;
-      for (let k = 0; rest > 1e-6 && k < 12; k++) {
-        const u = sg > 0 ? NU - 2 - k : 1 + k, q = u + a * NU;
-        const add = Math.min(rest, tmax - T[q]);
-        if (add > 0) { T[q] += add; rest -= add; touched[q] = 1; }
+      for (const ahead of [true, false]) {
+        if (rest <= 1e-6) break; const at = []; for (let u = 1; u < NU - 1; u++) if (T[u + a * NU] > tmin && (!ahead || (u - front) * sg >= 0)) at.push(u + a * NU);
+        if (at.length < (ahead ? 6 : 1)) continue; const add = rest / at.length; for (const q of at) { const g = Math.min(add, tmax - T[q]); T[q] += g; rest -= g; touched[q] = 1; if (donor[q] < 0) donor[q] = q - a * NU; } break;
       }
     }
     let top = 0;

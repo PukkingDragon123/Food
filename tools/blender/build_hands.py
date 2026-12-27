@@ -142,12 +142,18 @@ for fr in range(1, 43): sc.frame_set(fr); bpy.context.view_layer.update()
 ev = cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()); q = np.zeros(len(ev.data.vertices) * 3, np.float32); ev.data.vertices.foreach_get('co', q); q = q.reshape(-1, 3); P = np.stack([q[:, 0], q[:, 2], -q[:, 1]], -1).reshape(nv, nu, 3); print('cloth %.0fs' % (time.time() - T0), 'worst stretch', np.abs(P - G).max().round(3))
 bpy.data.objects.remove(cloth); bpy.data.objects.remove(body); P = P[:-3]; nv = len(P)
 ex, ey = limb(P[..., 2]); q = np.hypot(P[..., 0] / (ex + 0.0045), (P[..., 1] + 0.002) / (ey + 0.0045)); lid = 1 + 1.4 * sm(P[..., 2], z0 + 0.034, z0 + 0.10); k = np.minimum(1, lid / np.maximum(q, 1e-6)); P[..., 0] *= k; P[..., 1] = (P[..., 1] + 0.002) * k - 0.002             # it stays inside its cuff
+# the cloth gathers as it falls: carry it on, folds easing out, all the way to the shoulder and a clean round end
+ring = P[-1]; zm = ring[:, 2].mean(); Z1 = 0.86; EX = []
+for i in range(1, 25):
+    t = i / 24; k = sm(np.array(t), 0, 0.55); z = zm + (Z1 - zm) * t; rx_, ry_ = limb(np.full(nu, min(z, z1))); w = noise(np.stack([np.cos(U[0]) * 1.5, np.sin(U[0]) * 1.5, np.full(nu, z * 11)], -1), 1.0, 2, 2) * 0.0055 * (1 - t)
+    EX.append(np.stack([ring[:, 0] * (1 - k) + np.cos(U[0]) * (rx_ + 0.019 + w) * k, ring[:, 1] * (1 - k) + (np.sin(U[0]) * (ry_ + 0.019 + w) - 0.002) * k, z + (ring[:, 2] - zm) * (1 - k)], -1))
+P = np.concatenate([P, np.stack(EX)]); nv = len(P)
 def sheet(name, P, m, thick, uvs, sub=1):                                          # a tube of cloth with a thickness; closed round, seam in the uv
     nv, nu = P.shape[:2]; Q = np.concatenate([P, P[:, :1]], 1); f = [(i * (nu + 1) + j, i * (nu + 1) + j + 1, (i + 1) * (nu + 1) + j + 1, (i + 1) * (nu + 1) + j) for i in range(nv - 1) for j in range(nu)]; uv = np.stack(np.meshgrid(np.linspace(0, uvs[0], nu + 1), np.linspace(0, uvs[1], nv)), -1)
     o = mesh(name, Q.reshape(-1, 3), f, m, None, uv.reshape(-1, 2)); w = bmesh.new(); w.from_mesh(o.data); bmesh.ops.remove_doubles(w, verts=w.verts, dist=1e-6); w.to_mesh(o.data); w.free()
     if sub: u = o.modifiers.new('u', 'SUBSURF'); u.levels = u.render_levels = sub
     return o
-slv = sheet('HD_Sleeve', P * SC, INDIGO, 0.0014, (1, 1.9), 0)
+slv = sheet('HD_Sleeve', P * SC, INDIGO, 0.0014, (1, 3.0), 0)
 # rolled twice: a soft band with a lip, lying over the end of the sleeve
 nc = 13; edge = P[2]; ec = edge.mean(0); CU = []
 for i in range(nc):

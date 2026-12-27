@@ -330,8 +330,17 @@ export class Hands {
   _layAt(hand, [nx, ny]) {
     const side = hand.side, n = v(nx * side, ny, 0.5).unproject(this.B.cam).sub(this.B.at).normalize(), t = (TABLE_Y - this.B.at.y) / n.y; if (!(t > 0.05 && t < 1.0)) return null; const p = this.B.at.clone().addScaledVector(n, t), [x0, x1, z0, z1, h] = FLAT[0]; if (p.x < x0 - 0.25 || p.x > x1 + 0.25 || p.z < z0 || p.z > z1 + 0.35) return null;
     p.x = clamp(p.x, x0 + 0.06, x1 - 0.06); p.z = clamp(p.z, z0 + 0.1, z1 - 0.045); const w = p.setY(h - this.low + 0.001), q = this._down(w, side, 0.03, 0.22 * side); w.sub(v(0, 0, -0.05 * U).applyQuaternion(q)).setY(h - this.low + 0.001);
-    const near = this._around(w, this.lead ? [this.lead.o] : [], 0.16).filter((s) => s.size.y > 0.017), dough = this.game.session?.sheetPivot, dw = dough?.visible && dough.parent ? dough.getWorldPosition(v()) : null; if (dw && Math.hypot(w.x - dw.x, w.z - dw.z) < 0.125) return null; if (near.length) { const E = this.elbow(w, side), K = [...this._knobs(POSE.relaxed).map(([k, r]) => [v(k.x * side, k.y, k.z).applyQuaternion(q).add(w), r]), ...[0.2, 0.4, 0.6].map((k) => [w.clone().lerp(E, k), 0.034])]; for (const s of near) for (const [k, r] of K) if (s.far(k, r + 0.006) < r + 0.004) return null; }
+    const near = this._around(w, this.lead ? [this.lead.o] : [], 0.16).filter((s) => s.size.y > 0.017), dough = this.game.session?.sheetPivot, dw = dough?.visible && dough.parent ? dough.getWorldPosition(v()) : null; if (dw && Math.hypot(w.x - dw.x, w.z - dw.z) < 0.125) return null; const bits = this._bits(w, dough); if (near.length || bits.length) { const E = this.elbow(w, side), K = [...this._knobs(POSE.relaxed).map(([k, r]) => [v(k.x * side, k.y, k.z).applyQuaternion(q).add(w), r]), ...[0.2, 0.4, 0.6].map((k) => [w.clone().lerp(E, k), 0.034])]; for (const s of near) for (const [k, r] of K) if (s.far(k, r + 0.006) < r + 0.004) return null; for (const b of bits) for (const [k, r] of K) if (Math.hypot(k.x - b.x, k.z - b.z) < r + b.r + 0.004) return null; }
     return { p: w, q };
+  }
+
+  /** Pieces of dough and biscuits lying about, as rounds on the table: nobody rests a hand on those. */
+  _bits(p, but) {
+    const s = this.game.session, out = [], add = (o) => { if (!o?.parent || !o.visible || o === but) return; const c = this._size(o); if (!c) return; const w = o.localToWorld(_t5.copy(c.c)); if (Math.hypot(w.x - p.x, w.z - p.z) < 0.28 && Math.abs(w.y - p.y) < 0.15) out.push({ x: w.x, z: w.z, r: c.r }); };
+    for (const [n, o] of this._loose()) if (n === 'loose' && o !== but) { let d = false; o.traverse((m) => { if (m.userData.dough) d = true; }); if (d) add(o); } for (const c of s?.state?.cookies || []) add(c.holder); return out;
+  }
+  _size(o) {
+    const M = this.sizes ||= new WeakMap(), was = M.get(o); if (was && this.time - was.t < 1.5) return was.r ? was : null; o.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(o); const s = b.getSize(v()), c = b.isEmpty() ? null : { t: this.time, r: Math.max(s.x, s.z) / 2, c: o.worldToLocal(b.getCenter(v())) }; M.set(o, c || { t: this.time, r: 0 }); return c;
   }
 
   // ---------------------------------------------------------------- every frame
@@ -371,7 +380,8 @@ export class Hands {
       const show = !!P && !!id || h.k < 1; if (show !== h.root.visible) h.root.visible = show; if (!show) continue;
       const wp = h.wp.copy(h.p).applyMatrix4(cam.matrixWorld), wq = h.wq.copy(cq).multiply(h.q); if (!h.still) { wp.y += Math.sin(h.t * 1.7) * 0.0007; if (h.k < 1) this._float(h, wp, wq); }
       h.root.position.copy(wp); h.root.quaternion.identity(); h.rig.quaternion.copy(wq); this.near = this._around(wp, first ? [first.o] : [], 0.30); const E0 = this.elbow(wp, side, v(), true), E = (h.E ||= E0.clone()).lerp(E0, h.E.distanceTo(E0) > 0.5 ? 1 : 1 - Math.exp(-dt * 13)).clone(), arm = E.sub(wp).normalize(), back = v(0, 0, 1).applyQuaternion(wq), ang = back.angleTo(arm), lim = 1.0; if (ang > lim) { const ax = v().crossVectors(back, arm).normalize(); arm.copy(back).applyAxisAngle(ax, lim + (ang - lim) * 0.25); }
-      const up = v(0, 1, 0).applyQuaternion(wq), x = v().crossVectors(up, arm).normalize(), aq = new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(arm, x), arm)); const el = wp.clone().addScaledVector(arm, 0.268 * U), sh = _a.copy(this.B.at).addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215).addScaledVector(this.B.f, -0.03).sub(el), long = clamp((sh.length() + 0.10) / 0.33, 1, 1.9); sh.normalize(); if (sh.dot(arm) < -0.35) sh.addScaledVector(arm, -0.35 - sh.dot(arm)).normalize(); const x2 = v().crossVectors(v(0, 1, 0).applyQuaternion(aq), sh).normalize(), uq = new Q().setFromRotationMatrix(_m.makeBasis(x2, v().crossVectors(sh, x2), sh)); h.wrist(wq, aq, uq, long); for (const m of h.meshes) m.castShadow = !walker?.on;
+      const up = v(0, 1, 0).applyQuaternion(wq), x = v().crossVectors(up, arm).normalize(), aq = new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(arm, x), arm)); const el = wp.clone().addScaledVector(arm, 0.268 * U), sh = _a.copy(this.B.at).addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215).addScaledVector(this.B.f, -0.03).sub(el), long = clamp((sh.length() + 0.04) / 0.497, 0.5, 2.2)          // the sleeve runs on to the shoulder, near or far
+       ; sh.normalize(); if (sh.dot(arm) < -0.35) sh.addScaledVector(arm, -0.35 - sh.dot(arm)).normalize(); const x2 = v().crossVectors(v(0, 1, 0).applyQuaternion(aq), sh).normalize(), uq = new Q().setFromRotationMatrix(_m.makeBasis(x2, v().crossVectors(sh, x2), sh)); h.wrist(wq, aq, uq, long); for (const m of h.meshes) m.castShadow = !walker?.on;
     }
   }
   /** On the way from one thing to another: over the table, never through it. */

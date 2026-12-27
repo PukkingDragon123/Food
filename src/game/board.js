@@ -313,7 +313,7 @@ async function faceDough(s) {
   const N = 4;
   for (let i = 0; i < N; i++) {
     await clickOn(s, () => rayHit(s, [f.mesh]));
-    if (i === 0) { hk.remove(); gk.remove(); }
+    if (i === 1) gk.remove(); if (i === N - 1) hk.remove();
     s.audio.play('knead', { vol: 0.45, rate: 1.25 + i * 0.05 });
     squash(fp, 0.28, 0.45);
     const t = (i + 1) / N;
@@ -372,7 +372,7 @@ function pinRig(pin) {
 /** Player-driven rolling: the pin follows your hand front-to-back; holding presses it into the dough. */
 async function rollOut(s, { quick = false } = {}) {
   const v = s.sheet, pv = s.sheetPivot, k = s.k;
-  const pin = pinRig(k.p.RollingPin);
+  const pin = pinRig(k.p.RollingPin), V0 = (await v.info()).volume;
   const home = pin.userData.home || (pin.userData.home = { pos: pin.position.clone(), quat: pin.quaternion.clone() });
   const { center, top: boardY } = boardFrame(s);
   const z0 = center.z + 0.15;
@@ -432,13 +432,14 @@ async function rollOut(s, { quick = false } = {}) {
         if (st.p90 <= sheetT(s) + 0.0008 && st.passes >= (quick ? 1 : 3)) { off(); res(); return; }
         if (st.sinceTurn >= 1) {
           st.sinceTurn = 0; st.turning = true; st.lastU = null; st.axis = null;
-          tween(0.25, (e) => { pin.position.y = st.y + e * 0.03; }, ease.out).then(() => recenter(s, true)).then(() => { st.turning = false; st.y = pin.position.y; });
+          tween(0.25, (e) => { pin.position.y = st.y + e * 0.03; }, ease.out).then(() => recenter(s, true)).then(() => v.ops([{ op: 'tidy' }, { op: 'conserve', V: V0 }])).then(() => { st.turning = false; st.y = pin.position.y; });
         }
       }
     });
   });
   loop.stop(0.2);
   h?.remove(); g?.remove();
+  await v.ops([{ op: 'tidy' }, { op: 'conserve', V: V0 }]);
   await arc(pin, home, { dur: 0.9, height: 0.14, squash: 0 });
   s.k.scene.attach(pin);
   pin.spin.rotation.x = 0;
@@ -702,6 +703,8 @@ export async function phaseCut(s) {
         hand.busy = false;
         if (ck && s.state.cookies.length === 1) s.say('Cute. Keep going.', 'かわいい。どんどん');
         if (!slots.some((q) => !q.used)) { done = true; }
+      } else if (!hand.c && !hand.busy && !s.state.cookies.length) {     // nothing cut yet: the dough is still whole, a cutter comes first
+        const c = cutters[0], h = s.hint('pick a cutter first', '先に型をえらぶ', () => c.position.clone().add(new THREE.Vector3(0.01, 0.03, 0)), { circle: 40, life: 2.6 }); void h;
       } else if (!hand.c && !hand.busy && rayHit(s, [v.mesh])) {
         const info = await v.info();
         if (info.volume < 2.4e-5) { s.say('That is the last of it.', 'それで最後'); return; }
