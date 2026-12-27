@@ -13,3 +13,4 @@
 /* and the one line at home */
 .jobword { position: absolute; left: 24px; bottom: 22px; z-index: 5; display: flex; align-items: center; gap: 11px; max-width: 420px; padding: 9px 16px 10px 11px; border: 0; text-align: left; cursor: pointer; color: #3a1f0d; background: url('/assets/skin/linen_cream.webp') center / 300px; border-radius: 5px 8px 6px 9px; box-shadow: inset 0 0 0 1.5px rgba(150, 84, 34, .3), 0 2px 0 #a98d61, 0 7px 12px rgba(12, 4, 0, .5); transition: translate .16s; } .jobword:hover { translate: 0 -2px; } .jobword img { width: 38px; height: 38px; object-fit: contain; } .jobword b { display: block; font: 400 16px/1.25 var(--big); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .jobword span { min-width: 0; } .jobword small { color: #7a5230; }
 @media (max-width: 1080px) { .jobtray .jobsplit { grid-template-columns: 1fr; } }
+.mksend .mkcard > p { margin: 0 0 12px; line-height: 1.5; } .mksend .mkcard > .mkhint { margin-bottom: 14px; }
