@@ -1,7 +1,7 @@
 import { BrowserWindow, app, screen } from 'electron'; import os from 'node:os';
 /** The felt frame around every screen and the slip with Stop, shown whenever Claude's hands are in use. The engine presses nothing until this has said that both can be seen. */
 export function helpers(o: { origin: string; preload: string; call: (m: string, a?: any) => Promise<any>; kill: () => void }) {
-  const SMALL = [330, 92], BIG = [430, 470]; let frames: BrowserWindow[] = [], slip: BrowserWindow | null = null, left = false, asking: any = null, state: any = null, bye: any;
+  const SMALL = [430, 92], BIG = [430, 470]; let frames: BrowserWindow[] = [], slip: BrowserWindow | null = null, left = false, asking: any = null, state: any = null, bye: any;
   // from this version on Windows leaves such windows out of pictures; older ones would show a black box instead
   const hidden = process.platform === 'win32' && +(os.release().split('.')[2] || 0) >= 19041;
   const make = (b: Electron.Rectangle, hash: string) => { const w = new BrowserWindow({ ...b, show: false, frame: false, transparent: true, resizable: false, movable: hash === 'slip', minimizable: false, maximizable: false, fullscreenable: false, focusable: false, skipTaskbar: true, hasShadow: false, webPreferences: { preload: o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false } }); w.setAlwaysOnTop(true, 'screen-saver'); if (hidden) w.setContentProtection(true); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', (e) => e.preventDefault()); return w; };

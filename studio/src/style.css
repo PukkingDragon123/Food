@@ -12,7 +12,7 @@
   --hk: #8a2b4a; --hs: #4a6422; --hn: #9a4a08; --hf: #28507c; --hc: #8a7356; --ht: #7a4a12;
 }
 * { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; overflow: clip; }
 body { font: 500 14px/1.5 var(--txt); color: var(--burnt); background: #24150c; -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
 button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; } button { background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; } button:disabled { cursor: default; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; } ul, ol { list-style: none; } img { display: block; }

@@ -11,7 +11,8 @@ export interface Story { id: string; title: string; hook: string; why: string; p
 export interface Stack { id: string; projectId: string; name: string; created: number; shape: Shape; about: string; may: How[]; cast: Cast; feel: 'calm' | 'lively' | 'fast'; song: string[]; then: 'look' | 'line'; to: string[]; purse: number; hands: boolean; job: string; state: 'planned' | 'going' | 'paused' | 'done'; why: string; paid: number; stories: Story[] }
 export interface Every { on: boolean; n: number; day: number; purse: number; may: How[]; cast: Cast; then: 'look' | 'line'; last: string }
 export const EVERY: Every = { on: false, n: 5, day: 1, purse: 5, may: ['have'], cast: 'clawd', then: 'look', last: '' }; export const MOST = 12;
-export const made = (f: Frame) => ['blender', 'roblox', 'game'].includes(f.how); export const open = (s: Story) => s.frames.filter((f) => !f.file); export const toMake = (s: Story) => s.frames.filter((f) => made(f) && !f.file); export const secsOf = (s: Story) => s.frames.reduce((a, f) => a + f.secs, 0);
+export const made = (f: Frame) => ['blender', 'roblox', 'game'].includes(f.how); export const open = (s: Story) => s.frames.filter((f) => !f.file); export const toMake = (s: Story) => s.frames.filter((f) => made(f) && !f.file); /** Enough to make a film of: most shots are there or can be made. A film with one shot out of three is no film. */
+export const fits = (s: Story) => s.frames.length - s.frames.filter((f) => !f.file && !made(f)).length >= Math.max(1, Math.ceil(s.frames.length * .6)); export const secsOf = (s: Story) => s.frames.reduce((a, f) => a + f.secs, 0);
 
 // ------------------------------------------------------------ thinking them up
 /** The different ways a short film can take hold of somebody. No two films in a stack share one until all have been used. */
