@@ -33,7 +33,7 @@ export class Life {
   async live({ first = null } = {}) {
     const { game } = this, { walker, overlay: ov, profile } = game;
     for (;;) {
-      ov.hideSteps(true); ov.showYen(profile.data.yen); game.skyNews?.();
+      ov.purse.classList.add('off'); game.skyNews?.();
       if (!walker.on) await walker.enter(first || { look: [1.9, 2.9, 1.0] }); first = null;
       const id = await this.choose(this.ses); this.cook(id);
       const how = await Promise.race([this.dish, new Promise((r) => { this._leave = () => r('left'); })]); this.cooking = false; this._leave = null;

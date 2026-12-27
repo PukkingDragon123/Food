@@ -211,7 +211,7 @@ async function scatterKohaku(s, plate, auto = false) {
 function viewfinder() {
   const el = document.createElement('div');
   el.className = 'viewfinder';
-  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><i class="third v1"></i><i class="third v2"></i><i class="third h1"></i><i class="third h2"></i><span class="vf-info"></span><div class="hint vf-keys"><span class="t"><b>drag</b> frame<i></i><b>wheel</b> zoom<i></i><b>click</b> focus<i></i><b>L</b> lamp</span><small>構図・ズーム・ピント・ライト</small></div><button class="shutter" aria-label="Take the picture"><i></i></button>';
+  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="vf-info"></span><div class="vf-keys"><span class="t"><b>drag</b> frame<i></i><b>wheel</b> zoom<i></i><b>click</b> focus<i></i><b>L</b> lamp</span><small>構図・ズーム・ピント・ライト</small></div><button class="shutter" aria-label="Take the picture"><i></i></button>';
   document.body.classList.add('shooting');
   document.getElementById('hud').appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
@@ -600,6 +600,6 @@ export async function phaseEat(s) {
   const stars = bad ? Math.max(1, 3 - bad.count) : 3; if (stars === 3) prof.stat('three_stars'); await prof.store();
   s.audio.play('plate_set', { vol: 0.4 });
   await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
-  s.ov.showYen(prof.data.yen, gain); s.game.skyNews?.();
+  s.game.skyNews?.();
   await wait(2.5);
 }

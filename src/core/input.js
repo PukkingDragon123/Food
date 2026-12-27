@@ -51,7 +51,7 @@ export class Input {
     document.addEventListener('pointerlockerror', () => { this.lockRefused = true; this.emit('unlocked', true); });
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
     dom.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); this.emit('wheel', Math.sign(e.deltaY)); }, { passive: true });
-    window.addEventListener('keydown', (e) => { this.keys.add(e.code); if (!e.repeat) this.emit('key', e.key); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Tab') e.preventDefault(); this.keys.add(e.code); if (!e.repeat) this.emit('key', e.key); });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     document.addEventListener('mouseleave', () => this.cursorEl.classList.add('hidden'));
     document.addEventListener('mouseenter', () => this.cursorEl.classList.remove('hidden'));
@@ -207,8 +207,7 @@ export class Input {
     c.classList.toggle('hover', !!item);
     const label = item && (typeof item.label === 'function' ? item.label() : item.label);
     if (label) {
-      const jp = item.jp ? `<small>${typeof item.jp === 'function' ? item.jp() : item.jp}</small>` : '';
-      this.labelEl.innerHTML = `<span class="t">${label}</span>${jp}`;
+      if (this.labelEl.textContent !== label) this.labelEl.textContent = label;
       this.labelEl.classList.add('on');
     } else this.labelEl.classList.remove('on');
   }

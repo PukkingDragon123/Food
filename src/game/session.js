@@ -10,6 +10,8 @@ import { Loose } from './loose.js';
 import { Scale } from './scale.js';
 import { tween, wait, arc, ease, updateTweens } from './motion.js';
 import { RECIPES, NAMES, boardOf } from './paper.js';
+import { drawPad } from '../ui/sheet.js';
+import { canvasMaterial } from './props.js';
 import { phaseIcon } from '../ui/icons.js';
 import { phaseCream, phaseEgg, phaseFlour } from './prep.js';
 import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './board.js';
@@ -101,7 +103,10 @@ export class CookieSession {
     if (this.k.p.Almonds) this.almonds.coat(this.k.p.Almonds);
     this.k.layFor(this.recipe);
     g.rig.parallax = 0.25;            // close work: the view should not drift with the hand
-    this.k.p.Notepad.visible = false;            // the steps live on the biscuits at the top of the screen
+    // the recipe is a pad on the table, ticked as you go; click it, or press Tab, and you are holding it
+    const pad = this.k.p.Notepad, page = Object.values(pad.parts).find((o) => o.userData.canvas === 'notepad'); if (page) this.page = canvasMaterial(page, 824, 1128, { rough: 0.93 }); pad.visible = false;
+    this.k.clickable(pad, { label: 'recipe', lift: 0.004, enabled: () => pad.visible && this.loose.waiting > 0, onClick: () => this.readPad() });
+    g.input.on((t, key) => { if (t === 'key' && key === 'Tab' && pad.visible) this.readPad(); });
     this.note(0);
     return this;
   }
@@ -128,13 +133,15 @@ export class CookieSession {
 
   hint(text, jp, anchor, o = {}) { return this.ov.hint(text, { jp, anchor, ...o }); }
 
-  /** The row of biscuits at the top: one per step of the recipe, the current one iced in honey. */
-  note(i) { this.noteIdx = i; this.ov.setStep(i); }
+  /** Which line of the recipe you are on; the pad on the table gets its tick. */
+  note(i) { if (i === this.noteIdx && this.padAt === i) return; const on = this.noteIdx > 0 && i > this.noteIdx; this.noteIdx = i; this.ov.setStep(i); if (!this.k?.p.Notepad.visible) return; this.drawPad(); if (on) this.audio.play('page_turn', { vol: 0.1, rate: 1.5 }); }
   showSteps() {
-    const N = NOTES[this.recipe], steps = [['材料をそろえる', 'gather ingredients'], ...this.R.steps, ['いただきます', 'plate it, eat it']]; this.lastStep = steps.length - 1;
-    this.ov.setRecipe(steps.map(([jp, en], i) => ({ jp, en, icon: phaseIcon(this.recipe, i === 0 ? 'gather' : i === steps.length - 1 ? 'eat' : this.phases.find((p) => N[p] === i)) })));
-    this.ov.setStep(this.noteIdx || 0); this.ov.showYen(this.game.profile.data.yen);
+    this.lastStep = this.R.steps.length + 1; this.k.p.Notepad.visible = true; this.drawPad();
+    if (!this.told) { this.told = true; const h = this.hint('Tab: the recipe', '', null); setTimeout(() => h.remove(), 9000); }
   }
+  padData() { return { id: this.recipe, R: boardOf(this.recipe), at: this.noteIdx || 0 }; }
+  async drawPad() { this.padAt = this.noteIdx; if (!this.page) return; await drawPad(this.page.ctx, 824, 1128, this.padData()); this.page.tex.needsUpdate = true; }
+  readPad() { this.ov.sheet.show('steps', this.padData()); }
 
   /** Resolve when obj is clicked (with hover lift + label). */
   /** Whatever you are asked for has to be in the picture: pull back until it is, and say where to go back to. */
@@ -245,7 +252,6 @@ export class CookieSession {
   async phase_recipe() {
     const { k } = this;
     await this.station('fridgeDoor', { duration: 1.8 });
-    this.ov.hideSteps(); this.ov.showYen(this.game.profile.data.yen);
     this.say('Eleven recipes on the fridge. Pick whatever makes you hungry.', '冷蔵庫にレシピが11こ。食べたいのをどうぞ');
     const cards = [...k.cards.keys()], V = (c, y = 0) => c.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, y, 0)), cam = this.game.engine.camera;
     for (;;) {

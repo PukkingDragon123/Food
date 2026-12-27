@@ -101,7 +101,7 @@ export async function phaseBake(s) {
   let ang = 0, minutes = 0; const eq = (m) => (puff ? m * 12 / 25 : honey ? m * 12 / 20 : m), look = puff ? 'puff' : tart ? 'tart' : honey ? 'cake' : s.recipe === 'hedgehog' ? 'hog' : 'bear';
   const tone = (b) => { const X = [0, 0.78, 1.28, 1.95]; let i = 0; while (i < 2 && b > X[i + 1]) i++; return Math.min(1, (i + (b - X[i]) / (X[i + 1] - X[i])) / 3); };
   // the dial shows the colour the timer will give; then the colour they really have
-  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => door.getWorldPosition(new THREE.Vector3()), side: -1, gap: 420, frames: [0, 1, 2, 3].map((i) => `bake_${look}_${i}`), max: 2.1, zones: [['good', 0.55, 1.30], ['best', 0.74, 1.04], ['bad', 1.45, 2.1]], read: '0 min' });
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => door.getWorldPosition(new THREE.Vector3()), side: -1, gap: 420, frames: [0, 1, 2, 3].map((i) => `bake_${look}_${i}`), max: 2.1, zones: [['good', 0.55, 1.30], ['best', 0.74, 1.04], ['bad', 1.45, 2.1]] });
   const screenAngle = () => {
     const c = s.ov.project(tc());
     return Math.atan2(s.input.px.y - c.y, s.input.px.x - c.x);

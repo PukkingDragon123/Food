@@ -36,7 +36,7 @@ export class Scope {
       input: { value: standIn(input, { register: (o, h) => keep(input.register(o, h)), on: (fn) => keep(input.on(fn)) }, dead, { register: () => noop, on: () => noop, hideCursor: noop }) },
       overlay: { value: standIn(overlay, {
         hint: (...a) => handle(overlay.hint(...a), 'remove'), gesture: (...a) => handle(overlay.gesture(...a), 'remove'),
-      }, dead, { hint: inertHandle, gesture: inertHandle, say: () => NEVER, caption: () => NEVER, recipeBoard: () => NEVER, result: () => NEVER, fade: () => NEVER, word: noop, burst: noop, setStep: noop, setRecipe: noop, showYen: noop, hideSteps: noop, keepClear: noop }) },
+      }, dead, { hint: inertHandle, gesture: inertHandle, say: () => NEVER, caption: () => NEVER, recipeBoard: () => NEVER, result: () => NEVER, fade: () => NEVER, word: noop, burst: noop, setStep: noop, setRecipe: noop, showYen: noop, hideSteps: noop, keepClear: noop, number: noop, feel: noop }) },
       audio: { value: standIn(audio, { loop: (...a) => handle(audio.loop(...a), 'stop') }, dead, { play: noop, loop: inertHandle }) },
       rig: { value: standIn(rig, {}, dead, { goTo: () => NEVER, goToStation: () => NEVER, set: noop, shake: noop }) },
       scope: { value: this },
@@ -61,8 +61,8 @@ export class Scope {
     const { apartment: apt, engine, input, overlay, rig } = this.base, scene = apt.scene;
     for (const off of [...this.undo]) { try { off(); } catch (e) { console.error('scope', e); } } this.undo.clear();
     clearTweens(); input.release?.(); apt.hood = false; apt.work = null;
-    for (const g of [...(overlay.gauges || [])]) g.drop(); overlay.clearHints(); for (const it of [...overlay.items]) overlay._remove(it, true); overlay.hideSteps(true); overlay.keepClear([]);
-    document.body.classList.remove('shooting'); for (const e of document.querySelectorAll('.viewfinder, .print, .flash, .dial, .board')) e.remove();
+    for (const g of [...(overlay.gauges || [])]) g.drop(); overlay.clearHints(); for (const it of [...overlay.items]) overlay._remove(it, true); overlay.sheet.close();
+    document.body.classList.remove('shooting'); for (const e of document.querySelectorAll('.viewfinder, .print, .flash, .hold')) e.remove();
     for (const v of volumesSince(this.vol)) v.dispose();
     // whatever the dish added leaves; whatever it moved goes home
     const cam = engine.camera, gone = [];

@@ -49,9 +49,8 @@ const loaderDone = () => { loader.done(); window.__ready = true; };
 const veil = document.createElement('div'); veil.id = 'veil'; document.getElementById('ui').appendChild(veil);
 const fadeVeil = (on, secs) => new Promise((res) => { veil.style.setProperty('--veil', `${secs}s`); veil.classList.toggle('on', on); setTimeout(res, secs * 1000); });
 
-// how many golden bubbles are waiting in the skill sky, shown on both ways up to it
-game.skyNews = () => { const n = ready(profile.data); overlay.skyNews(n); game.menu?.news(n); };
-overlay.skyBtn.onclick = () => openSky(game, game.kit);
+// how many golden bubbles are waiting in the skill sky, shown on the way up to it
+game.skyNews = () => game.menu?.news(ready(profile.data));
 
 async function boot() {
   await Promise.all([audio.init(), profile.load(), document.fonts.ready, loadFoodTextures(engine.renderer)]);

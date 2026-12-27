@@ -47,6 +47,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
   const g = s.ov.gesture('tilt', { anchor: () => rest.clone().add(new THREE.Vector3(0, 0.05, 0)), size: 46 });
   const start = s.bowl.parts[kind] || 0;
   const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_' + kind, max: target * 1.7, zones: [['good', target * 0.85, target * 1.18], ['best', target * 0.95, target * 1.06], ['bad', target * 1.4, target * 1.7]] });
+  if (s.scale.on && Math.abs(s.scale.grams()) > 0.5) s.scale.zero();            // the display starts from nought: what it says is what you added
   s.bowl.startPour(kind, () => bag.localToWorld(mouthLocal.clone().add(new THREE.Vector3(0, 0, 0))).add(new THREE.Vector3(0, 0, 0)),
     () => (st.tilt.x < 1.25 ? 0 : (st.tilt.x - 1.25) / 0.6 * (kind === 'flour' ? 34 : 24)));
   const offIn = s.input.on((t) => {
@@ -116,8 +117,8 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       const plane = s.input.planeHit(UP, new THREE.Vector3(0, surf, 0));
       if (plane) {
         const d = plane.clone().sub(C); d.y = 0;
-        // the hand goes round on the dial, the tool goes round in the food: a circle on the amber sweeps through all of it, in and out
-        weave += dt * (holding ? 1.5 : 0); const m = d.length(); if (m > 1e-4) d.setLength(Math.min(0.062, m * 0.44 + (holding ? 0.014 * Math.sin(weave) * Math.min(1, m / 0.06) : 0)));
+        // the tool is where the pointer is; wide of the bowl it keeps to the food, and breathes in and out so nothing is left at the side
+        weave += dt * (holding ? 1.5 : 0); const m = d.length(); if (m > 1e-4) d.setLength((m < 0.036 ? m : 0.036 + 0.016 * (1 - Math.exp((0.036 - m) / 0.03))) * (holding ? 1 - 0.16 * (1 + Math.sin(weave)) : 1));
         tipTarget.set(C.x + d.x, holding ? surf - 0.006 : surf + 0.03, C.z + d.z);
       }
       const k = 1 - Math.exp(-dt * (holding ? 16 : 9));
@@ -270,12 +271,12 @@ export async function phaseEgg(s) {
     s.k.scene.add(held); egg.getWorldPosition(held.position);
     const em = egg.clone(); held.add(em); em.position.set(0, 0, 0); em.rotation.set(0, 0, 0); egg.visible = false; s.game.hands?.keep(held, 'Egg');
     await arc(held, { pos: above, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.4, Math.PI / 2)) }, { dur: 0.75, height: 0.08, squash: 0 });
-    h = s.hint('click on the amber, or flick it down', 'こはく色で、コンッ', () => held.position, { offset: [-60, 96] });
-    const dial = new EggDial(s.ov, s.game.engine, () => C.clone().add(new THREE.Vector3(-0.02, 0.09, 0)));
+    h = s.hint('hold to lift the egg, let go to crack it on the rim', '', () => held.position);
+    const dial = new EggDial(s.ov);
     const n = s.game.engine.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize(), pos = above.clone(), vel = new THREE.Vector3(), prev = pos.clone(), hitV = new THREE.Vector3(), up0 = held.quaternion.clone();
-    const out = { how: null, v: 0, best: false }; let taps = 0, lock = 0, grace = 0.3, base = null, dip = null;
+    const out = { how: null, v: 0, best: false }; let taps = 0, lock = 0, grace = 0.3, base = null, dip = null, lift = null, up = 0;
     await new Promise((res) => {
-      const offUp = s.input.on((t) => { if (t !== 'down' || grace > 0 || dip || lock > 0) return; if (Math.abs(pos.x - C.x) > 0.115) return end('drop', 0); dip = { t: 0, how: dial.read(), y: pos.y }; dial.hold(0.6); });
+      const offUp = s.input.on((t) => { if (t === 'down') { if (grace <= 0 && !dip && lock <= 0) lift = 0; return; } if (t !== 'up' || lift == null) return; lift = null; if (Math.abs(pos.x - C.x) > 0.115) return end('drop', 0); dip = { t: 0, how: dial.read(), y: pos.y, s: 0.24 - 0.10 * dial.v }; });
       const end = (how, v) => { if (out.how) return; out.how = how; out.v = v; off(); offUp(); res(); };
       const off = s.game.engine.add((dt) => {
         grace -= dt; lock -= dt;
@@ -285,9 +286,11 @@ export async function phaseEgg(s) {
         const overBowl = Math.abs(want.x - C.x) < 0.108;
         want.x = THREE.MathUtils.clamp(want.x, C.x - 0.19, C.x + 0.17); want.y = Math.min(want.y, C.y + 0.26); want.z = above.z;
         const floor = (Math.abs(pos.x - C.x) < 0.108 ? rimY : TABLE_Y) + RR * 0.9;
+        // the higher you lift it, the harder it lands; right at the top your hand begins to shake
+        if (lift != null) { lift = Math.min(1, lift + dt / 1.15); dial.v = lift * (2 - lift) * 0.5 + lift * 0.5; } up += ((lift != null ? dial.v : 0) - up) * (1 - Math.exp(-dt * 14)); want.y += up * 0.062 + (up > 0.86 ? Math.sin(performance.now() * 0.045) * 0.0009 : 0);
         prev.copy(pos); pos.lerp(want, 1 - Math.exp(-dt * (grace > 0 ? 6 : 24)));
         if (dip) {                                       // the timed knock: down onto the rim, as hard as the dial said
-          dip.t += dt / 0.2; pos.y = dip.t < 1 ? THREE.MathUtils.lerp(dip.y, rimY + RR * 0.9, dip.t * dip.t) : rimY + RR * 0.9; held.position.copy(pos); if (dip.t < 1) return;
+          dip.t += dt / dip.s; pos.y = dip.t < 1 ? THREE.MathUtils.lerp(dip.y, rimY + RR * 0.9, dip.t * dip.t) : rimY + RR * 0.9; held.position.copy(pos); if (dip.t < 1) return;
           const how = dip.how; dip = null; lock = 0.35; dial.show(how); prev.copy(pos);
           if (how === 'soft') { taps++; s.audio.play('egg_crack', { vol: 0.25, rate: 1.3, dur: 0.12 }); return; }
           out.best = how === 'best'; return end(how === 'hard' ? 'smash' : 'crack', how === 'hard' ? 2.4 : 1);
