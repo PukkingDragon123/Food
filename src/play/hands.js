@@ -27,7 +27,7 @@ const HOLD = {
   Pan: { bar: [[0, 0.034, -0.200], [0, 0.034, -0.250]], end: [0, 0, 1], r: 0.009, tool: 2 }, PipingBag: { bar: [[-0.045, 0.036, 0], [-0.080, 0.036, 0]], end: [1, 0, 0], r: 0.027, tool: 3, helper: 'nozzle' },
   RollingPin: { ends: 0.118, at: [0, 0.016, 0], r: 0.011, tool: 3 }, Basket: { edge: 0.213, tool: 1, left: true },
   Bowl: { wall: 0.052, two: true }, Tray: { edge: 0.012, two: true, tool: 1 }, Board: { edge: 0.010, two: true }, PlateRinka: { edge: 0.018, two: true }, GlassPlate: { edge: 0.016, two: true }, SquarePlate: { edge: 0.008, two: true },
-  Steady: { steady: 0.022 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
+  Steady: { steady: 0.022 }, Treat: { treat: true, tool: 2 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
 const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36, -0.84], [0.62, -0.92], [0.24, -0.95]];
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
@@ -121,15 +121,15 @@ export class Hands {
       const h = this.heat.get(o), loose = phys?.bodies?.has?.(o) && phys.bodies.get(o) !== inHand, tool = HOLD[n]?.tool, prop = names.has(o); if (h && !h.kept) h.name = n;
       if (!this.homes) this.homes = new Map(); if (!this.homes.has(o)) this.homes.set(o, o.getWorldPosition(v()));
       if (sp > 0.018 * dt && sp < 0.6 && !loose && (prop || h || ray.distanceToPoint(_a.set(e[12], e[13], e[14])) < 0.05)) this.heat.set(o, h?.kept ? h : { ...h, t: Math.max(h?.arc ? h.t : 0, tool ? 0.5 : 0.24), name: n, at: h?.at ?? this.time, still: 0 });
-      else if (h && !h.kept && tool === 3 && !loose && this._aloft(o, h, dt)) h.t = Math.max(h.t, 0.3);                 // it hangs in the air: somebody is holding it
+      else if (h && !h.kept && (tool === 3 || prop && o.parent === game.session?.k.scene) && !loose && this._aloft(o, h, dt, tool === 3 ? 0.012 : 0.03)) h.t = Math.max(h.t, 0.3);                 // it hangs in the air: somebody is holding it
     }
     const out = []; for (const [o, h] of this.heat) { h.t -= dt; let r = o; while (r.parent) r = r.parent; if (h.t <= 0 || !r.isScene || !o.visible) this.heat.delete(o); else out.push({ o, name: h.name, kept: h.kept, tool: HOLD[h.name]?.tool || 0, at: h.at || 0 }); }
     return out.sort((a, b) => b.tool - a.tool || b.at - a.at);
   }
   /** A tool nobody holds lies on the table, hangs where it lives, or leans in the bowl. */
-  _aloft(o, h, dt) {
+  _aloft(o, h, dt, gap) {
     const b = this.shape(o).box; let y = Infinity; for (let i = 0; i < 8; i++) y = Math.min(y, _a.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).y);
-    const p = o.getWorldPosition(_a); if (y < TABLE_Y + 0.012 || p.distanceTo(this.homes.get(o)) < 0.02) return false; h.still = (h.still || 0) + dt;
+    const p = o.getWorldPosition(_a); if (y < (this._floor(p.x, p.z, y + 0.06) ?? 0) + gap || p.distanceTo(this.homes.get(o)) < 0.02) return false; h.still = (h.still || 0) + dt;
     const w = this.game.session?.k?.p?.Bowl?.getWorldPosition(_b); return h.still < (w && Math.hypot(p.x - w.x, p.z - w.z) < 0.17 && y < w.y + 0.07 ? 2.5 : 30);
   }
 
@@ -184,6 +184,7 @@ export class Hands {
     this.near = this._around(mid, [it.o]); const dims = [size.x, size.y, size.z].sort((a, b) => a - b), look = this.look;
     const best = (list, make, knobs = null) => { let top = null; for (const x of list) { const T = make(x), c = this._cost(side, T.p, T.q, knobs && this._knobs(T.pose || knobs), look) + (x.bias || 0) + (x.over || 0); if (!top || c < top.c) top = { c, x, T }; } g.c = top.c; return top; };
     if (H.ends) { const ax = v(1, 0, 0).transformDirection(o.matrixWorld), k = Math.sign(ax.dot(B.r) || 1) * side; g.kind = 'bar'; g.H = { bar: [[H.at[0] + H.ends * k, H.at[1], H.at[2]], [H.at[0] + H.ends * k, H.at[1], H.at[2]]], end: [-k, 0, 0], r: H.r }; g.x = { t: 0, thumb: 1, turn: 0, r: H.r }; g.loose = 0.62; return g; }
+    if (H.treat) { g.kind = 'treat'; g.R = (dims[1] + dims[2]) / 4; g.w = clamp(dims[0] + 0.004, 0.010, 0.060); return g; }
     if (H.steady != null) {                                                                             // the other hand keeps it from rolling away: round its end, clear of the blade
       const from = side3.clone().multiplyScalar(0.85).addScaledVector(B.f, -0.40).addScaledVector(UP, 0.30).normalize(), n = B.f.clone().addScaledVector(from, -from.dot(B.f)).normalize(), T = this._pinched(mid.clone().addScaledVector(side3, H.steady), clamp(dims[1] * 0.86, 0.02, 0.074), n, from, side), inv = _m.copy(o.matrixWorld).invert().clone(); g.kind = 'pinch'; g.pl = T.p.clone().applyMatrix4(inv); g.ql = o.getWorldQuaternion(new Q()).invert().multiply(T.q); g.pose0 = T.pose; return g;
     }
@@ -232,6 +233,9 @@ export class Hands {
     if (g.kind === 'pen') {
       const at = o.localToWorld(v(...g.H.pen)), dir = v(...g.H.end).transformDirection(o.matrixWorld), P = pinchAt(this.pinch, g.H.r * 2 + 0.001), E = this.elbow(hand.wp, side, v()).sub(at).normalize(); const d = v(-0.42 * side, -0.60, -0.68).normalize(), q = line(d, dir, E.addScaledVector(B.r, 0.35 * side)); const gr = P.at.clone(); gr.x *= side;
       const pose = P.pose.slice(); for (let i = 8; i < 16; i++) pose[i] += i % 4 === 3 ? 0 : 0.22; return { q, p: at.clone().sub(gr.applyQuaternion(q)), pose, key: 'pen' };
+    }
+    if (g.kind === 'treat') {                                                                          // up in front of your face, held by its lower corner: thumb on this side, fingers behind
+      const m = B.cam.matrixWorld, r = v().setFromMatrixColumn(m, 0), u = v().setFromMatrixColumn(m, 1), f = v().setFromMatrixColumn(m, 2).negate(), S = this.shape(o), at = o.localToWorld((g.mid ||= S.mid.clone()).clone()).addScaledVector(r, 0.52 * g.R * side).addScaledVector(u, -0.72 * g.R), from = r.clone().multiplyScalar(0.52 * side).addScaledVector(u, -0.85).addScaledVector(f, 0.10).normalize(), n = f.addScaledVector(from, -f.dot(from)).normalize(), T = this._pinched(at, g.w, n, from, side); return { ...T, from: T.pose, to: mix(T.pose, POSE.closed, 0.30), key: 'treat' };
     }
     if (g.kind === 'pinch') { const T = { p: o.localToWorld(g.pl.clone()), q: o.getWorldQuaternion(new Q()).multiply(g.ql), from: g.pose0, to: mix(g.pose0, POSE.closed, 0.42), key: 'pinch' }; return T; }
     // by the edge or round the wall: on this hand's side of it, wherever that is now

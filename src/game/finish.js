@@ -114,7 +114,7 @@ export async function phasePlate(s) {
   await arc(plate, { pos: goal, quat: yaw(4) }, { dur: 1.5, height: 0.25, squash: 0 });
   k.scene.attach(plate);
   s.audio.play('plate_set', { vol: 0.6 });
-  const { cookies, spots, seat } = arrange(s, plate, P);
+  const { cookies, spots, seat } = arrange(s, plate, plateSurface(s));
   s.state.plated = [];
   s.say('Click one to move it onto the plate.', 'クリックでお皿にうつして');
   await new Promise((res) => {
@@ -467,6 +467,7 @@ export async function phaseEat(s) {
         .multiply(c.face ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(c.face.x, c.face.z)) : new THREE.Quaternion()),   // hedgehogs look at you
     });
     s.audio.play('cloth', { vol: 0.15, rate: 1.3 });
+    s.game.hands?.keep(c.holder, 'Treat');
     await arc(c.holder, pose, { dur: 0.75, height: 0.05, squash: 0 });
     const follow = eng.add(() => { const p = pose(); c.holder.position.lerp(p.pos, 0.25); c.holder.quaternion.slerp(p.quat, 0.25); });
     eng.focus(cup ? 0.21 : 0.17, 0.05, 1.8);
