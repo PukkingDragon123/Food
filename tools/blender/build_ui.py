@@ -14,7 +14,7 @@ PALL = np.array([lin(c) for c in PAL], np.float32)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; cy = sc.cycles
 cy.device = 'CPU'; cy.samples = int(os.environ.get('SPP', 26)); cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'; cy.max_bounces = 5; cy.use_adaptive_sampling = True
-sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
+sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = 0.22; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
 w = sc.world = bpy.data.worlds.new('w'); w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.98, 0.93, 0.88, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.74
 
 def area(loc, size, e, col):
@@ -146,7 +146,7 @@ if __name__ == '__main__':
     for n in [a for a in args if a.startswith('export:')]: args.remove(n); export(n[7:]); args = args or ['NONE']
     if args == ['NONE']: sys.exit()
     names = args or [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(SRC, '*.npz')))]
-    g = ground(); FLAT = {'dial_good', 'dial_best', 'dial_bad', 'bar_fill', 'check'}
+    g = ground(); FLAT = {'dial_good', 'dial_best', 'dial_bad', 'pot_on', 'bar_fill', 'check'}
     for n in names:
         ob, W, H, G = relief(n); g.hide_render = n in FLAT; tops = place(ob, TOP[n], 0.22) if n in TOP else []; shoot(n, W, H, G); finish(n)
         for o in tops: bpy.data.objects.remove(o)

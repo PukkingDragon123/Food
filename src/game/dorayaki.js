@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SkillDial, Meter } from '../ui/qte.js';
+import { SkillDial } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { Pancake, toastRGB } from '../food/pancake.js';
 import { boardFrame, squash, rayHit } from './board.js';
@@ -108,6 +108,7 @@ export async function phaseGriddle(s) {
   const shimmer = s.game.engine.add((dt) => { if (Math.random() < dt * 0.9) s.game.puffs.spawn('steam', at.clone().add(new V3((Math.random() - 0.5) * 0.15, 0.02, (Math.random() - 0.5) * 0.15)), 1, 0.01); });
   await view(); await wait(0.8); shimmer();
   // ---- four ladles
+  s.ov.keepClear(SPOT.map((_, i) => () => onIron(g, i)));
   s.say('One ladle each. Up to the ring, and let go.', 'おたま一杯ずつ。輪のところまで');
   const L0 = ladle.tags.lip, full = ladleful(ladle), inBowl = () => k.world('Bowl').add(new V3(0, 0.035, 0)), lip = new V3(...(L0 ? (typeof L0 === 'string' ? JSON.parse(L0) : [L0[0], L0[1], L0[2]]) : [0, 0.025, -0.0335]));
   const home = { pos: ladle.position.clone(), quat: ladle.quaternion.clone() }, stream = batterStream(BATTER, 0.0036); stream.visible = false; k.scene.add(stream);
@@ -119,7 +120,6 @@ export async function phaseGriddle(s) {
     await tween(0.36, (e) => { ladle.position.y = a.y - 0.07 * (1 - e); }, ease.inOut); await wait(0.12);
   };
   const g0 = s.bowl.grams || 160, pourSnd = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 }); let used = 0, great = 0;
-  const meter = new Meter(s.ov, { icon: 'i_griddle', beads: 4 });
   for (let i = 0; i < 4; i++) {
     await dip(); await arc(ladle, over(i, 0.22), { dur: 0.6, height: 0.05, squash: 0 });
     const ring = sizeRing(onIron(g, i)); k.scene.add(ring);
@@ -140,9 +140,9 @@ export async function phaseGriddle(s) {
     used += vol / V; s.bowl.grams = g0 * (1 - 0.9 * Math.min(1, used / 4.2)); stream.visible = false; pourSnd.set(0, 0.1); h?.remove();
     const R = c.R, how = Math.abs(R - R0) < 0.0016 ? 'best' : Math.abs(R - R0) < 0.0042 ? 'good' : 'oops'; if (how === 'best') great++;
     const p = s.ov.project(onIron(g, i)); s.ov.word(how === 'best' ? 'perfect' : how === 'good' ? 'nice' : 'oops', p.x, p.y - 40, 62); if (how === 'oops') s.say(R > R0 ? 'That one is a pancake with ambitions.' : 'A small one. For a small mouth.', R > R0 ? '大きい。野心的だね' : '小さいの。小さい口のために');
-    tween(0.4, (e) => { for (const m of ring.children) m.material.opacity = 0.9 * (1 - e); }).then(() => ring.removeFromParent()); c.pouring = false; meter.count(i + 1);
+    tween(0.4, (e) => { for (const m of ring.children) m.material.opacity = 0.9 * (1 - e); }).then(() => ring.removeFromParent()); c.pouring = false;
   }
-  if (great === 4) s.game.profile.stat('pour_perfect'); pourSnd.stop(0.2); full.userData.level(0); meter.remove();
+  if (great === 4) s.game.profile.stat('pour_perfect'); pourSnd.stop(0.2); full.userData.level(0);
   arc(ladle, home, { dur: 0.9, height: 0.12, squash: 0 }).then(() => { k.scene.attach(ladle); full.removeFromParent(); s.audio.play('tray', { vol: 0.12, rate: 1.9 }); });
   stream.removeFromParent();
   // the empty bowl goes back to the table, a plate takes its place
@@ -160,7 +160,7 @@ export async function phaseGriddle(s) {
 /** Turning and taking off. The turner follows you; press on a cake and it slides under; flick up to throw it, or just let go and it turns over neatly. */
 async function turnAll(s, iron, turner, view) {
   const k = s.k, g = iron.g, eng = s.game.engine, home = { pos: turner.position.clone(), quat: turner.quaternion.clone() }, plate = k.p.SquarePlate, P = plate.tags.food_surface ?? 0.0074;
-  const dial = new SkillDial(s.ov, eng, { anchor: () => g.getWorldPosition(new V3()).add(new V3(-0.06, 0, 0)), frames: ['pan_0', 'pan_1', 'pan_2', 'pan_3'], max: 1.6, zones: [['good', 0.62, 1.22], ['best', RIGHT - 0.08, 1.06], ['bad', 1.36, 1.6]] });
+  const dial = new SkillDial(s.ov, eng, { anchor: () => g.getWorldPosition(new V3()).add(new V3(-0.10, 0, 0.01)), frames: ['pan_0', 'pan_1', 'pan_2', 'pan_3'], max: 1.6, zones: [['good', 0.62, 1.22], ['best', RIGHT - 0.08, 1.06], ['bad', 1.36, 1.6]] });
   const hover = new V3(), rest = { d: new V3(0, 0, -1), q: yaw(0) }; let busy = false, over = null, left = iron.cakes.length, off = 0, told = false, h = null, hc = null; const tilt = Q().setFromAxisAngle(X, 0.14);
   const cakeAt = () => { const hit = rayHit(s, iron.cakes.filter((c) => !c.off && !c.air).map((c) => c.mesh)); return hit && iron.cakes.find((c) => c.mesh === hit.object); };
   const ready = (c) => (c.flipped ? c.b > 0.42 : c.a > RIGHT - 0.1);
@@ -174,7 +174,7 @@ async function turnAll(s, iron, turner, view) {
       if (call !== hc || (call && call.flipped !== h?.fl)) { h?.remove(); h = null; hc = call; if (call) { h = call.flipped ? s.hint('done: lift it off', '焼けた。お皿へ', () => call.holder.getWorldPosition(new V3()), { circle: 34 }) : s.hint(told ? 'flip' : 'flip: press, then flick up', told ? '返す' : '押して、上にはらう', () => call.holder.getWorldPosition(new V3()), { circle: 34 }); h.fl = call.flipped; } }
       if (busy) return;
       const p = s.input.planeHit(Y, g.getWorldPosition(new V3()).setY(g.getWorldPosition(new V3()).y + 0.012)); if (!p) return; const o = g.getWorldPosition(new V3()), d = p.sub(o).setY(0); if (d.length() > 0.17) d.setLength(0.17);
-      hover.copy(o).add(d).add(new V3(0.028, 0.045, 0.075)); const e = 1 - Math.exp(-dt * 9); turner.position.lerp(hover, e); turner.quaternion.slerp(yaw(clamp(-d.x * 160, -20, 20) + 12).multiply(tilt), e);
+      hover.copy(o).add(d).add(new V3(0.034, 0.030, 0.112)); const e = 1 - Math.exp(-dt * 9); turner.position.lerp(hover, e); turner.quaternion.slerp(yaw(clamp(-d.x * 160, -20, 20) + 12).multiply(tilt), e);
     });
     const offIn = s.input.on((t) => { if (t !== 'down' || busy) return; const c = cakeAt(); if (c) go(c); });
     const go = async (c) => {
@@ -265,6 +265,7 @@ export async function phaseAnko(s) {
   arc(plate, { pos: B(2.02, 1.42, TABLE_Y), quat: yaw(-6) }, { dur: 1.0, height: 0.08, squash: 0 });
   await arc(jar, { pos: C.clone().add(new V3(0.02, 0, -0.205)).setY(TABLE_Y), quat: yaw(-8) }, { dur: 0.9, height: 0.08, squash: 0.02 }); k.scene.attach(jar); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.3 });
   await s.view(pairView(s, { back: 0.27, up: 0.36, fov: 41 }), { duration: 1.0 });
+  s.ov.keepClear(s.state.pairs.flatMap((pr) => [() => pr.base.holder.getWorldPosition(new V3()), () => pr.lid.holder.getWorldPosition(new V3())]));
   s.say('Bean paste. The chunky kind. Lid off.', 'つぶあん。ふたをあけて');
   let h = s.hint('red bean paste', 'つぶあん', () => jar.getWorldPosition(new V3()).add(new V3(0, 0.10, 0)), { circle: 40 }); await s.click(jar, 'red bean paste', 'つぶあん'); h.remove();
   const lid = jar.parts.Anko_Lid, paste = jar.parts.Anko_Paste;
@@ -336,7 +337,7 @@ export async function autoFace(s) {
 export async function phaseFace(s) {
   const k = s.k, eng = s.game.engine, cs = s.state.cookies, bag = k.p.PipingBag, C = boardFrame(s).center, mid = cs[0].holder.position.clone().lerp(cs[1].holder.position, 0.5);
   if (k.p.Anko) arc(k.p.Anko, { pos: B(1.42, 1.50, TABLE_Y), quat: yaw(8) }, { dur: 0.9, height: 0.12, squash: 0 }); if (k.p.Anko?.parts.Anko_Lid) { const l = k.p.Anko.parts.Anko_Lid; arc(l, { pos: B(1.56, 1.46, TABLE_Y + 0.0143), quat: l.quaternion.clone() }, { dur: 0.9, height: 0.1, squash: 0 }); }
-  await s.view(k.frame(mid.clone().add(new V3(0, 0.014, 0.0)), { back: 0.125, up: 0.225, fov: 36 }), { duration: 1.3 }); eng.focus(0.25, 0.08, 1.2); void bag; void C;
+  await s.view(k.frame(mid.clone().add(new V3(0, 0.014, -0.030)), { back: 0.150, up: 0.225, fov: 37 }), { duration: 1.3 }); eng.focus(0.25, 0.08, 1.2); void bag; void C;
   s.say('Now a face. Two dots and a line. That is all it needs.', '顔をかこう。点ふたつと、線ひとつ。それだけでいい');
   const chips = k.p.ChocoChips, chipsHome = chips && { pos: chips.position.clone(), quat: chips.quaternion.clone() }; if (chips) arc(chips, { pos: mid.clone().add(new V3(0.165, 0, -0.085)).setY(TABLE_Y), quat: yaw(-24) }, { dur: 0.9, height: 0.1, squash: 0.03 }).then(() => k.scene.attach(chips));
   // pencil marks where they go; each is rubbed out by the chocolate that covers it
@@ -357,13 +358,17 @@ export async function phaseFace(s) {
       if (!hold.drew) {
         // a dot near a pencilled eye settles exactly into it; anywhere else it stays where you put it
         const e = marks.find((m) => !m.done && m.c === hold.c && m.kind === 'eye' && m.at.distanceTo(hold.first) < FACE.eye * hold.c.R * 1.7), mo = !e && marks.find((m) => !m.done && m.c === hold.c && m.kind === 'mouth' && m.at.distanceTo(hold.first) < 0.0048), r = e ? FACE.eye * hold.c.R : sizeNow(hold), p = hold.c.vol.toLocal(e ? e.at.clone().add(new V3(0, -0.0006, 0)) : hold.first);
-        if (mo) { const A = hold.c.vol.toLocal(mo.a), Z = hold.c.vol.toLocal(mo.b); hold.c.vol.ops([choc(A, Z, FACE.line * hold.c.R, 0)]); mo.done = true; mo.m.visible = false; greet(hold.c); } else { hold.c.vol.ops([choc(p, p, r, -r * 0.38)]); cover(hold.c, hold.first, r); }
+        if (mo) { const A = hold.c.vol.toLocal(mo.a), Z = hold.c.vol.toLocal(mo.b); hold.c.vol.ops([choc(A, Z, FACE.line * hold.c.R, 0)]); mo.done = true; mo.m.visible = false; greet(hold.c); } else { hold.c.vol.ops([choc(p, p, r, -r * 0.60)]); cover(hold.c, hold.first, r); }
         s.audio.play('chocolate_snap', { vol: 0.2, rate: 1.7 }); squash(hold.c.holder, 0.035, 0.35); placed++;
-      } else cover(hold.c, hold.first.clone().lerp(hold.last, 0.5), hold.first.distanceTo(hold.last) * 0.6 + 0.002);
+      } else {                                                              // the last bit of the stroke, and a line drawn along the pencil becomes that line, whole and straight
+        const hit = rayHit(s, [hold.c.vol.mesh]), end = hit ? hit.point : hold.last, V = hold.c.vol, mo = marks.find((m) => !m.done && m.c === hold.c && m.kind === 'mouth' && Math.min(hold.first.distanceTo(m.a) + end.distanceTo(m.b), hold.first.distanceTo(m.b) + end.distanceTo(m.a)) < m.a.distanceTo(m.b) * 1.1 + 0.004);
+        if (mo) { V.ops([choc(V.toLocal(mo.a), V.toLocal(mo.b), FACE.line * hold.c.R, 0)]); mo.done = true; mo.m.visible = false; greet(hold.c); } else { if (hit && end.distanceTo(hold.last) > 0.0004) V.ops([choc(V.toLocal(hold.last), V.toLocal(end), FACE.line * hold.c.R, 0)]); cover(hold.c, hold.first.clone().lerp(end, 0.5), hold.first.distanceTo(end) * 0.6 + 0.002); }
+        s.audio.play('chocolate_snap', { vol: 0.14, rate: 1.9 });
+      }
       hold = null; drop.visible = false; quiet = 0;
     }
   });
-  const doneOff = k.clickable(k.p.Board, { label: 'done', jp: 'できあがり', lift: 0, enabled: () => placed >= 1, onClick: () => { finished = true; } });
+  const doneOff = k.clickable(k.p.Board, { label: 'done', jp: 'できあがり', lift: 0, enabled: () => placed >= 1 && !hold && !rayHit(s, meshes()), onClick: () => { finished = true; } });      // the board, not the food on it
   await new Promise((res) => { const live = eng.add((dt) => {
     if (hold && s.input.down) {
       const hit = rayHit(s, [hold.c.vol.mesh]); if (hit) {

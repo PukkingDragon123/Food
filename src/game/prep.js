@@ -357,7 +357,7 @@ export async function phaseEgg(s) {
   }
   if (piv) tween(0.4, (k) => { piv.rotation.x = -1.9 * (1 - k); }, ease.out);
   s.say('Now whisk it in.', '混ぜて');
-  await stir(s, 'Whisk', { travel: 1.1, mix: 0.45, r: 0.022, toward: [246, 222, 160], towardK: 0.02, flow: 0.4, onFirst: () => s.bowl.absorbEgg() });
+  await stir(s, 'Whisk', { frames: 'yolk', travel: 1.1, mix: 0.45, r: 0.022, toward: [246, 222, 160], towardK: 0.02, flow: 0.4, onFirst: () => s.bowl.absorbEgg() });
   s.game.profile.stat('eggs_cracked');
 }
 
@@ -371,7 +371,7 @@ export async function phaseFlour(s) {
   s.audio.play('paper_bag', { vol: 0.5 });
   s.state.flour = await pourInto(s, 'Flour', 110, { kind: 'flour' });
   s.say('Fold, do not beat. Cut through the middle and turn.', '切るように混ぜて');
-  await stir(s, 'Spatula', { travel: 1.3, mix: 0.4, r: 0.026, flourKeep: 0.72, toward: [240, 222, 182], towardK: 0.03, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
+  await stir(s, 'Spatula', { frames: 'dough', travel: 1.3, mix: 0.4, r: 0.026, flourKeep: 0.72, toward: [240, 222, 182], towardK: 0.03, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
   s.audio.play('knead', { vol: 0.5 });
   s.state.doughInfo = await s.bowl.gather();
   s.say('There. Dough.', 'ほら、生地になった');

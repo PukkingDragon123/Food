@@ -388,6 +388,10 @@ export class Apartment {
     } else if (this.ovenHeat > 0.001) {
       app.position.copy(B(3.1, 2.95, 0.99)); app.color.setHex(0xff7a2a); app.distance = 0.9; app.decay = 2;
       app.intensity = 0.9 * this.ovenHeat;
+    } else if (this.hood || this.hoodGlow > 0.004) {                 // the lamp in the cooker hood, on while something is on the stove
+      this.hoodGlow = THREE.MathUtils.lerp(this.hoodGlow || 0, this.hood ? 1 : 0, 1 - Math.exp(-dt * 7));
+      app.position.copy(B(1.95, 2.72, 1.70)); app.color.setHex(0xffdcae); app.distance = 1.9; app.decay = 1.6; app.intensity = 1.5 * this.hoodGlow;
+      const lens = this.nodes.Hood_LightLens; if (lens?.isMesh) { if (!lens.userData.own) { lens.userData.own = true; lens.material = lens.material.clone(); } lens.material.emissive?.setRGB(1, 0.80, 0.55); lens.material.emissiveIntensity = 3.2 * this.hoodGlow; }
     } else app.intensity = 0;
     // lamp: faint living flicker of the bulb filament
     if (this.lamp) this.pendant.intensity = this.pendantBase * (1 + Math.sin(this.time * 31.0) * 0.004 + Math.sin(this.time * 2.3) * 0.006);

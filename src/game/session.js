@@ -164,7 +164,7 @@ export class CookieSession {
     if (start > 0) this.showSteps();
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
-      this.phase = ph;
+      this.phase = ph; this.game.apartment.hood = ph === 'choux' || ph === 'griddle';        // somebody cooks: the lamp over the stove goes on
       this.note(['plate', 'photo', 'eat'].includes(ph) && this.lastStep ? this.lastStep : NOTES[this.recipe][ph]);
       window.__phase = ph;
       this.ov.keepClear([]);

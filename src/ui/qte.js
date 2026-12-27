@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { url } from './icons.js';
 import { CookieRow } from './row.js';
+import { Goo, Pot, GOO } from './goo.js';
 
 /**
  * Timing games played on a kitchen timer. They never replace the real thing: the dial only decides how hard the egg
@@ -70,10 +71,14 @@ export class SkillDial extends Dial {
   constructor(ov, engine, { anchor, side = -1, frames = null, art = null, max = 1, zones = [], read = '', size = 1, gap = 330 }) {
     super(ov); this.engine = engine; this.max = max; this.v = 0; this.shown = 0; this.p = 0; ov.dial = this; this.artEl.classList.toggle('icon', !!art);
     if (frames) { this.artEl.remove(); this.artEl = el('art idle frames', this.in, frames.map((f, i) => `<i style="background-image:url(${url(f)});opacity:${i ? 0 : 1}"></i>`).join('')); this.in.insertBefore(this.artEl, this.pinEl); this.fr = [...this.artEl.children]; } else this.art(art);
+    if (art && GOO[art]) {                                                    // poured things pile up in a real little bowl, the bag or jug stands beside it
+      this.goo = new Goo(GOO[art], true); const c = this.goo.cv; c.className = 'goo'; this.in.insertBefore(c, this.artEl); this.artEl.classList.add('side'); this.poured = 0; this.gt = 0;
+    }
     this.readEl = el('read tag dark', this.in); this.text(read); this.zone(zones);
     this.off = engine.add((dt) => {
       const s = ov.project(anchor()), k = Math.min(0.68, innerHeight / 1080 * 0.72) * size, r = 262 * k, U = ov.k || 1, x = Math.max(r + 14, Math.min(innerWidth - r - 14, s.x + side * gap * k / 0.68)), y = Math.max(r + 128 * U, Math.min(innerHeight - r - 34 * U, s.y + 10)); this.at(x, y, k);
       this.shown += (this.v - this.shown) * (1 - Math.exp(-dt * 16)); this.pin(this._deg(Math.max(0, Math.min(this.max, this.shown))), this.beat ? 1 + Math.sin((this.bt = (this.bt || 0) + dt) * 10) * 0.05 : 1);
+      if (this.goo) { const d = Math.max(0, this.shown - this.poured) / this.max; if (d > 1e-5) { this.gt += dt; this.poured = this.shown; const t = this.gt, r = 0.13 + 0.10 * Math.sin(t * 1.7); this.goo.amount += d; this.goo.pour(Math.cos(t * 10) * r + 0.14 * Math.sin(t * 2.3), Math.sin(t * 10) * r + 0.12 * Math.cos(t * 1.9), d * 1.7); } this.goo.update(dt); }
       if (this.fr) { const f = this.p * (this.fr.length - 1); this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); }
     });
   }
@@ -115,10 +120,8 @@ export class WhiskRing {
   constructor(ov, engine, audio, { center, rim = 0.083, y = 0.082, bowl = true, speed = 4.4, frames = 'bowl', wsk = true }) {
     ov.ring = this; (ov.gauges ||= new Set()).add(this); this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
     this.dial.pinEl.remove(); this.heart = el('pin3', ov.world); ov.world.prepend(this.heart); ov.world.prepend(this.dial.root);
-    if (bowl) {
-      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url(frames + '_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
-      requestAnimationFrame(() => this.meter.classList.remove('off')); if (!wsk) this.meter.querySelector('.wsk').style.display = 'none';
-      this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.row = new CookieRow(this.barEl, 8); this.comboEl = this.meter.querySelector('.combo');
+    if (bowl) {                                                              // the same mix in small, in the corner: it thickens under your hand
+      this.c0 = center; this.rim = rim; this.pot = new Pot(ov, engine, { kind: GOO[frames] || frames, whisk: wsk }); this.meter = this.pot.el; el('cap tag dark', this.meter, 'Follow the amber'); this.comboEl = el('combo', this.meter);
     }
   }
   /** tip: world position of the whisk; returns how much the work is worth this frame (1 = just stirring, up to 1.9 in rhythm) */
@@ -134,10 +137,7 @@ export class WhiskRing {
     if (ok) { this.turn += Math.abs(vel); if (this.turn > 6.283) { this.turn -= 6.283; this._combo(this.combo + 1); } } else if (this.lost > 0.6 && this.combo) { this._combo(0); this.turn = 0; }
     const deg = (x) => x * 180 / Math.PI; this.dial.setZones([{ kind: 'best', a: deg(this.a) - w / 2, w }]); const rr = R_MID * this.mpp, hp = this.ov.project(new THREE.Vector3(this.c.x + Math.sin(me) * rr, this.c.y + this.y, this.c.z - Math.cos(me) * rr)); this.heart.style.transform = `translate(${hp.x.toFixed(1)}px, ${hp.y.toFixed(1)}px) scale(${ok ? 1.12 + Math.sin(this.a * 6) * 0.06 : 0.86})`; this.heart.classList.toggle('lost', !ok);
     this.dial.lay(new THREE.Vector3(this.c.x, this.c.y + this.y, this.c.z), this.mpp, this.engine.camera);
-    if (this.meter) {
-      const f = p * 3; this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); this.row.set(p);
-      this.wsk.style.transform = `translate(${Math.sin(me) * 20}px, ${-Math.cos(me) * 16}px) rotate(${Math.sin(me) * 9}deg)`;
-    }
+    this.pot?.stir(dx / (this.rim * 0.87), dz / (this.rim * 0.87), holding, p, dt);
     return 1 + 0.9 * this.sync;
   }
   _combo(n) {
@@ -147,11 +147,11 @@ export class WhiskRing {
     if (n === 3 || n === 7) { const s = this.ov.project(this.c); this.ov.word(n === 7 ? 'perfect' : 'nice', s.x, s.y - innerHeight * 0.3, 84); }
   }
   solid() { return this.meter ? [this.meter] : []; }
-  drop() { this.ov.gauges.delete(this); this.dial.drop(); this.heart.remove(); this.meter?.remove(); }
+  drop() { this.ov.gauges.delete(this); this.dial.drop(); this.heart.remove(); this.pot?.drop(); }
   /** 'best' | 'good' | 'ok' */
   finish(x) {
     const q = this.total > 0.4 ? this.inside / this.total : 0, how = q > 0.72 ? 'best' : q > 0.4 ? 'good' : 'ok'; this.dial.remove(); this.heart.remove();
-    if (this.meter) { const m = this.meter; setTimeout(() => m.classList.add('off'), 500); setTimeout(() => m.remove(), 1200); }
+    if (this.pot) { this.pot.goo.set(1); this.pot.stir(this.pot.wx, this.pot.wy, false, 1, 0.02); this.pot.remove(1100); }
     this.ov.gauges.delete(this); const s = this.ov.project(this.c); this.ov.word(how === 'best' ? 'perfect' : 'done', s.x, s.y - innerHeight * 0.28, 96); if (how !== 'ok') this.ov.burst(s.x, s.y, 'star', how === 'best' ? 14 : 7, 200);
     return how;
   }

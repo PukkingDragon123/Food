@@ -1,5 +1,5 @@
-"""The interface as real objects, whittled by the fire: caramel oak with fat soft edges, pale maple let into it, wooden
-pegs, milk paint worn at the corners, paw prints, a leaf here and there, honey in a hollow log. Every piece is a height field with its own colour, roughness and metal per point, taken
+"""The interface as real objects, like a sweet shop's best tansu chest: honey-coloured hinoki with fat soft edges, cream birch, gold corner
+fittings with studs, turquoise lacquer, bright glazes, a plum blossom here and there. Every piece is a height field with its own colour, roughness and metal per point, taken
 from scanned woods and glazes; Blender (tools/blender/build_ui.py) meshes it, lights it with a real room and photographs it.
     python3 tools/ui/craft.py [name ...]   ->  assets_src/ui/<name>.npz
 """
@@ -53,12 +53,12 @@ class Piece:
         fine = np.random.default_rng(self.seed + int(off * 100)).normal(size=self.s).astype(f32); sg = (0.45 * self.g, 11 * self.g); fine = ndi.gaussian_filter(fine, sg[::-1] if rot else sg); fine /= fine.std() + 1e-6
         p = np.clip((-fine - 1.1) * 0.9, 0, 1); t = np.clip(t * 0.75 + 0.125 + fine * 0.055 + noise(self.s, 120, self.seed + 5) * knots, 0, 1)
         return mixc(dark, light, t) * (1 - pit * p[..., None]), 0.50 + 0.10 * (1 - t) + 0.12 * p, 0.0, (t - 0.5) * 0.45 - p * pores, 0.75
-    def walnut(self, rot=False, off=0.0, size=620): return self.wood((0.185, 0.068, 0.020), (0.575, 0.290, 0.100), rot, size, off, 0.40, pit=0.34)
-    def maple(self, off=0.31, size=900): return self.wood((0.500, 0.290, 0.118), (0.870, 0.615, 0.320), False, size, off, 0.10, 'ui_maple.jpg', 0.10, 0.10)
+    def walnut(self, rot=False, off=0.0, size=620): return self.wood((0.430, 0.175, 0.042), (0.900, 0.500, 0.165), rot, size, off, 0.32, pit=0.24)
+    def maple(self, off=0.31, size=900): return self.wood((0.800, 0.600, 0.330), (0.980, 0.860, 0.620), False, size, off, 0.10, 'ui_maple.jpg', 0.10, 0.08)
     def cocoa(self, rot=False, off=0.0, size=620): return self.wood((0.058, 0.024, 0.011), (0.215, 0.100, 0.042), rot, size, off)
     def brass(self, tone=1.0, rough=0.33):
         """what used to be brass: pale maple, planed smooth"""
-        return self.wood((0.560 * tone, 0.335 * tone, 0.150 * tone), (0.860 * tone, 0.625 * tone, 0.350 * tone), False, 380, 0.17 + tone, 0.10, 'ui_maple.jpg', 0.12, 0.12)
+        return self.wood((0.820 * tone, 0.600 * tone, 0.330 * tone), (0.960 * tone, 0.830 * tone, 0.600 * tone), False, 380, 0.17 + tone, 0.08, 'ui_maple.jpg', 0.12, 0.08)
     def whittle(self, m, a=1.5, cell=24, seed=0):
         """the flats a knife leaves: shallow facets that meet in soft ridges"""
         n = np.abs(noise(self.s, cell, self.seed + 81 + seed)) + 0.6 * np.abs(noise(self.s, cell * 0.55, self.seed + 82 + seed)); self.z = (self.z + (n * a - a * 0.4) * m).astype(f32); return self
@@ -75,7 +75,39 @@ class Piece:
         a = sm(paw, -0.5, 1.2); self.z -= 2.4 * a; self.col = self.col * (1 - a[..., None]) + np.array([0.190, 0.070, 0.024], f32) * a[..., None]; return self
     def gold(self, tone=1.0, rough=0.33):
         s = self.s; n = noise(s, 26, self.seed + 11) * 0.6 + noise(s, 7, self.seed + 12) * 0.4; f = np.random.default_rng(self.seed + 13).normal(size=s).astype(f32); f = ndi.gaussian_filter(f, (0.4, 9)); f /= f.std() + 1e-6
-        t = sm(n, 0.05, 0.75); return mixc((0.74 * tone, 0.465 * tone, 0.165 * tone), (0.25 * tone, 0.140 * tone, 0.058 * tone), t * 0.85), rough + 0.18 * t + 0.03 * f, 1.0, f * 0.05 + noise(s, 18, self.seed + 14) * 0.25, 1.1
+        t = sm(n, 0.05, 0.75); return mixc((1.00 * tone, 0.640 * tone, 0.200 * tone), (0.66 * tone, 0.330 * tone, 0.075 * tone), t * 0.60), rough + 0.12 * t + 0.03 * f, 1.0, f * 0.05 + noise(s, 18, self.seed + 14) * 0.25, 1.1
+    def lacquer(self, rgb=(0.016, 0.205, 0.232), waves=0.0):
+        """urushi in turquoise: deep, even, polished; waves drawn in it a shade lighter"""
+        n = noise(self.s, 60, self.seed + 25); c = np.asarray(rgb, f32) * (1 + 0.10 * n)[..., None]
+        if waves: q = self.seigaiha(15.0); c = mixc(c, np.asarray(rgb, f32) * 1.75 + 0.012, q * waves)
+        return c, 0.24 + 0.05 * n, 0.0, n * 0.12, 0.35
+    def seigaiha(self, R):
+        """the old wave pattern: rows of nested arcs, each row half a step over"""
+        X, Y = self.X, self.Y; o = np.zeros(self.s, f32); done = np.zeros(self.s, bool); h = R * 0.5; j0 = np.floor(Y / h).astype(int)
+        for k in range(3, -1, -1):                                     # the lowest row lies on top
+            j = j0 + k; cx = (np.floor(X / (2 * R) + 0.5 * (j % 2)) + 0.5 - 0.5 * (j % 2)) * 2 * R; q = np.hypot(X - cx, Y - (j * h + R * 0.02)); up = (q < R) & ~done & (Y <= j * h + R)
+            v = np.zeros(self.s, f32)
+            for f in (0.94, 0.64, 0.34): v = np.maximum(v, np.clip(1.25 - np.abs(q - f * R) / 0.62, 0, 1))
+            o = np.where(up, v, o); done |= up
+        return o
+    def studs(self, pts, r=2.6, up=0.0):
+        """domed gold nail heads"""
+        for x, y in pts: q = np.hypot(self.X - x, self.Y - y); g = float(ndi.gaussian_filter(self.z, 2)[min(self.s[0] - 1, int(y * self.g)), min(self.s[1] - 1, int(x * self.g))]); self.col = np.where(((q < r + 1.2) & (q >= r))[..., None], self.col * 0.55, self.col); self.lay(r - q, self.gold(1.06, 0.24), g + up + round_(r - q, r, r * 0.95))
+        return self
+    def fitting(self, x0, y0, sx, sy, R, up=2.2):
+        """a corner plate off a tansu chest: gold, cut like a cloud, nailed on"""
+        u, v = (self.X - x0) * sx, (self.Y - y0) * sy; q = np.hypot(u, v); a = np.arctan2(v, u); lob = R * (0.90 + 0.13 * np.abs(np.cos(a * 3 + np.pi / 2 * 0)) ** 0.7); m = np.minimum(lob - q, self.d - 0.9); g = self.z.copy(); flat = ndi.gaussian_filter(np.where(self.d > 0, g, 0), 1.2 * self.g)
+        ln = np.exp(-((m - R * 0.13) / 0.75) ** 2); c = self.gold(1.0, 0.27); self.lay(m, (c[0] * (1 - 0.30 * ln)[..., None], c[1], 1.0, c[3], 1.1), flat + up * 0.55 + round_(m, 2.2, up) - 0.7 * ln)
+        return self.studs([(x0 + sx * R * f * np.cos(t), y0 + sy * R * f * np.sin(t)) for f, t in ((0.60, np.pi / 4),)], R * 0.13, 0.2)
+    def blossom(self, x, y, r, a0=0.3, rgb=(0.92, 0.36, 0.40), up=4.0):
+        """a plum blossom in glazed clay: five round petals, a gold heart"""
+        X, Y = self.X - x, self.Y - y; q = np.hypot(X, Y); g = ndi.gaussian_filter(np.where(self.d > 0, self.z, 0), 2 * self.g); m = np.full(self.s, -9.0, f32); dome = np.zeros(self.s, f32)
+        for k in range(5):
+            t = a0 + k * 2 * np.pi / 5; e = r * 0.46 - np.hypot(X - np.cos(t) * r * 0.56, Y - np.sin(t) * r * 0.56); dome = np.maximum(dome, round_(e, r * 0.40, r * 0.30)); m = np.maximum(m, e)
+        m = np.maximum(m, r * 0.42 - q); self.d = np.maximum(self.d, m); t = np.clip(q / r, 0, 1); c = mixc(np.asarray(rgb, f32) * np.array([0.92, 0.55, 0.60]), np.minimum(1, np.asarray(rgb, f32) * np.array([1.05, 1.55, 1.50])), sm(t, 0.12, 0.95)); self.lay(m, (c, 0.34, 0.0, 0.0, 0.1), g + up + dome + 0.12 * r)
+        h = r * 0.25 - q; self.lay(h, self.gold(1.08, 0.26), g + up + 0.30 * r + round_(h, r * 0.2, r * 0.16))
+        for k in range(5): t = a0 + (k + 0.5) * 2 * np.pi / 5; e = r * 0.075 - np.hypot(X - np.cos(t) * r * 0.40, Y - np.sin(t) * r * 0.40); self.lay(e, self.gold(1.1, 0.26), g + up + 0.30 * r + round_(e, 1.2, 1.0))
+        return self
     def iron(self, tone=1.0):
         n = noise(self.s, 9, self.seed + 21); r = sm(noise(self.s, 22, self.seed + 22), 0.1, 0.6); return mixc((0.030 * tone, 0.027 * tone, 0.026 * tone), (0.085, 0.040, 0.020), r * 0.6), 0.62 + 0.1 * n, 0.25, n * 0.5 + noise(self.s, 3, self.seed + 23) * 0.35, 0.9
     def enamel(self, rgb, rough=0.30):
@@ -87,7 +119,7 @@ class Piece:
         s = self.s; t = sample(scan('ui_glaze.jpg')[1], self.X / 420, self.Y / 420); n = noise(s, 30, self.seed + 41); c = np.asarray(rgb, f32) * (1 + 0.35 * (t - 1) + 0.06 * n)[..., None]
         c = c * (1 - pool * (1 - sm(d, rim, rim + 13)))[..., None]; r = np.random.default_rng(self.seed + 42); q = np.zeros(s, f32); k = int(self.w * self.h / 260 * specks)
         q[r.integers(0, s[0], k), r.integers(0, s[1], k)] = r.uniform(0.3, 1.0, k); q = np.clip(ndi.gaussian_filter(q, 0.5 * self.g) * 7 + ndi.gaussian_filter(q * (q > 0.86), 1.1 * self.g) * 26, 0, 0.8); c = c * (1 - q[..., None]) + np.array([0.13, 0.055, 0.02], f32) * q[..., None]
-        e = 1 - sm(d + noise(s, 12, self.seed + 43) * 1.8, rim * 0.35, rim * 1.15); c = c * (1 - e[..., None]) + np.array([0.215, 0.090, 0.034], f32) * (0.8 + 0.5 * noise(s, 5, self.seed + 44))[..., None] * e[..., None]
+        e = 1 - sm(d + noise(s, 12, self.seed + 43) * 1.8, rim * 0.35, rim * 1.15); c = c * (1 - e[..., None]) + np.array([0.560, 0.270, 0.080], f32) * (0.9 + 0.3 * noise(s, 5, self.seed + 44))[..., None] * e[..., None]
         return c, 0.42 + 0.22 * e + 0.05 * n, 0.0, noise(s, 34, self.seed + 45) * 0.9 + noise(s, 6, self.seed + 46) * 0.14 - q * 0.2 + e * noise(s, 3, self.seed + 47) * 0.3, 0.05
 
     # ---- details
@@ -111,14 +143,14 @@ class Piece:
 
     def save(self, bed=None):
         z = self.z; g = self.g; on = self.d > 0; f = lambda a, k: ndi.gaussian_filter(np.where(on, a, 0), k * g) / (ndi.gaussian_filter(on.astype(f32), k * g) + 1e-3)
-        cav = z - f(z, 1.6); wide = z - f(z, 6); low = np.clip(-cav * 0.34 - wide * 0.05, 0, 0.72); high = np.clip(cav * 0.55 - 0.16, 0, 1) * self.wear           # grime in the corners, edges rubbed bright
+        cav = z - f(z, 1.6); wide = z - f(z, 6); low = np.clip(-cav * 0.27 - wide * 0.035, 0, 0.58); high = np.clip(cav * 0.55 - 0.16, 0, 1) * self.wear           # grime in the corners, edges rubbed bright
         c = self.col * (1 - low[..., None] * np.array([0.88, 0.96, 1.0], f32)); c = c * (1 + high[..., None] * 0.85); self.rough = np.clip(self.rough + low * 0.25 - high * 0.08 * (self.metal > 0.5), 0.2, 1)
         np.savez_compressed(os.path.join(OUT, self.name + '.npz'), z=z, d=self.d, c=np.clip(c, 0, 1).astype(np.float16), r=self.rough.astype(np.float16), m=self.metal.astype(np.float16), w=self.w, h=self.h, G=g, **({} if bed is None else {'bed': (bed > 0)})); print('shape', self.name, z.shape, flush=True)
 
 
 # ---------------------------------------------------------------- colours of milk paint and glaze (linear)
-RED, AMBER, MOSS, INDIGO, CREAM, INK = (0.500, 0.070, 0.050), (0.800, 0.360, 0.045), (0.215, 0.310, 0.105), (0.095, 0.185, 0.330), (0.87, 0.77, 0.58), (0.110, 0.045, 0.018)
-KOHIKI, CELADON, HONEYG = (0.77, 0.685, 0.545), (0.300, 0.430, 0.285), (0.600, 0.270, 0.040)
+RED, AMBER, MOSS, INDIGO, CREAM, INK = (0.830, 0.110, 0.062), (0.980, 0.520, 0.055), (0.270, 0.500, 0.085), (0.024, 0.300, 0.380), (0.98, 0.91, 0.74), (0.150, 0.050, 0.016)
+KOHIKI, CELADON, HONEYG, AQUA = (0.98, 0.91, 0.76), (0.270, 0.560, 0.150), (1.000, 0.610, 0.105), (0.050, 0.420, 0.450)
 
 def text(s, size, font, w, h, cx=None, cy=None, track=0):
     def draw(dr, k, im):
@@ -138,7 +170,9 @@ def tray(name, w, h, g, fw=33, flour=True, corners=True, bed=True):
     n = sm(noise(p.s, 70, 91), 0.25, 0.8); p.col = np.where((inn > 0)[..., None], p.col * (1 - 0.10 * n - 0.20 * (1 - sm(inn, 0, 26)))[..., None], p.col)
     p.whittle((d > 0) * (1 - sm(d, fw - 12, fw - 5)), 2.2, 30)
     if corners:
-        for cx, cy in ((33, 33), (w - 33, 33), (33, h - 33), (w - 33, h - 33)): p.pawprint(cx, cy, 19)
+        ln = np.minimum(d - 11.6, 16.6 - d); p.lay(ln, p.lacquer((0.030, 0.330, 0.360)), 21.5 + round_(ln, 1.6, 0.9)); p.studs([(x, y) for x in np.linspace(w * 0.12, w * 0.88, 9) for y in (24, h - 24)] + [(x, y) for y in np.linspace(h * 0.18, h * 0.82, 5) for x in (24, w - 24)], 2.7)
+        for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(3 if sx > 0 else w - 3, 3 if sy > 0 else h - 3, sx, sy, 74, 2.8)
+        p.leaf(66, 72, 26, 0.75, up=3); p.blossom(58, 60, 19, 0.2, up=5); p.blossom(84, 47, 11, 0.9, (0.97, 0.62, 0.62), up=5)
     if flour: p.flour(sm(inn, 4, 30) * (1 - sm(np.minimum(np.hypot(X, h - Y), np.hypot(w - X, Y)), 60, 300)), 0.55)
     return p
 
@@ -148,8 +182,8 @@ def button(name, w, h, rgb, seed=0):
     """a plank of walnut, chamfered by hand, with an enamel plate let into it and two brass screws"""
     p = Piece(name, w, h); d = rrect(w, h, 9, 38) + noise(p.s, 50, seed + 3) * 1.3; p.d = d; a = noise(p.s, 24, seed + 9)
     p.lay(d, p.walnut(False, 0.13 + seed * 0.21, 560), round_(d, 10, 21) + np.abs(a) * 1.4 - 1.0 * np.exp(-((d - 11.5) / 0.9) ** 2)); p.whittle((d > 0) * 1.0, 2.0, 22); q = rrect(w, h, 26, 24); p.lay(q + 2.6, p.brass(0.95), 16.5 + round_(np.minimum(q + 2.6, 1.6 - q), 2.1, 2.2))
-    k = np.clip(1 - ((p.Y - h / 2) / (h / 2 - 26)) ** 2, 0, 1); p.lay(q, p.enamel(rgb), 15.6 + round_(q, 4, 2.6) + 2.4 * k); p.print_(np.minimum(q - 5.2, 6.5 - q), CREAM, 0.2, 0.45); p.chips(q, 4, near=4, seed=seed, size=(0.8, 2.6))
-    for x, t in ((17.4, 0.6), (w - 17.4, 2.0)): p.screw(x, h / 2, 4.6, t + seed)
+    k = np.clip(1 - ((p.Y - h / 2) / (h / 2 - 26)) ** 2, 0, 1); p.lay(q, p.enamel(rgb), 15.6 + round_(q, 4, 2.6) + 2.4 * k); p.print_(np.minimum(q - 5.2, 6.5 - q), CREAM, 0.2, 0.45); p.chips(q, 2, near=4, seed=seed, size=(0.7, 1.8))
+    p.studs([(17.4, h / 2 + o) for o in (-15, 0, 15)] + [(w - 17.4, h / 2 + o) for o in (-15, 0, 15)], 2.9)
     p.save()
 
 def note():
@@ -157,11 +191,13 @@ def note():
     w, h = 430, 270; p = Piece('note', w, h); X, Y = p.X, p.Y; r = np.random.default_rng(5)
     tear = noise(p.s, 6, 11)[0][None, :] * 2.6 + noise(p.s, 1.6, 12)[0][None, :] * 1.3; d = np.minimum(np.minimum(X - 14, w - 14 - X) + noise(p.s, 40, 13) * 0.7, np.minimum(Y - 15 - tear, h - 15 - Y + noise(p.s, 44, 14) * 0.8)); p.d = d
     fib = r.normal(size=p.s).astype(f32); f1 = ndi.gaussian_filter(fib, (0.5, 5)); f2 = ndi.gaussian_filter(fib[::-1], (5, 0.5)); f1 /= f1.std(); f2 /= f2.std(); mott = noise(p.s, 34, 15); fx, fy = X - 219 - noise(p.s, 60, 16) * 1.2, Y - 141 - noise(p.s, 60, 17) * 1.2
-    c = np.asarray((0.860, 0.755, 0.565), f32) * (1 + 0.035 * mott + 0.012 * f1 + 0.010 * f2)[..., None]; e = 1 - sm(d, 0, 9); c = c * (1 - e[..., None] * np.array([0.10, 0.17, 0.28], f32))
-    for bx, by, br, k in ((352, 214, 21, 0.17), (377, 196, 9, 0.14), (66, 226, 6, 0.2)): q = br - np.hypot(X - bx, (Y - by) * 1.12) + noise(p.s, 12, 18) * 4; c = c * (1 - k * cov(q)[..., None] * np.array([0.7, 0.9, 1.3], f32)) * (1 - 0.10 * np.exp(-(q / 1.1) ** 2))[..., None]
+    c = np.asarray((0.975, 0.925, 0.800), f32) * (1 + 0.022 * mott + 0.012 * f1 + 0.010 * f2)[..., None]; e = 1 - sm(d, 0, 9); c = c * (1 - e[..., None] * np.array([0.03, 0.07, 0.14], f32))
+    fr = np.maximum(np.clip(1.5 - np.abs(np.minimum(np.minimum(X - 27, w - 27 - X), np.minimum(Y - 33, h - 28 - Y))), 0, 1) * 0.75, np.clip(1.0 - np.abs(np.minimum(np.minimum(X - 32, w - 32 - X), np.minimum(Y - 38, h - 33 - Y))), 0, 1) * 0.5) * (noise(p.s, 5, 31) * 0.25 + 0.80); c = mixc(c, (0.055, 0.400, 0.430), np.clip(fr, 0, 1))
+    for bx, by, br, k in ((360, 218, 15, 0.10),): q = br - np.hypot(X - bx, (Y - by) * 1.12) + noise(p.s, 12, 18) * 4; c = c * (1 - k * cov(q)[..., None] * np.array([0.7, 0.9, 1.3], f32)) * (1 - 0.10 * np.exp(-(q / 1.1) ** 2))[..., None]
     fold = np.exp(-(fx / 0.8) ** 2) + np.exp(-(fy / 0.8) ** 2); c = c * (1 - 0.13 * fold)[..., None]; c = c * (1 + 0.05 * np.exp(-((fx - 2) / 1.4) ** 2) + 0.05 * np.exp(-((fy - 2) / 1.4) ** 2))[..., None]
     lift = 1.8 + 11 * np.exp(-(((w - X) ** 2 + (h - Y) ** 2) / 95 ** 2)) + 7 * np.exp(-((X ** 2 + (h - Y) ** 2) / 80 ** 2)) + 3.0 * np.exp(-np.abs(fx) / 46) + 2.6 * np.exp(-np.abs(fy) / 40) + noise(p.s, 80, 19) * 1.6
-    p.lay(d, (c, 0.93, 0.0, f1 * 0.05 + f2 * 0.05 + noise(p.s, 9, 20) * 0.10, 0.0), lift); p.save()
+    p.lay(d, (c, 0.93, 0.0, f1 * 0.05 + f2 * 0.05 + noise(p.s, 9, 20) * 0.10, 0.0), lift)
+    p.blossom(382, 224, 17, 0.35, up=1.0); p.blossom(357, 238, 10, 1.0, (0.98, 0.66, 0.64), up=1.0); p.leaf(366, 220, 24, 3.55, up=0.6); p.save()
 
 def peg():
     """a wooden clothes peg with a steel spring"""
@@ -179,30 +215,43 @@ def line():
 def rail():
     """the rod the steps are threaded on: turned walnut ends, brass bar"""
     w, h = 300, 60; p = Piece('rail', w, h); X, Y = p.X, p.Y; e = np.minimum(X, w - X); r = np.where(e < 40, 5.0 + 13 * np.sqrt(np.clip(1 - ((e - 17) / 11.5) ** 2, 0, 1)) + 5.5 * np.exp(-((e - 33) / 2.6) ** 2), 4.4); r = ndi.gaussian_filter(r, 1.2); d = np.minimum(r - np.abs(Y - 30), e - 6); p.d = d; z = r * np.sqrt(np.clip(1 - ((Y - 30) / np.maximum(r, 1)) ** 2, 0, 1)) + 5
-    p.lay(d, p.cocoa(False, 0.3, 300), z); p.lay(np.where(e < 38, d, -9), p.walnut(False, 0.3, 300), z); p.lay(np.where((e > 29.5) & (e < 36), d, -9), p.brass(), z + 0.6); p.save()
+    p.lay(d, p.lacquer((0.020, 0.250, 0.280)), z); p.lay(np.where(e < 38, d, -9), p.walnut(False, 0.3, 300), z); p.lay(np.where((e > 29.5) & (e < 36), d, -9), p.gold(1.04, 0.24), z + 0.6); p.save()
 
 def frames():
     """frames without a bed: a big one for notices, a tag for the names of things, a walnut one for money"""
     w, h = 460, 230; p = Piece('plate', w, h); d = rrect(w, h, 12, 32) + noise(p.s, 60, 3) * 0.6; p.d = d; X, Y = p.X, p.Y; side = np.minimum(X, w - X) < np.minimum(Y, h - Y); inn = d - 19; prof = round_(d, 11, 19) - 3.0 * sm(d, 13, 18.5) - 1.1 * np.exp(-((d - 9) / 1.0) ** 2); a, b = p.walnut(False, 0.12), p.walnut(True, 0.57)
     p.lay(d, tuple(np.where(side[..., None] if i == 0 else side, b[i], a[i]) for i in range(5)), prof); m = np.abs(np.minimum(X, w - X) - np.minimum(Y, h - Y)); cut = (1 - sm(m, 0.4, 1.5)) * (d < 19) * (np.minimum(X, w - X) < 34); p.z -= 0.6 * cut; p.col *= (1 - 0.35 * cut)[..., None]; p.whittle((d > 0) * (d < 17), 1.5, 20)
-    p.lay(inn + 2.6, p.brass(0.95), 10.4 + round_(np.minimum(inn + 2.6, 1.2 - inn), 1.9, 1.7)); p.lay(inn, FLAT(p), 7 + 0 * inn)
+    p.lay(inn + 2.6, p.gold(1.0, 0.26), 10.4 + round_(np.minimum(inn + 2.6, 1.2 - inn), 1.9, 1.9)); ln = np.minimum(d - 6.0, 9.6 - d); p.lay(ln, p.lacquer((0.030, 0.330, 0.360)), 17.0 + round_(ln, 1.2, 0.8)); p.lay(inn, FLAT(p), 7 + 0 * inn)
     b0 = inn - 0.8
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(12 if sx > 0 else w - 12, 12 if sy > 0 else h - 12, sx, sy, 40, 2.4)
+    b0 = np.where(p.z > 12, -9, b0); 
     for x, y, L, a in ((22, 25, 34, 1.46), (20, 23, 46, 0.04)): p.leaf(x, y, L, a, 0.36, 0.82 if L < 40 else 1.05); b0 = np.where(p.d > d + 0.5, -9, b0)
-    p.save(np.where(p.z > 12, -9, b0))
-    w, h = 300, 92; p = Piece('hint', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; n = p.maple(0.6); burn = 1 - sm(d + noise(p.s, 9, 7) * 1.2, 1.5, 7); a = p.walnut(False, 0.52, 420); p.lay(d, a, round_(d, 8, 14)); p.whittle((d > 0) * (d < 10), 1.4, 16); p.col *= (1 - 0.25 * burn)[..., None]; p.lay(d - 9.5, FLAT(p), 9.5 + 0 * d); q0 = d - 10
-    p.leaf(17, 19, 22, 1.42, 0.40, 0.82, 2.5); p.leaf(16, 17, 30, 0.02, 0.36, 1.05, 3.5)
+    p.blossom(31, 31, 17, 0.25, up=3.0); p.blossom(52, 25, 10, 1.0, (0.98, 0.66, 0.64), up=2.0); p.save(np.where(p.z > 12, -9, b0))
+    w, h = 300, 92; p = Piece('hint', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; n = p.maple(0.6); burn = 1 - sm(d + noise(p.s, 9, 7) * 1.2, 1.5, 7); a = p.walnut(False, 0.52, 420); p.lay(d, a, round_(d, 8, 14)); p.whittle((d > 0) * (d < 10), 1.1, 16); gl = np.minimum(d - 7.6, 10.6 - d); p.lay(gl, p.gold(1.0, 0.26), 11.2 + round_(gl, 1.4, 1.6)); p.lay(d - 10.2, FLAT(p), 9.5 + 0 * d); q0 = d - 10.6
+    for sx, sy in ((-1, 1), (1, -1), (-1, -1)): p.fitting(9 if sx > 0 else w - 9, 9 if sy > 0 else h - 9, sx, sy, 24, 1.8)
+    p.leaf(24, 24, 26, 0.10, 0.36, 1.25, 2.6); p.leaf(22, 26, 22, 1.45, 0.38, 1.05, 2.2); p.blossom(22, 22, 13, 0.25, up=2.6)
     p.save(np.where(p.z > 11, -9, q0))
-    p = Piece('hint_cocoa', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; p.lay(d, p.brass(1.0), round_(d, 7, 13)); p.whittle((d > 0) * (d < 9), 1.3, 16); p.lay(d - 8.5, FLAT(p), 10.0 + 0 * d); p.save(d - 9.2)
+    p = Piece('hint_cocoa', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; p.lay(d, p.walnut(False, 0.33, 420), round_(d, 7, 13)); p.whittle((d > 0) * (d < 9), 1.0, 16); gl = np.minimum(d - 6.4, 9.6 - d); p.lay(gl, p.gold(1.02, 0.24), 11.4 + round_(gl, 1.5, 1.8)); p.lay(d - 9.2, FLAT(p), 9.0 + 0 * d); q0 = d - 9.8
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(9 if sx > 0 else w - 9, 9 if sy > 0 else h - 9, sx, sy, 25, 1.9)
+    p.save(np.where(p.z > 11, -9, q0))
 
 def beds():
     """the grain that lies inside the frames"""
-    for nm, m in (('bed_maple', lambda p: p.maple(0.31, 820)), ('bed_walnut', lambda p: p.cocoa(False, 0.4, 560))):
-        p = Piece(nm, 760, 300, 1.4); c = m(p)[0] * (1.02 if nm == 'bed_maple' else 1.25); c = np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - 0.055); Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, 'out', nm + '.png'))
+    for nm, m in (('bed_maple', lambda p: p.maple(0.31, 820)), ('bed_walnut', lambda p: p.lacquer(waves=0.55))):
+        p = Piece(nm, 760, 300, 1.4); c = m(p)[0] * (1.0 if nm == 'bed_maple' else 1.18); c = np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - 0.055); Image.fromarray((np.clip(c, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, 'out', nm + '.png'))
 
 def medal(name, rgb):
     """a step: a glazed dish let into a turned walnut ring, brass between them"""
-    w = h = 132; p = Piece(name, w, h); d, a, x, y = circle(w, h, 58); p.d = d; p.lay(d, p.walnut(False, 0.2 + len(name) * 0.07, 300), round_(d, 8, 17) - 2.2 * sm(d, 10, 13.5)); p.whittle((d > 0) * (d < 12), 1.5, 15); q = d - 15; p.lay(q + 2.4, p.brass(), 12.2 + round_(np.minimum(q + 2.4, 1.4 - q), 1.9, 2.0))
-    p.lay(q, p.glaze(rgb, q, 1.4, 0.40, 1.0), 10 + round_(q, 4, 2.2) - 4.2 * sm(q, 3, 28)); p.save()
+    w = h = 132; p = Piece(name, w, h); d, a, x, y = circle(w, h, 58); p.d = d; p.lay(d, p.walnut(False, 0.2 + len(name) * 0.07, 300), round_(d, 8, 17) - 2.2 * sm(d, 10, 13.5)); p.whittle((d > 0) * (d < 12), 1.0, 15); q = d - 14; p.lay(q + 3.0, p.gold(1.02, 0.24), 13.0 + round_(np.minimum(q + 3.0, 1.6 - q), 2.2, 2.6)); g = p.glaze(rgb, q, 1.0, 0.22, 0.25)
+    if name in ('chip_ink', 'chip_done'): w_ = p.seigaiha(13.0) * sm(q, 2, 6); g = (mixc(g[0], np.minimum(1, g[0] * 1.55 + 0.03), w_ * 0.5), *g[1:])
+    p.lay(q, g, 10 + round_(q, 4, 2.2) - 4.2 * sm(q, 3, 28)); k = 12 if name != 'chip_now' else 20; p.studs([(w / 2 + 51.2 * np.cos(t), h / 2 + 51.2 * np.sin(t)) for t in np.arange(k) * 2 * np.pi / k], 2.5); p.save()
+
+def tick():
+    """a finished step: a gold blossom with a white check fired into it"""
+    w = h = 90; p = Piece('tick', w, h, 3.0); m = np.full(p.s, -9.0, f32)
+    for k in range(5): t = -np.pi / 2 + k * 2 * np.pi / 5; m = np.maximum(m, 19 - np.hypot(p.X - 45 - np.cos(t) * 20, p.Y - 46 - np.sin(t) * 20))
+    m = np.maximum(m, 24 - np.hypot(p.X - 45, p.Y - 46)); p.d = m; p.lay(m, p.gold(1.04, 0.25), round_(m, 5, 10)); q = m - 4.6; p.lay(q, p.enamel((0.230, 0.520, 0.110), 0.25), 9.6 + round_(q, 3, 2.0))
+    d = raster(w, h, lambda dr, s, im: (dr.line([(29 * s, 46 * s), (41 * s, 58 * s), (62 * s, 33 * s)], fill=255, width=int(9 * s), joint='curve'), [dr.ellipse([(x - 4.5) * s, (y - 4.5) * s, (x + 4.5) * s, (y + 4.5) * s], fill=255) for x, y in ((29, 46), (41, 58), (62, 33))])); p.lay(d, (np.asarray((0.98, 0.94, 0.84), f32), 0.35, 0.0, 0.0, 0.1), 12 + round_(d, 4, 4.5)); p.save()
 
 def star(name, iron=False):
     """a cast star with ten facets"""
@@ -212,7 +261,7 @@ def star(name, iron=False):
     p.d = d; z = np.minimum(z, round_(d, 2.6, 7) + 22 * np.clip(1 - rad / (edge + 2), 0, 1)); p.lay(d, p.iron(1.3) if iron else p.gold(1.06, 0.30), ndi.gaussian_filter(z, 0.45 * p.g)); p.save()
 
 def rounds():
-    medal('chip', KOHIKI); medal('chip_now', RED); medal('chip_done', CELADON); medal('chip_honey', HONEYG); medal('chip_ink', (0.030, 0.052, 0.100))
+    medal('chip', KOHIKI); medal('chip_now', RED); medal('chip_done', CELADON); medal('chip_honey', HONEYG); medal('chip_ink', AQUA); tick()
     w = h = 90; p = Piece('check', w, h)
     d = raster(w, h, lambda dr, s, im: (dr.line([(21 * s, 48 * s), (38 * s, 65 * s), (71 * s, 25 * s)], fill=255, width=int(11 * s), joint='curve'), [dr.ellipse([(x - 5.5) * s, (y - 5.5) * s, (x + 5.5) * s, (y + 5.5) * s], fill=255) for x, y in ((21, 48), (38, 65), (71, 25))])); p.d = d; p.lay(d, p.brass(1.1, 0.28), round_(d, 5, 7)); p.save()
     # the marker: a cherry
@@ -233,11 +282,22 @@ def dial():
     w = h = 520; p = Piece('dial', w, h); d, a, x, y = circle(w, h, 246); crimp = 2.6 * np.cos(a * 40) * (1 - sm(d, 3, 15)); ring = np.minimum(d + crimp - 2, 62 - d); p.d = ring
     p.lay(ring, p.walnut(False, 0.4, 520), round_(np.minimum(d + crimp - 2, 99), 14, 25) - 5.5 * sm(d, 13, 18) + crimp * 0.8); p.whittle((d > 0) * (d < 17), 1.6, 20)
     lip = np.minimum(d - 46, 62 - d); p.lay(lip, p.walnut(False, 0.15, 420), 15 + round_(lip, 8, 9) + 1.2 * np.cos(a * 64) * np.exp(-((lip - 7) / 4.0) ** 2)); t = np.minimum(d - 17, 46 - d); p.lay(t, p.maple(0.4, 520), 14.5 + round_(t, 3, 1.6))
-    deg = np.degrees(a); rad = 246 - d
+    gl = np.minimum(d - 15.2, 18.6 - d); p.lay(gl, p.gold(1.02, 0.24), 17.5 + round_(gl, 1.6, 2.2)); gl = np.minimum(d - 44.6, 48.0 - d); p.lay(gl, p.gold(1.02, 0.24), 17.5 + round_(gl, 1.6, 2.2)); deg = np.degrees(a); rad = 246 - d
     def ticks(step, half, lo, hi): e = np.abs((deg + step / 2) % step - step / 2) * np.pi / 180 * rad; return np.minimum(half - e, np.minimum(d - lo, hi - d))
     p.print_(ticks(3, 0.85, 20.5, 27), INK, -0.5, 0.0); p.print_(ticks(15, 1.9, 20.5, 35), INK, -0.8, 0.0); p.save()
-    for nm, rgb in (('dial_good', (0.285, 0.400, 0.150)), ('dial_best', (0.900, 0.430, 0.040)), ('dial_bad', (0.560, 0.085, 0.060))):
+    for nm, rgb in (('dial_good', (0.300, 0.590, 0.110)), ('dial_best', (1.000, 0.560, 0.030)), ('dial_bad', (0.860, 0.105, 0.060))):
         p = Piece(nm, w, h); q = np.minimum(d - 17, 46 - d); p.d = q; p.lay(q, p.enamel(rgb, 0.5), round_(q, 5, 5)); p.print_(ticks(3, 0.85, 20.5, 27), INK, -0.3, 0.0); p.print_(ticks(15, 1.9, 20.5, 35), INK, -0.4, 0.0); p.save()
+
+def pot():
+    """the bowl the cream lives in, seen from above: hinoki rim, turquoise band, 24 little sockets; pot_on: the sockets with a pearl of honey in each"""
+    w = h = 520; T = np.arange(24) * 2 * np.pi / 24 - np.pi / 2; at = [(260 + 219 * np.cos(t), 260 + 219 * np.sin(t)) for t in T]
+    p = Piece('pot', w, h); d, a, x, y = circle(w, h, 246); ring = np.minimum(d, 52 - d); p.d = ring; p.lay(ring, p.walnut(False, 0.3, 520), round_(np.minimum(d, 99), 12, 22) - 4.0 * sm(d, 11, 15)); p.whittle((d > 0) * (d < 14), 1.4, 20)
+    b = np.minimum(d - 14, 40 - d); p.lay(b, p.lacquer((0.020, 0.400, 0.420)), 17.0 + round_(b, 6, 4.5)); lip = np.minimum(d - 38, 52 - d); p.lay(lip, p.glaze((0.930, 0.860, 0.700), lip, 1.0, 0.1, 0.0), 13 + round_(lip, 7, 9))
+    for lo in (12.6, 37.0): gl = np.minimum(d - lo, lo + 3.6 - d); p.lay(gl, p.gold(1.04, 0.24), 19.0 + round_(gl, 1.8, 2.4))
+    q = np.full(p.s, -99.0, f32)
+    for x0, y0 in at: q = np.maximum(q, 9.6 - np.hypot(p.X - x0, p.Y - y0))
+    p.lay(q, p.gold(1.02, 0.26), 21.0 + round_(np.minimum(q, 99), 2.6, 2.6)); e = q - 2.7; p.lay(e, (np.broadcast_to(np.asarray((0.006, 0.100, 0.115), f32), (*p.s, 3)), 0.35, 0.0, 0.0, 0.1), 20.5 - 2.6 * sm(e, 0, 3)); p.save()
+    p = Piece('pot_on', w, h); p.d = q; p.lay(q, p.gold(1.06, 0.24), 21.0 + round_(np.minimum(q, 99), 2.6, 2.6)); e = q - 2.3; c = mixc((1.0, 0.470, 0.030), (1.0, 0.760, 0.180), sm(e, 1, 6)); p.lay(e, (c, 0.16, 0.0, 0.0, 0.0), 21.5 + round_(e, 7.3, 8.5)); p.save()
 
 def bark(p, off=0.0, size=260):
     """thick ridged bark that runs along the log, moss in the cracks"""
@@ -250,7 +310,7 @@ def paper(p, q, dip, seed=3):
     X, Y = p.X, p.Y; r = np.random.default_rng(seed); z = np.zeros(p.s, f32); wx, wy = noise(p.s, 30, seed + 1) * 9, noise(p.s, 30, seed + 2) * 9
     for k in range(9):
         a = r.uniform(0, np.pi); L = r.uniform(26, 74); u = ((X + wx) * np.cos(a) + (Y + wy) * np.sin(a)) / L + r.uniform(); m = sm(noise(p.s, 46, seed + 20 + k), -0.15, 0.55); z += (np.abs(u % 1 - 0.5) * 2 - 0.5) * m * (L / 46)
-    but = sm(noise(p.s, 15, seed + 50) + 0.4 * noise(p.s, 4, seed + 51), 0.72, 1.05); c = np.asarray((0.560, 0.345, 0.165), f32) * (1 + 0.10 * z + 0.05 * noise(p.s, 70, seed + 52) + 0.03 * noise(p.s, 1.2, seed + 53))[..., None]; c = mixc(c, np.asarray((0.380, 0.200, 0.075), f32), but * 0.45)
+    but = sm(noise(p.s, 15, seed + 50) + 0.4 * noise(p.s, 4, seed + 51), 0.72, 1.05); c = np.asarray((0.900, 0.700, 0.420), f32) * (1 + 0.08 * z + 0.05 * noise(p.s, 70, seed + 52) + 0.03 * noise(p.s, 1.2, seed + 53))[..., None]; c = mixc(c, np.asarray((0.760, 0.500, 0.220), f32), but * 0.45)
     p.lay(q, (c * (0.60 + 0.40 * sm(q, 0, 7))[..., None], 0.62 - 0.20 * but, 0.0, z * 1.5, 0.15), dip - round_(q, 10, 7))
 
 def bar():
@@ -293,7 +353,7 @@ def pick():
     q = np.minimum(np.minimum(d + 1.6, Y - 70), 86 - Y); ph = (Y + u * 0.10) * 1.9; p.d = np.maximum(p.d, q); c = np.asarray((0.45, 0.025, 0.022), f32) * (1 + 0.25 * np.sin(ph * 1.0 + u * 2.4))[..., None]; p.lay(q, (c, 0.72, 0.0, 0.0, 0.2), z + 2.2 + 1.7 * np.abs(np.sin(ph / 2)) + 0.25 * np.sin(u * 2.6 + ph)); p.save()
 
 def back():
-    w = h = 120; p = Piece('back', w, h); d, a, x, y = circle(w, h, 53); p.d = d; p.lay(d, p.walnut(False, 0.9, 320), round_(d, 7, 17) - 1.3 * np.exp(-((d - 8.6) / 0.8) ** 2)); q = d - 12; p.lay(q, p.walnut(False, 0.35, 420), 15 - 3.0 * sm(q, 0, 5))
+    w = h = 120; p = Piece('back', w, h); d, a, x, y = circle(w, h, 53); p.d = d; p.lay(d, p.walnut(False, 0.9, 320), round_(d, 7, 17) - 1.3 * np.exp(-((d - 8.6) / 0.8) ** 2)); q = d - 12; p.lay(q + 2.6, p.gold(1.02, 0.25), 14 + round_(np.minimum(q + 2.6, 1.6 - q), 2, 2)); p.lay(q, p.lacquer(), 13 - 2.0 * sm(q, 0, 5))
     k = raster(w, h, lambda dr, s, im: (dr.line([(40 * s, 60 * s), (84 * s, 60 * s)], fill=255, width=int(9 * s)), dr.line([(58 * s, 39 * s), (37 * s, 60 * s), (58 * s, 81 * s)], fill=255, width=int(9 * s), joint='curve'), [dr.ellipse([(x_ - 4.5) * s, (y_ - 4.5) * s, (x_ + 4.5) * s, (y_ + 4.5) * s], fill=255) for x_, y_ in ((84, 60), (58, 39), (58, 81), (37, 60))])); p.lay(k, p.brass(1.12, 0.28), 13 + round_(k, 3.4, 4.6)); p.save()
 
 def glyphs():
@@ -344,11 +404,11 @@ def glyphs2():
 def title():
     """the signboard over the door: one thick live-edged plank, letters carved proud and painted with shell white"""
     w, h = 1400, 340; p = Piece('title', w, h, 1.7); X, Y = p.X, p.Y; e = noise(p.s, 150, 3)[int(20 * p.g)][None, :] * 9 + noise(p.s, 34, 4)[int(20 * p.g)][None, :] * 3.5; e2 = noise(p.s, 170, 5)[int(200 * p.g)][None, :] * 9 + noise(p.s, 30, 6)[int(200 * p.g)][None, :] * 3.5
-    d = np.minimum(np.minimum(Y - 58 - e, 322 + e2 - Y), np.minimum(X - 24, w - 24 - X) + noise(p.s, 26, 7) * 1.6); d = ndi.gaussian_filter(d, 1.5); p.d = d; b = p.wood((0.135, 0.053, 0.019), (0.460, 0.235, 0.092), False, 1150, 0.21, 0.7, knots=0.34, pit=0.4)
+    d = np.minimum(np.minimum(Y - 58 - e, 322 + e2 - Y), np.minimum(X - 24, w - 24 - X) + noise(p.s, 26, 7) * 1.6); d = ndi.gaussian_filter(d, 1.5); p.d = d; b = p.wood((0.330, 0.130, 0.036), (0.860, 0.460, 0.160), False, 1150, 0.21, 0.7, knots=0.30, pit=0.3)
     adze = np.abs(noise(p.s, 30, 41)) * 2.4 + noise(p.s, 110, 42) * 2; p.lay(d, b, round_(d, 15, 24) + adze); bark = (1 - sm(d + noise(p.s, 16, 43) * 4, 3, 9)) * (np.minimum(X, w - X) > 34); p.col = p.col * (1 - 0.72 * bark[..., None]); p.z += bark * noise(p.s, 5, 44) * 2.2
     ck = np.abs(Y - 214 - noise(p.s, 40, 45) * 9 - 6 * np.sin(X * 0.02)); ck2 = np.abs(Y - 128 - noise(p.s, 40, 46) * 8); crack = np.maximum((1 - sm(ck, 0.3, 2.4)) * (1 - sm(X, 90, 150)), (1 - sm(ck2, 0.3, 2.0)) * sm(X, w - 130, w - 80)); p.z -= crack * 9; p.col *= (1 - 0.85 * crack)[..., None]
     t = text('Crumbcraft', 206, SERIF, w, h, cx=700, cy=184, track=4); groove = np.exp(-((t + 5) / 4.5) ** 2) * (t < 0); p.z -= 5.5 * groove; p.col *= (1 - 0.45 * groove)[..., None]
-    n = noise(p.s, 3.0, 47) * 0.6 + noise(p.s, 18, 48) * 0.6; worn = sm(n, 0.50, 0.72) * 0.75; g = p.enamel((0.86, 0.78, 0.62), 0.58); face = g[0] * (1 - worn[..., None]) + b[0] * 1.5 * worn[..., None]; p.lay(t, (face, 0.62, 0.0, g[3] * 0.5 + b[3] * 0.8 - worn * 0.8, 0.12), 27 + round_(t, 6, 13))
+    n = noise(p.s, 3.0, 47) * 0.6 + noise(p.s, 18, 48) * 0.6; worn = sm(n, 0.50, 0.72) * 0.75; g = p.enamel((0.98, 0.93, 0.80), 0.50); face = g[0] * (1 - worn[..., None]) + b[0] * 1.5 * worn[..., None]; p.lay(t, (face, 0.62, 0.0, g[3] * 0.5 + b[3] * 0.8 - worn * 0.8, 0.12), 27 + round_(t, 6, 13))
     for x in (78, w - 78):                                                                    # iron eyes and the rope it hangs from
         q = np.hypot(X - x, Y - 84); p.lay(15 - q, p.iron(1.5), 26 + round_(np.minimum(15 - q, q - 5), 5, 6)); u = X - x - 1.2 * np.sin(Y * 0.09); r = np.minimum(6.6 - np.abs(u), 92 - Y); ph = Y * 0.62 + u * 0.72; p.d = np.maximum(p.d, r)
         tw = np.random.default_rng(8).normal(size=p.s).astype(f32); tw = ndi.gaussian_filter(tw, 0.7); p.lay(r, (np.asarray((0.42, 0.29, 0.155), f32) * (0.72 + 0.4 * np.abs(np.sin(ph / 2)) + tw * 0.35)[..., None], 0.9, 0.0, tw * 1.6, 0.2), 33 + 7 * np.sqrt(np.clip(1 - (u / 6.6) ** 2, 0, 1)) + 2.6 * np.abs(np.sin(ph / 2)))
@@ -360,10 +420,10 @@ def word(name, s, size, rgb):
 def card():
     """the fridge tile: white porcelain with a cobalt line painted by brush, framed in walnut"""
     w, h = 340, 230; p = Piece('card', w, h); d = rrect(w, h, 9, 14) + noise(p.s, 60, 4) * 0.5; p.d = d; side = np.minimum(p.X, w - p.X) < np.minimum(p.Y, h - p.Y); a, b = p.walnut(False, 0.12), p.walnut(True, 0.57); p.lay(d, tuple(np.where(side[..., None] if i == 0 else side, b[i], a[i]) for i in range(5)), round_(d, 6, 17) - 1.0 * np.exp(-((d - 7) / 0.8) ** 2))
-    q = d - 13; p.lay(q, p.enamel((0.80, 0.775, 0.70), 0.30), 13.5 + round_(q, 4, 2.5)); n = noise(p.s, 24, 5) * 0.8; dens = 0.62 + 0.38 * noise(p.s, 16, 6); ink = np.asarray((0.030, 0.075, 0.24), f32); m = cov(1.7 + n - np.abs(q - 7)) * np.clip(dens + 0.25, 0.35, 1); p.col = p.col * (1 - m[..., None]) + ink * (1.25 - 0.4 * dens)[..., None] * m[..., None]; p.save()
+    q = d - 13; p.lay(q, p.enamel((0.97, 0.93, 0.83), 0.30), 13.5 + round_(q, 4, 2.5)); n = noise(p.s, 24, 5) * 0.8; dens = 0.62 + 0.38 * noise(p.s, 16, 6); ink = np.asarray((0.020, 0.300, 0.340), f32); m = cov(1.7 + n - np.abs(q - 7)) * np.clip(dens + 0.25, 0.35, 1); p.col = p.col * (1 - m[..., None]) + ink * (1.25 - 0.4 * dens)[..., None] * m[..., None]; p.save()
 
 SET = {'title': title, 'glyphs2': glyphs2, 'btn_berry': lambda: button('btn_berry', 520, 128, RED), 'btn_honey': lambda: button('btn_honey', 520, 128, AMBER, 1), 'btn_matcha': lambda: button('btn_matcha', 520, 128, MOSS, 2), 'btn_blue': lambda: button('btn_blue', 520, 128, INDIGO, 3), 'btn_small': lambda: button('btn_small', 280, 104, RED, 4),
-       'board': lambda: tray('board', 1000, 610, 1.6).save(), 'board_r': lambda: tray('board_r', 640, 600, 1.6).save(), 'card': card, 'note': note, 'peg': peg, 'line': line, 'rail': rail, 'frames': frames, 'beds': beds, 'rounds': rounds, 'dial': dial, 'bar': bar, 'log': log, 'guides': guides, 'pick': pick, 'back': back, 'glyphs': glyphs,
+       'board': lambda: tray('board', 1000, 610, 1.6).save(), 'board_r': lambda: tray('board_r', 640, 600, 1.6).save(), 'card': card, 'note': note, 'peg': peg, 'line': line, 'rail': rail, 'frames': frames, 'beds': beds, 'rounds': rounds, 'dial': dial, 'pot': pot, 'bar': bar, 'log': log, 'guides': guides, 'pick': pick, 'back': back, 'glyphs': glyphs,
        'words': lambda: [word(*a) for a in (('w_perfect', 'Perfect!', 104, AMBER), ('w_nice', 'Nice!', 100, MOSS), ('w_oops', 'Oops!', 100, RED), ('w_ready', 'Ready?', 96, CREAM), ('w_done', 'Done!', 100, AMBER), ('w_soft', 'Too soft', 88, INDIGO), ('w_unlock', 'New skill!', 96, AMBER))]}
 if __name__ == '__main__':
     for k in (sys.argv[1:] or SET): SET[k]()

@@ -168,7 +168,7 @@ export async function phaseHoney(s, want = 45) {
   await arc(dip, { pos: jarTop.clone().add(new V3(-0.03, 0.012, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
   coat.scale.setScalar(0.45);
   s.say('Whisk. Pale and thick, like ribbon.', '泡立て器で。白っぽく、もったりするまで');
-  await stir(s, 'Whisk', { frames: 'honey', travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
+  await stir(s, 'Whisk', { frames: 'egg', travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
   s.bowl.level(0.14, 5);
   s.game.profile.stat('honey_drizzled');
 }
@@ -183,7 +183,7 @@ export async function phaseBatter(s, want = 90) {
   s.audio.play('paper_bag', { vol: 0.5 });
   s.state.flour = await pourInto(s, 'Flour', want, { kind: 'flour' });
   s.say('Fold. Bottom up, turn the bowl. Stop when the flour is gone.', '底からすくって、ボウルをまわして。粉が消えたらおしまい');
-  await stir(s, 'Spatula', { travel: 1.5, mix: 0.42, r: 0.026, flourKeep: 0.6, toward: BATTER, towardK: 0.08, flow: 0.16, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
+  await stir(s, 'Spatula', { frames: 'batter', travel: 1.5, mix: 0.42, r: 0.026, flourKeep: 0.6, toward: BATTER, towardK: 0.08, flow: 0.16, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
   lookFor(s.bowl.vol, { uWet: 1, uGloss: 0.45 });
   await s.bowl.ops([{ op: 'tint', color: BATTER, t: 0.92, seed: 3 }]);
   s.bowl.level(0.05, 9);

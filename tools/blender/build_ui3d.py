@@ -313,6 +313,31 @@ def turn(o, yaw=0, lean=0, roll=0, at=(0, 0, 0), sq=1.0):
     R = math.radians; o.rotation_euler = (Matrix.Rotation(R(yaw), 3, 'Z') @ Matrix.Rotation(R(lean), 3, 'X') @ Matrix.Rotation(R(roll), 3, 'Y')).to_euler(); o.location = at; o.scale = (2 - sq, 1, sq); bpy.context.view_layer.update()
 
 SHOTS = os.environ.get('SHOTS', '').split(',') if os.environ.get('SHOTS') else None
+def stirrers():
+    """what stands in the pot of the whisk gauge: a balloon whisk and a spatula, leaning to the upper right, the working end at the lower left"""
+    def mat(rgb, rough, metal=0.0, img=None, coat=0.0):
+        m = bpy.data.materials.new('st'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal; b.inputs['Coat Weight'].default_value = coat
+        if img: N = m.node_tree; t = N.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(U.ROOT, 'assets_src', 'textures', img)); t.projection = 'BOX'; t.projection_blend = 0.3; c = N.nodes.new('ShaderNodeTexCoord'); v = N.nodes.new('ShaderNodeMapping'); v.inputs['Scale'].default_value = (0.8, 0.8, 0.8); v.inputs['Rotation'].default_value = (0, math.pi / 2, 0); x = N.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1.0; x.inputs[7].default_value = (*rgb, 1); N.links.new(c.outputs['Object'], v.inputs[0]); N.links.new(v.outputs[0], t.inputs[0]); N.links.new(t.outputs[0], x.inputs[6]); N.links.new(x.outputs[2], b.inputs['Base Color'])
+        return m
+    wood, teal, gold, wire, red = mat((1.0, 0.80, 0.52), 0.5, img='teak_veneer/diff.jpg'), mat((0.02, 0.36, 0.38), 0.28, coat=0.4), mat((0.95, 0.60, 0.20), 0.28, 1.0), mat((0.36, 0.37, 0.40), 0.20, 1.0), mat((0.72, 0.075, 0.055), 0.42)
+    def lathe(pts, m, seg=40, sy=1.0):
+        me = bpy.data.meshes.new('l'); V = [(r * math.cos(6.28318 * k / seg), r * sy * math.sin(6.28318 * k / seg), z) for r, z in pts for k in range(seg)]; F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(len(pts) - 1) for k in range(seg)]
+        me.from_pydata(V, [], F); [setattr(q, 'use_smooth', True) for q in me.polygons]; me.materials.append(m); o = bpy.data.objects.new('l', me); sc.collection.objects.link(o); o.parent = root; return o
+    def handle(z0): return [lathe([(0.001, z0), (0.10, z0 + 0.005), (0.125, z0 + 0.05), (0.125, z0 + 0.20), (0.10, z0 + 0.235), (0.001, z0 + 0.24)], gold), lathe([(0.001, z0 + 0.2), (0.115, z0 + 0.21), (0.150, z0 + 0.40), (0.158, z0 + 0.62), (0.135, z0 + 0.80), (0.001, z0 + 0.81)], wood), lathe([(0.001, z0 + 0.78), (0.140, z0 + 0.785), (0.152, z0 + 0.84), (0.140, z0 + 0.895), (0.001, z0 + 0.90)], teal), lathe([(0.001, z0 + 0.88), (0.132, z0 + 0.885), (0.148, z0 + 1.10), (0.150, z0 + 1.26), (0.118, z0 + 1.39), (0.055, z0 + 1.45), (0.001, z0 + 1.46)], wood)]
+    for nm in ('whisk_in', 'spat_in'):
+        rig(6, 1.15); root = bpy.data.objects.new('root', None); sc.collection.objects.link(root); obs = []
+        if nm[0] == 'w':
+            for k in range(6):
+                cu = bpy.data.curves.new('w', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = 0.0185; cu.bevel_resolution = 4; sp = cu.splines.new('NURBS'); q = [(0.055, 1.10), (0.10, 0.86), (0.35, 0.52), (0.44, 0.24), (0.30, 0.02), (0.0, -0.035), (-0.30, 0.02), (-0.44, 0.24), (-0.35, 0.52), (-0.10, 0.86), (-0.055, 1.10)]; sp.points.add(len(q) - 1); f = 1 - 0.05 * (k % 3)
+                for i, (r, z) in enumerate(q): sp.points[i].co = (r * f, 0, z + 0.03 * (k % 3), 1)
+                sp.order_u = 4; sp.use_endpoint_u = True; sp.resolution_u = 10; cu.materials.append(wire); o = bpy.data.objects.new('w', cu); sc.collection.objects.link(o); o.parent = root; o.rotation_euler = (0, 0, math.pi * k / 6 + 0.2); obs.append(o)
+            obs += handle(0.98)
+        else:
+            bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.scale = (0.62, 0.13, 0.86); o.location = (0, 0, 0.40); bpy.ops.object.transform_apply(location=False, scale=True); v = o.modifiers.new('b', 'BEVEL'); v.width = 0.055; v.segments = 6; o.data.materials.append(red); [setattr(q, 'use_smooth', True) for q in o.data.polygons]; o.parent = root; obs.append(o)
+            for q in o.data.vertices: q.co.x *= 1.0 if q.co.z < 0 else 0.78; q.co.z -= 0.16 if q.co.z < 0 and q.co.x > 0 else 0
+            obs += handle(0.80)
+        root.rotation_euler = (math.radians(-24), math.radians(42), 0); bpy.context.view_layer.update(); tip = root.matrix_world @ Vector((0, 0, 0.12)); snap(nm, (tip.x + 0.3 * 2.75, -12, tip.z + 0.3 * 2.75), 2.75, 512, look=(tip.x + 0.3 * 2.75, 0, tip.z + 0.3 * 2.75)); clear([*obs, root])
+
 def pointer():
     """the mouse pointer: a dorayaki cut to an arrow, the one face on it, nothing else"""
     from bpy_extras.object_utils import world_to_camera_view

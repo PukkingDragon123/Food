@@ -165,7 +165,7 @@ export class Kitchen {
       onEnter: (hit) => { st.target = h.lift ?? 0.006; this.game.audio.play('cloth', { vol: 0.05, rate: 1.6 }); h.onEnter?.(hit); },
       onLeave: () => { st.target = 0; h.onLeave?.(); },
     });
-    return () => { off(); this.lifts.delete(obj); st.node.position.y = st.base; };   // let go at once: whatever moves it next owns its position
+    return () => { off(); if (this.lifts.delete(obj)) st.node.position.y = st.base; };   // let go at once; if it was handed on before (lifts.delete), its new owner keeps the height
   }
 
   update(dt) {

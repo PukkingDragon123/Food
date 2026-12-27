@@ -35,7 +35,7 @@ button { all: unset; cursor: none; }
 .tag small, .hint small, #cursor .label small { display: block; margin-top: 4px; font: 400 10.5px/1 var(--txt); color: var(--burnt-2); letter-spacing: .08em; }
 .tag.dark::before { inset: 9px; border-radius: 8px; background-image: url('/assets/ui/bed_walnut.webp'); }
 .tag.dark::after { border-width: 27px; border-image: url('/assets/ui/hint_cocoa.webp') 66 fill / 27px; }
-.tag.dark { color: var(--cream); text-shadow: 0 -1px 0 rgba(20, 8, 2, .8), 0 1px 0 rgba(255, 220, 170, .14); } .tag.dark small { color: #c9a57c; }
+.tag.dark { color: #fff8e6; text-shadow: 0 1px 2px rgba(0, 44, 50, .85); } .tag.dark small { color: #c9efe6; }
 .plate { padding: 30px 38px; } .plate::before { inset: 14px; } .plate::after { border-width: 40px; border-image: url('/assets/ui/plate.webp') 117 fill / 40px; }
 
 /* ---------------------------------------------------------------- pointer: a kuromoji sweet pick */
@@ -99,11 +99,11 @@ button { all: unset; cursor: none; }
 .steps { zoom: var(--k); position: absolute; left: 40px; top: 16px; height: 80px; display: flex; align-items: center; pointer-events: auto; transition: translate .7s var(--soft), opacity .4s; }
 .steps.off { translate: 0 -170px; opacity: 0; }
 .steps::before { content: ''; position: absolute; left: -31px; right: -34px; top: 50%; height: 46px; margin-top: -23px; border: 0 solid transparent; border-width: 0 34px; border-image: url('/assets/ui/rail.webp') 0 72 fill / 0 34px; filter: drop-shadow(0 6px 5px rgba(24, 12, 5, .4)); }
-.steps .st { position: relative; width: 48px; height: 48px; margin-right: 1px; background: url('/assets/ui/chip_ink.webp') center / contain no-repeat; transition: width .45s var(--give), height .45s var(--give), translate .25s var(--soft); filter: drop-shadow(0 4px 4px rgba(24, 12, 5, .42)); }
-.steps .st i { position: absolute; inset: 15%; background: center / contain no-repeat; transition: opacity .3s; filter: drop-shadow(0 1px 1px rgba(40, 18, 6, .6)); }
+.steps .st { position: relative; width: 52px; height: 52px; margin-right: 1px; background: url('/assets/ui/chip_ink.webp') center / contain no-repeat; transition: width .45s var(--give), height .45s var(--give), translate .25s var(--soft); filter: drop-shadow(0 4px 4px rgba(24, 12, 5, .42)); }
+.steps .st i { position: absolute; inset: 9%; background: center / contain no-repeat; transition: opacity .3s; filter: drop-shadow(0 1px 1px rgba(40, 18, 6, .6)); }
 .steps .st:hover { translate: 0 3px; }
-.steps .done i { filter: brightness(.62) saturate(.7); } .steps .done::after { content: ''; position: absolute; right: -5px; bottom: -6px; width: 27px; height: 27px; background: url('/assets/ui/seal.webp') center / contain no-repeat; filter: drop-shadow(0 2px 1px rgba(16, 7, 2, .6)); animation: stamp .4s var(--soft) both; } @keyframes stamp { from { scale: 2.4; opacity: 0; } 60% { scale: .9; } }
-.steps .now { width: 82px; height: 82px; margin: 0 2px 0 1px; background-image: url('/assets/ui/chip_honey.webp'); z-index: 2; } .steps .now i { inset: 12%; }
+.steps .done { background-image: url('/assets/ui/chip_done.webp'); } .steps .done::after { content: ''; position: absolute; right: -6px; bottom: -7px; width: 29px; height: 29px; background: url('/assets/ui/tick.webp') center / contain no-repeat; filter: drop-shadow(0 2px 1px rgba(16, 7, 2, .6)); animation: stamp .4s var(--soft) both; } @keyframes stamp { from { scale: 2.4; opacity: 0; } 60% { scale: .9; } }
+.steps .now { width: 82px; height: 82px; margin: 0 2px 0 1px; background-image: url('/assets/ui/chip_honey.webp'); z-index: 2; } .steps .now i { inset: 7%; }
 .steps .cap { position: absolute; left: -26px; top: 84px; font-size: 17px; padding: 16px 24px 17px; } .steps .cap:empty { display: none; }
 
 /* ---------------------------------------------------------------- purse + the way up to the skill sky */
@@ -115,8 +115,8 @@ button { all: unset; cursor: none; }
 .purse .plus { position: absolute; right: 108px; top: 66px; font: 400 27px/1 var(--big); color: var(--brass); -webkit-text-stroke: .13em #2a160b; paint-order: stroke fill; opacity: 0; }
 .purse.gain .plus { animation: plus 2.6s var(--soft) forwards; }
 @keyframes plus { 0% { opacity: 0; translate: 0 24px; } 15%, 75% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -18px; } }
-.skybtn { position: relative; width: 74px; height: 74px; pointer-events: auto; background: url('/assets/ui/bubble.webp') center / contain no-repeat; animation: bob 3.4s ease-in-out infinite; transition: scale .35s var(--soft); }
-.skybtn::before { content: ''; position: absolute; inset: 15%; background: url('/assets/ui/star.webp') center / contain no-repeat; z-index: -1; }
+.skybtn { position: relative; width: 80px; height: 80px; pointer-events: auto; background: url('/assets/ui/chip_ink.webp') center / contain no-repeat; filter: drop-shadow(0 5px 5px rgba(24, 12, 5, .42)); animation: bob 3.4s ease-in-out infinite; transition: scale .35s var(--soft); }
+.skybtn::before { content: ''; position: absolute; inset: 20%; background: url('/assets/ui/star.webp') center / contain no-repeat; filter: drop-shadow(0 2px 2px rgba(0, 40, 46, .6)); }
 .skybtn:hover { scale: 1.1; }
 .skybtn b { position: absolute; right: -8px; bottom: -6px; width: 38px; height: 38px; display: none; place-items: center; background: url('/assets/ui/seal.webp') center / contain no-repeat; font: 400 13px/1 var(--big); color: var(--cream); text-shadow: 0 1px 1px rgba(40, 4, 2, .8); }
 .skybtn.new b { display: grid; }
@@ -185,6 +185,10 @@ button { all: unset; cursor: none; }
 .burst { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px; background: center / contain no-repeat; pointer-events: none; z-index: 13; }
 .meter { zoom: var(--k); position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: flex; align-items: center; transition: translate .5s var(--soft), opacity .3s; filter: drop-shadow(0 8px 8px rgba(24, 12, 5, .42)); }
 .meter.off { translate: -50% 180px; opacity: 0; }
+.pot3 { zoom: var(--k); position: absolute; right: 44px; bottom: 58px; width: 250px; height: 250px; transition: translate .5s var(--soft), opacity .3s; } .pot3.off { translate: 0 90px; opacity: 0; }
+.pot3 canvas { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; } .pot3 .cap { position: absolute; left: 50%; bottom: -38px; translate: -50% 0; white-space: nowrap; }
+.pot3 .combo { position: absolute; left: -26px; top: -14px; font: 400 58px/1 var(--big); color: var(--brass); } .pot3 .combo.hit { animation: thud .3s; }
+.qte .goo { position: absolute; left: 50%; top: 50%; width: 366px; height: 366px; margin: -183px; } .qte .art.icon.side { width: 178px; height: 178px; margin: 0; left: 62%; top: -5%; }
 .meter .bowl { position: relative; width: 132px; height: 132px; margin-right: -24px; z-index: 2; } .meter .bowl i { position: absolute; inset: 0; background: center / contain no-repeat; transition: opacity .6s; }
 .meter .bowl .wsk { inset: auto; left: -4%; bottom: 26%; width: 108%; height: 150%; background-position: center bottom; transition: none; transform-origin: 50% 90%; filter: drop-shadow(0 5px 3px rgba(24, 12, 5, .4)); }
 .meter .bar { position: relative; width: 480px; aspect-ratio: 480 / 96; background: url('/assets/ui/bar.webp') center / 100% 100%; }

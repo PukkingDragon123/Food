@@ -35,7 +35,7 @@ const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36,
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 
 // how an empty hand works in each step, unless the step says otherwise
-const MOOD = { knead: ['palm', true], divide: ['pinch'], shape: ['pinch'], almonds: ['pinch'], berries: ['pinch'], bees: ['pinch'], decorate: ['pinch'], plate: ['pinch'], eat: ['pinch'] };
+const MOOD = { knead: ['palm', true], divide: ['pinch'], shape: ['pinch'], almonds: ['pinch'], berries: ['pinch'], bees: ['pinch'], decorate: ['pinch'], plate: ['pinch'], eat: ['pinch'], griddle: ['off'], anko: ['off'], face: ['off'] };
 
 class Hand {
   constructor(src, side) {
