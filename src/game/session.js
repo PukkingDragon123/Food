@@ -267,7 +267,7 @@ export class CookieSession {
       await arc(card, () => { home.parent.updateWorldMatrix(true, false); return { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(home.quat) }; }, { dur: 0.5, height: 0.02, squash: 0.05 });
       home.parent.attach(card); card.position.copy(home.pos); card.quaternion.copy(home.quat); this.audio.play('wood_tap', { vol: 0.35, rate: 1.6 });
       if (!yes) continue;
-      this.recipe = id; k.layFor(id); this.noteIdx = 0; this.showSteps(); this.audio.play('coin', { vol: 0.25, rate: 0.8 }); break;
+      this.recipe = id; k.layFor(id); this.noteIdx = 0; this.showSteps(); this.audio.play('page_turn', { vol: 0.25, rate: 1.1 }); break;
     }
   }
 

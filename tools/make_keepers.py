@@ -119,7 +119,12 @@ class Folk:
         for i, A in ((1, s.AR), (2, s.AL)):                      # the same threads before and after the elbow: the frame is carried round the bend; its seam lies underneath
             m = s.isl == i; p = v[m]; on = (p - A.el) @ A.nb > 0; e1 = np.cross(A.u1, V(0, 0, 1)) * A.side; e1 = e1 - A.u1 * (e1 @ A.u1); e1 /= np.linalg.norm(e1); k = np.cross(A.u1, A.u2); c = A.u1 @ A.u2; f1 = e1 * c + np.cross(k, e1) + k * (k @ e1) / (1 + c); u = np.where(on[:, None], A.u2, A.u1); x = np.where(on[:, None], f1, e1); y = np.cross(u, x); q = p - A.el; l = np.sum(q * u, -1); w[m] = np.stack([np.arctan2(np.sum(q * y, -1), np.sum(q * x, -1)) * r, A.l1 + l], -1)
         return w
-    claws, sleeve, SLEEVE = None, None, ((), ())
+    claws, sleeve, SLEEVE, SCARS = None, None, ((), ()), []
+    def bare(s, v):
+        """no hair where something is painted on: two round eyes (DOT: x, y, how wide, how high), and what life left behind (SCARS: a line and its width)"""
+        q = np.hypot((np.abs(v[:, 0]) - s.DOT[0]) / s.DOT[2], (v[:, 1] - s.DOT[1]) / s.DOT[3]); k = sm(q, 1.02, 1.35) * (0.62 + 0.38 * sm(q, 1.2, 2.8))
+        for p, w in s.SCARS: k = k * sm(line2(v[:, 0], v[:, 1], p), w * 0.9, w * 0.9 + 0.0035)
+        return np.where(v[:, 2] > 0.03, k, 1)
     def make(s, on):
         arms = s.arms(); fns = [f for _, f in arms]
         if on('head'):
@@ -136,11 +141,11 @@ class Folk:
             save(s.NAME, 'lids', s.lid()); o = []
             for k, fn, lo, hi, h, j in s.bits(): v, f, n, _ = march(fn, lo, hi, h, 0.6); o.append(dict(v=v, f=f, n=n, k=np.full(len(v), k, f32), rig=np.tile(np.array([1, j, 0, 0], f32), (len(v), 1))))
             save(s.NAME, 'bits', merge(o))
-        J, (r, l) = s.joints(), arms; pair = [l[0], r[0]]; return dict(dict(hand=[(1, 0, 0), (0, 0, -1)]), **J, hinge=(0, *s.HINGE), open=s.OPEN, eye=s.EYE, er=s.ER, sh=[A.sh.tolist() for A in pair], el=[A.el.tolist() for A in pair], wr=[A.wr.tolist() for A in pair])
+        J, (r, l) = s.joints(), arms; pair = [l[0], r[0]]; return dict(dict(hand=[(1, 0, 0), (0, 0, -1)]), **J, hinge=(0, *s.HINGE), open=s.OPEN, eye=s.EYE, er=s.ER, dot=s.DOT, scars=s.SCARS, sh=[A.sh.tolist() for A in pair], el=[A.el.tolist() for A in pair], wr=[A.wr.tolist() for A in pair])
 
 # ================================================================ Usu, the rabbit: one square of old muscle, two ears and a temper
 class Rabbit(Folk):
-    NAME, REACH, AH = 'rabbit', 0.17, 0.0040; EYE, ER = (0.0960, 0.8700, 0.1220), 0.0410; HINGE = (0.792, 0.030); OPEN = 0.13; MW = 0.056
+    NAME, REACH, AH = 'rabbit', 0.17, 0.0040; DOT = (0.0800, 0.8740, 0.0160, 0.0195); EYE, ER = (0.0960, 0.8700, 0.1220), 0.0410; HINGE = (0.792, 0.030); OPEN = 0.13; MW = 0.056
     # ---- the mouth: clamped shut, corners down, the lower lip pushed out
     def lip(s, x): a = np.abs(x); return 0.7760 - 0.0060 * np.exp(-((a - 0.020) / 0.012) ** 2) - 0.0190 * sm(a, 0.020, 0.056)
     def __init__(s):
@@ -158,7 +163,6 @@ class Rabbit(Folk):
         chin = su(ell(P, (0, 0.744, 0.168), (0.045, 0.025, 0.042)), ell(P, (0, 0.730, 0.115), (0.090, 0.036, 0.080)), 0.03); d = su(d, both(chin, y - s.lip(q) + s.gap(q, z), 0.008), 0.022)
         d = ss(d, cone(P, (0, 0.826, 0.240), (0, 0.776, 0.226), 0.0022, 0.0034), 0.008)
         d = su(d, limb(X, [(0.034, 0.918, 0.146), (0.092, 0.938, 0.132), (0.158, 0.915, 0.070)], [0.018, 0.025, 0.016]), 0.026)                                       # brow: a shelf with thatch on it
-        e = V(*s.EYE); d = ss(d, np.linalg.norm(X - e, axis=-1) - s.ER - 0.0035, 0.007); d = su(d, limb(X, [(0.052, 0.836, 0.160), (0.098, 0.814, 0.150), (0.146, 0.828, 0.100)], [0.008, 0.014, 0.010]), 0.016)     # a bag under each eye
         slot = np.maximum(np.maximum(np.abs(y - s.lip(q) + s.gap(q, z) * 0.5) - s.gap(q, z) * 0.5, 0.060 - z), q - s.MW); d = ss(d, slot, 0.004); d = ss(d, ell(P, (0, 0.764, 0.115), (0.040, 0.016, 0.065)), 0.008)
         d = su(d, ell(P, (0, 0.660, 0.020), (0.150, 0.110, 0.120)), 0.05)                                                                       # no neck to speak of
         for r in (s.earL, s.earR): d = su(d, r(P), 0.022)
@@ -202,13 +206,13 @@ class Rabbit(Folk):
         W = tint(W, 'MASK', 0.50 * (1 - sm(blob(x, y, (0.100, 0.868), (0.066, 0.058)) + wob, 0.72, 1.12)) * front); W = tint(W, 'MASK', 0.95 * sm(s.browk(v), 0.45, 0.75)); W = tint(W, 'MASK', 0.28 * (1 - sm(np.maximum(x / 0.026, np.abs(y - 0.885) / 0.045) + wob, 0.6, 1.1)) * front)
         W = tint(W, 'PINK', 0.30 * np.exp(-((x - 0.150) / 0.040) ** 2 - ((y - 0.808) / 0.026) ** 2) * front)
         for r, side in ((s.earL, 1), (s.earR, -1)): t, u, h, _ = r.at(v); on = (te > 0) * (v[:, 0] * side > 0); w = np.interp(t, r.x, r.w); face = sm(np.sum(n * r.N[np.clip((t * 199).astype(int), 0, 199)], -1) * s.hollow[side], 0.0, 0.4); inn = on * face * (1 - sm(np.abs(u) / w + wob, 0.45, 0.85)) * sm(t, 0.10, 0.25); W = tint(W, 'PINK', 0.80 * inn); W = tint(W, 'MASK', on * sm(t + 0.8 * wob, 0.80, 0.96) * 0.85); sh = sh * (1 - 0.25 * inn)
-        _, _, _, t, _, _ = s.edges(v); W = tint(W, 'PINK', 0.75 * (1 - sm(t, 0.004, 0.011)) * (x < s.MW) * sm(z, 0.05, 0.08)); W, wet = s.mouth(W, v); W = tint(W, 'DARK', 0.55 * np.exp(-(x / 0.0040) ** 2) * sm(y, 0.774, 0.782) * (1 - sm(y, 0.824, 0.832)) * sm(z, 0.17, 0.19)); rim = 1 - sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.003, s.ER + 0.008); W = tint(W, 'PINK', 0.75 * rim * (1 - wet)); return W, sh, wet
+        _, _, _, t, _, _ = s.edges(v); W = tint(W, 'PINK', 0.75 * (1 - sm(t, 0.004, 0.011)) * (x < s.MW) * sm(z, 0.05, 0.08)); W, wet = s.mouth(W, v); W = tint(W, 'DARK', 0.55 * np.exp(-(x / 0.0040) ** 2) * sm(y, 0.774, 0.782) * (1 - sm(y, 0.824, 0.832)) * sm(z, 0.17, 0.19)); return W, sh, wet
     hollow = {1: 1, -1: 1}
     def on_ear(s, v): t = np.where(v[:, 0] > 0, s.earL.at(v)[0], s.earR.at(v)[0]); return np.where(np.minimum(s.earL(v[None])[0], s.earR(v[None])[0]) < 0.004, sm(t, 0.07, 0.22), -1) * 1.0
     def browk(s, v): d = limb(mir(v)[None], [(0.034, 0.922, 0.150), (0.092, 0.942, 0.134), (0.158, 0.918, 0.070)], [0.001] * 3)[0]; return np.exp(-(d / 0.034) ** 2)
     def fur(s, v, n, wet, cloth):
         x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; m = mir(v); te = s.on_ear(v); L = 0.021 + 0.012 * np.exp(-((x - 0.17) / 0.07) ** 2 - ((y - 0.765) / 0.07) ** 2) + 0.024 * sm(y, 0.735, 0.690) + 0.016 * s.browk(v); L = L * (1 - 0.68 * (1 - sm(blob(x, y, (0, 0.805), (0.085, 0.070)), 0.7, 1.25)) * sm(z, 0.08, 0.16))
-        L = L * sm(np.linalg.norm(m - V(0, 0.838, 0.212), axis=-1), 0.018, 0.045); L = L * (0.22 + 0.78 * sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.006, s.ER + 0.040)); L = np.where(te > 0, L * (1 - te) + te * 0.0105, L); L = L * sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.003, s.ER + 0.009)
+        L = L * sm(np.linalg.norm(m - V(0, 0.838, 0.212), axis=-1), 0.018, 0.045); L = L * s.bare(v); L = np.where(te > 0, L * (1 - te) + te * 0.0105, L); L = L * s.bare(v)
         d, _ = s.R_.K.query(v); L = s.bald(v, L * (0.08 + 0.92 * sm(d, 0.024, 0.050)))
         return (L * (0.86 + 0.26 * np.clip(noise(m, 13, 2), -1, 1)) * sm(cloth, -0.004, 0.006) * (1 - sm(wet, 0.02, 0.2))).astype(f32)
     def combed(s, v, n):
@@ -236,7 +240,7 @@ class Rabbit(Folk):
 
 # ================================================================ Kuma-san, the bear: a hill with a very small, very polite face on it
 class Bear(Folk):
-    NAME, REACH, AH = 'bear', 0.24, 0.0055; EYE, ER = (0.0660, 1.7120, 0.1700), 0.0185; HINGE = (1.648, 0.110); OPEN = 0.11; MW = 0.050; FACE = (0.30, 0.0, 1.0)
+    NAME, REACH, AH = 'bear', 0.24, 0.0055; DOT = (0.0600, 1.7120, 0.0158, 0.0188); EYE, ER = (0.0660, 1.7120, 0.1700), 0.0185; HINGE = (1.648, 0.110); OPEN = 0.11; MW = 0.050; FACE = (0.30, 0.0, 1.0)
     AR, AL = Arm((-0.370, 1.255, 0.010), (-0.590, 1.000, 0.140), (-0.150, 1.050, 0.500), -1), Arm((0.370, 1.255, 0.010), (0.590, 1.005, 0.140), (0.150, 1.080, 0.510), 1)
     BOX = (-0.28, 1.14, -0.22), (0.28, 1.95, 0.40), 0.0040; CBOX = (-0.86, 0.50, -0.56), (0.86, 2.00, 0.68), 0.0070
     def lip(s, x): a = np.abs(x); return 1.6170 - 0.0095 * np.exp(-((a - 0.020) / 0.013) ** 2) + 0.0130 * sm(a, 0.022, 0.050)
@@ -247,7 +251,6 @@ class Bear(Folk):
         pad = su(ell(X, (0.026, 1.638, 0.246), (0.038, 0.030, 0.036)), ell(X, (0.052, 1.640, 0.205), (0.036, 0.032, 0.046)), 0.022); pad = both(pad, s.lip(q) - y, 0.010); d = su(d, pad, 0.018)
         chin = su(ell(P, (0, 1.592, 0.212), (0.042, 0.022, 0.044)), ell(P, (0, 1.585, 0.160), (0.075, 0.034, 0.070)), 0.03); d = su(d, both(chin, y - s.lip(q) + s.gap(q, z), 0.008), 0.022); d = ss(d, cone(P, (0, 1.664, 0.293), (0, 1.612, 0.280), 0.0022, 0.0034), 0.008)
         d = su(d, limb(X, [(0.030, 1.752, 0.178), (0.066, 1.750, 0.168), (0.108, 1.728, 0.130)], [0.013, 0.017, 0.012]), 0.03)
-        e = V(*s.EYE); d = ss(d, ell(X, (0.068, 1.712, 0.200), (0.034, 0.030, 0.026)), 0.022); d = ss(d, np.linalg.norm(X - e, axis=-1) - s.ER - 0.0022, 0.005)
         slot = np.maximum(np.maximum(np.abs(y - s.lip(q) + s.gap(q, z) * 0.5) - s.gap(q, z) * 0.5, 0.125 - z), q - s.MW); d = ss(d, slot, 0.004); d = ss(d, ell(P, (0, 1.608, 0.185), (0.034, 0.014, 0.055)), 0.008)
         R = rot(-0.45, 'z') @ rot(0.25, 'y'); er = rell(X, (0.140, 1.822, 0.020), (0.052, 0.054, 0.026), R); er = ss(er, rell(X, (0.143, 1.824, 0.046), (0.034, 0.036, 0.020), R), 0.012); d = su(d, er, 0.028)
         d = su(d, cone(P, (0, 1.640, 0.020), (0, 1.420, -0.010), 0.145, 0.215), 0.07); return su(d, np.maximum(s.torso(P) + 0.004, 1.170 - y), 0.05)
@@ -304,10 +307,10 @@ class Bear(Folk):
         W = tint(W, 'MASK', 0.36 * (1 - sm(blob(x, y, (0.070, 1.708), (0.042, 0.036)) + wob, 0.65, 1.15)) * front); W = tint(W, 'CREAM', 0.95 * (1 - sm(blob(x, y, (0, 1.640), (0.088, 0.068)) + wob, 0.78, 1.10)) * sm(z, 0.15, 0.20)); W = tint(W, 'BASE', 0.55 * (1 - sm(np.maximum(x / 0.024, np.abs(y - 1.715) / 0.05) + wob, 0.5, 1.1)) * front)
         W = tint(W, 'PINK', 0.22 * np.exp(-((x - 0.108) / 0.036) ** 2 - ((y - 1.655) / 0.024) ** 2) * front); ear = sm(y, 1.795, 1.815) * sm(x, 0.095, 0.112); inn = ear * sm(n[:, 2], 0.2, 0.6) * (1 - sm(blob(x, y, (0.143, 1.826), (0.036, 0.038)), 0.65, 1.0)); W = tint(W, 'MASK', ear * 0.5); W = tint(W, 'UNDER', inn * 0.9)
         W = tint(W, 'CREAM', 0.30 * np.exp(-((y - 1.500) / 0.05) ** 2) * front)
-        W, wet = s.mouth(W, v); W = tint(W, 'DARK', 0.7 * np.exp(-(x / 0.0042) ** 2) * sm(y, 1.612, 1.620) * (1 - sm(y, 1.660, 1.668)) * sm(z, 0.22, 0.24)); rim = 1 - sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.002, s.ER + 0.006); return tint(W, 'DARK', 0.8 * rim * (1 - wet)), sh, wet
+        W, wet = s.mouth(W, v); W = tint(W, 'DARK', 0.7 * np.exp(-(x / 0.0042) ** 2) * sm(y, 1.612, 1.620) * (1 - sm(y, 1.660, 1.668)) * sm(z, 0.22, 0.24)); return W, sh, wet
     def fur(s, v, n, wet, cloth):
         x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; m = mir(v); L = 0.030 + 0.026 * np.exp(-((x - 0.17) / 0.06) ** 2 - ((y - 1.640) / 0.08) ** 2) + 0.030 * sm(y, 1.590, 1.530); L = L * (1 - 0.66 * (1 - sm(blob(x, y, (0, 1.650), (0.085, 0.075)), 0.7, 1.25)) * sm(z, 0.13, 0.20)); ear = sm(y, 1.795, 1.815) * sm(x, 0.095, 0.112); L = L * (1 - ear) + 0.020 * ear
-        L = L * sm(np.linalg.norm(m - V(0, 1.678, 0.282), axis=-1), 0.028, 0.055); L = L * (0.25 + 0.75 * sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.004, s.ER + 0.040)) * sm(np.linalg.norm(m - V(*s.EYE), axis=-1), s.ER + 0.002, s.ER + 0.007); d = np.minimum.reduce([r.K.query(v)[0] for r in s.cords + s.bow]); L = L * (0.25 + 0.75 * sm(d, 0.004, 0.026)); h = s.hat(v[None])[0]; L = L * (0.1 + 0.9 * sm(h, 0.004, 0.035))
+        L = L * sm(np.linalg.norm(m - V(0, 1.678, 0.282), axis=-1), 0.028, 0.055); L = L * s.bare(v); d = np.minimum.reduce([r.K.query(v)[0] for r in s.cords + s.bow]); L = L * (0.25 + 0.75 * sm(d, 0.004, 0.026)); h = s.hat(v[None])[0]; L = L * (0.1 + 0.9 * sm(h, 0.004, 0.035))
         return (s.bald(v, L) * (0.86 + 0.26 * np.clip(noise(m, 13, 2), -1, 1)) * sm(cloth, -0.004, 0.006) * (1 - sm(wet, 0.02, 0.2))).astype(f32)
     def combed(s, v, n): return away(v, n, (0, 1.690, 0.300), 1.0 * sm(v[:, 1], 1.70, 1.58))
     def rig(s, v): x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; ear = sm(y, 1.780, 1.830) * sm(x, 0.085, 0.115); b = limb(mir(v)[None], [(0.030, 1.752, 0.178), (0.066, 1.750, 0.168), (0.108, 1.728, 0.130)], [0.001] * 3)[0]; return np.stack([sm(y, 1.500, 1.610), s.jaw(v, 1.545, 1.580), ear, np.exp(-(b / 0.026) ** 2)], -1)
@@ -328,15 +331,15 @@ def line2(x, y, pts):
     for (ax, ay), (bx, by) in zip(pts, pts[1:]): ux, uy = bx - ax, by - ay; t = np.clip(((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy), 0, 1); d = np.minimum(d, np.hypot(x - ax - t * ux, y - ay - t * uy))
     return d
 class Monkey(Folk):
-    NAME, REACH, AH = 'monkey', 0.14, 0.0034; EYE, ER = (0.0420, 1.3180, 0.1400), 0.0225; HINGE = (1.258, 0.070); OPEN = 0.10; MW = 0.056; FACE = (0.16, -0.02, 1.0); HEADY = 9, 10; SLEEVE = (1, 4), (2, 5)
+    NAME, REACH, AH = 'monkey', 0.14, 0.0034; DOT = (0.0420, 1.3180, 0.0115, 0.0140); EYE, ER = (0.0420, 1.3180, 0.1400), 0.0225; HINGE = (1.258, 0.070); OPEN = 0.10; MW = 0.056; FACE = (0.16, -0.02, 1.0); HEADY = 9, 10; SLEEVE = (1, 4), (2, 5)
     AR, AL = Arm((-0.160, 1.045, -0.005), (-0.340, 0.850, 0.040), (-0.0215, 0.936, 0.222), -1, (0, 0.64, 0.77)), Arm((0.160, 1.045, -0.005), (0.340, 0.850, 0.040), (0.0215, 0.918, 0.212), 1, (0, 0.64, 0.77)); F = V(0, 0.64, 0.77); F = F / np.linalg.norm(F); W = V(0, -0.77, 0.64) / np.linalg.norm(V(0, -0.77, 0.64))
+    SCARS = [([(-0.0530, 1.3860), (-0.0490, 1.3640), (-0.0465, 1.3400)], 0.0030), ([(-0.0415, 1.2990), (-0.0400, 1.2850), (-0.0345, 1.2690)], 0.0028),            # one straight down over the right eye, which he kept
+             ([(0.0470, 1.2800), (0.0620, 1.2740), (0.0790, 1.2620)], 0.0026), ([(-0.0110, 1.3080), (0.0010, 1.3040), (0.0125, 1.3020)], 0.0020)]                       # one along the cheek, sewn at home; one across the nose
     BOX = (-0.24, 0.84, -0.17), (0.24, 1.49, 0.24), 0.0024; CBOX = (-0.46, 0.46, -0.24), (0.46, 1.24, 0.34), 0.0040
     def lip(s, x): a = np.abs(x); return 1.2190 + 0.0200 * sm(a, 0.020, 0.058) + 0.0035 * np.clip(x / 0.05, -1, 1) - 0.0025 * np.exp(-(x / 0.011) ** 2)
     def lines(s, x, y):
-        """what sixty years of laughing at customers do to a face: (how deep, how dark)"""
+        """what sixty years of laughing at customers do to a face. None round the eyes: those are drawn, and a drawing wants a clean sheet"""
         g = lambda d, w: np.exp(-(d / w) ** 2); o = 0.0
-        for a, l in ((0.75, 0.024), (0.25, 0.031), (-0.22, 0.032), (-0.68, 0.026)): p = (0.0705, 1.3165 + 0.010 * a); o = np.maximum(o, 0.9 * g(line2(x, y, [p, (p[0] + l * 0.5 * np.cos(a), p[1] + l * 0.5 * np.sin(a) - 0.001), (p[0] + l * np.cos(a * 1.15), p[1] + l * np.sin(a * 1.15) - 0.004)]), 0.0021))
-        for i in range(3): u = 0.0062 * i; o = np.maximum(o, (0.95 - 0.15 * i) * g(line2(x, y, [(0.021 + 0.004 * i, 1.3000 - 0.7 * u), (0.040, 1.2905 - u), (0.058, 1.2945 - 1.05 * u), (0.074, 1.3040 - 1.3 * u)]), 0.0021))
         for i in range(2): u = 0.0085 * i; o = np.maximum(o, (0.8 - 0.12 * i) * g(line2(x, y, [(0.0, 1.3700 + 0.7 * u), (0.026, 1.3800 + 0.7 * u), (0.052, 1.3780 + 0.6 * u)]), 0.0023))
         o = np.maximum(o, 0.9 * g(line2(x, y, [(0.0065, 1.3600), (0.0080, 1.3400)]), 0.0020)); o = np.maximum(o, 0.7 * g(line2(x, y, [(0.0, 1.3225), (0.013, 1.3195)]), 0.0018)); o = np.maximum(o, 0.6 * g(line2(x, y, [(0.0, 1.3130), (0.014, 1.3095)]), 0.0018))
         fold = g(line2(x, y, [(0.026, 1.2820), (0.050, 1.2690), (0.0665, 1.2480), (0.0730, 1.2260)]), 0.0032); fold2 = 0.8 * g(line2(x, y, [(0.068, 1.2760), (0.0835, 1.2560), (0.0880, 1.2320)]), 0.0026); o = np.maximum(o, np.maximum(fold, fold2))
@@ -352,7 +355,6 @@ class Monkey(Folk):
         d = su(d, limb(X, [(0.008, 1.350, 0.142), (0.044, 1.359, 0.138), (0.084, 1.342, 0.104)], [0.013, 0.016, 0.011]), 0.024)                                       # a brow like a roof
         d = su(d, limb(X, [(0.048, 1.286, 0.136), (0.080, 1.292, 0.108)], [0.021, 0.017]), 0.024); d = su(d, limb(P, [(0, 1.345, 0.138), (0, 1.304, 0.160), (0, 1.282, 0.186)], [0.011, 0.011, 0.0125]), 0.018)
         d = su(d, ell(X, (0.0095, 1.2760, 0.188), (0.0105, 0.0080, 0.0115)), 0.010); d = ss(d, limb(X, [(0.0055, 1.2705, 0.2030), (0.0100, 1.2725, 0.1995), (0.0140, 1.2775, 0.1920)], [0.0026, 0.0024, 0.0010]), 0.003)
-        e = V(*s.EYE); d = ss(d, ell(X, (0.043, 1.318, 0.168), (0.031, 0.025, 0.026)), 0.016); d = ss(d, np.linalg.norm(X - e, axis=-1) - s.ER - 0.0024, 0.005)
         d = d + near(P, d, 0.02, lambda p: 0.0036 * s.lines(np.abs(p[..., 0]), p[..., 1]) * sm(p[..., 2], 0.070, 0.105) - 0.0006 * noise(p, 40) * (p[..., 2] > 0.08))
         slot = np.maximum(np.maximum(np.abs(y - lp + s.gap(q, z) * 0.5) - s.gap(q, z) * 0.5, 0.085 - z), q - s.MW); d = ss(d, slot, 0.003); d = ss(d, ell(P, (0, 1.208, 0.120), (0.040, 0.013, 0.056)), 0.007)
         R = rot(0.50, 'y') @ rot(-0.10, 'z'); er = rell(X, (0.146, 1.338, 0.052), (0.027, 0.034, 0.012), R); er = ss(er, rell(X, (0.149, 1.338, 0.065), (0.018, 0.024, 0.010), R), 0.005); d = su(d, er, 0.010)
@@ -403,7 +405,7 @@ class Monkey(Folk):
     def browk(s, v): return np.exp(-(limb(mir(v)[None], [(0.013, 1.3570, 0.156), (0.046, 1.3690, 0.150), (0.090, 1.3490, 0.106)], [0.001] * 3)[0] / 0.0155) ** 2)
     def fur(s, v, n, wet, cloth):
         x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; L = 0.022 + 0.011 * sm(x, 0.045, 0.110) + 0.006 * sm(y, 1.24, 1.18); L = L * (1 - s.f) * (1 - 0.85 * s.ear); edge = s.mask(x * 0.90, 1.29 + (y - 1.29) * 0.90, z, 0 * x); L = L * (0.35 + 0.65 * (1 - edge)); b = s.browk(v) * (z > 0.05); L = np.where(b > 0.42, np.maximum(L, 0.019 * sm(b, 0.42, 0.8)), L)
-        return (s.bald(v, L) * (0.84 + 0.30 * np.clip(noise(mir(v), 15, 2), -1, 1)) * sm(cloth, -0.004, 0.006) * sm(s.towel(v[None])[0], -0.002, 0.010) * (1 - sm(wet, 0.02, 0.2))).astype(f32)
+        L = L * s.bare(v); return (s.bald(v, L) * (0.84 + 0.30 * np.clip(noise(mir(v), 15, 2), -1, 1)) * sm(cloth, -0.004, 0.006) * sm(s.towel(v[None])[0], -0.002, 0.010) * (1 - sm(wet, 0.02, 0.2))).astype(f32)
     def combed(s, v, n):
         d = away(v, n, (0, 1.290, 0.190), 0.55 * sm(v[:, 1], 1.28, 1.16), 0.26); b = (s.browk(v) * (v[:, 2] > 0.05))[:, None]; d = d * (1 - b) + b * np.stack([np.sign(v[:, 0]) * 0.7, 0.55 + 0 * v[:, 0], 0.45 + 0 * v[:, 0]], -1); d -= n * np.sum(d * n, -1, keepdims=True); return (d / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-5)).astype(f32)
     def rig(s, v): x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]; ear = sm(-s.earD(v), -0.012, 0.0) * sm(x, 0.120, 0.142); b = limb(mir(v)[None], [(0.012, 1.3520, 0.154), (0.046, 1.3640, 0.150), (0.088, 1.3450, 0.106)], [0.001] * 3)[0]; return np.stack([sm(y, 1.090, 1.200), s.jaw(v, 1.150, 1.182), ear, np.exp(-(b / 0.026) ** 2) * sm(z, 0.03, 0.08)], -1)

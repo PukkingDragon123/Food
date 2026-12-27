@@ -414,7 +414,7 @@ export async function phaseTrim(s) {
           arc(q.piv, { pos: spot.clone().add(new V3(-0.105 - (i % 2) * 0.026 + (i > 4 ? 0.013 : 0), 0.0012 + (i > 4 ? 0.009 : 0), -0.03 + (i % 5 >> 1) * 0.036)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.12, Math.random() * 6, (Math.random() - 0.5) * 0.12)) }, { dur: 0.6, height: 0.035, squash: 0.08 }).then(() => s.audio.play('cloth', { vol: 0.12, rate: 1.4 }));
         }
       }
-      if (x > heard + 0.011) { heard = x; s.audio.play('knife_cut', { vol: 0.2, rate: 1.2 + Math.random() * 0.2 }); crumb(at(x), 1); if (x - x0 > 0.03) g.remove(); }
+      if (x > heard + 0.011) { heard = x; s.audio.play('butter_knife', { vol: 0.2, rate: 1.2 + Math.random() * 0.2 }); crumb(at(x), 1); if (x - x0 > 0.03) g.remove(); }
       if (x >= x1) { off(); res(); }
     });
   });

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Face } from './paint.js';
 import { loadGLTF } from '../core/assets.js';
 import { Puffs } from '../fx/puffs.js';
 
@@ -124,16 +126,19 @@ const cloth = (dye) => (sh) => {
       diffuseColor.rgb = c * mix(1., .80 + .31 * weave, WV) * mix(vec3(.30, .25, .27), vec3(1.05), smoothstep(.05, .95, sky)); H_ = (WV * weave * .0002 * (1. - smoothstep(.12, .35, px)) + slub * .0006 * (1. - smoothstep(.3, .9, px))) + wear * .0016; }`)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = rough_(normal, -vViewPosition, H_ * .6);');
 };
-/** dark, warm, and lit from the wrong side the way a painter does it: a glow low in the iris, one soft mark of light above */
-const eye = (sh) => {
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uGaze[2], uEyeP[2], uIris[3]; uniform vec4 uEyeLook, uLid; uniform vec3 uSpot; varying vec3 vE; varying vec3 vRaw;\n' + NOISE).replace('#include <color_fragment>', `#include <color_fragment>
-    vec3 g = vRaw.x > 0. ? uGaze[0] : uGaze[1], d = normalize(vE); float a = acos(clamp(dot(d, g), -1., 1.)), I = uEyeLook.x, w = fwidth(a) + .015; vec3 up = normalize(vec3(0., 1., 0.) - g * g.y), sx = cross(up, g); vec2 q = vec2(dot(d, sx), dot(d, up)) / sin(I); float R = length(q), th = atan(q.y, q.x);
-    float fib = vn3(vec3(th * 7., R * 1.5, 3.)) * .6 + vn3(vec3(th * 19., R * 3., 7.)) * .4; vec3 ir = mix(uIris[0], uIris[1], smoothstep(.55, -.95, q.y + .25 * R) * (.65 + .6 * fib)); ir *= mix(1., .45, smoothstep(.70, 1.0, R)); ir = mix(ir, uIris[0] * .22, 1. - smoothstep(uEyeLook.y, uEyeLook.y + .16, R + .03 * fib));
-    vec3 white = uIris[2] * mix(1., .62, smoothstep(.55, 1.25, a)); vec3 c = mix(ir, white, smoothstep(I - w, I + w, a)); 
-    vec3 vn = normalize(vNormal); vec3 hd = vn - normalize(vec3(uSpot.xy, .92)); float hl = 1. - smoothstep(uSpot.z * .55, uSpot.z, length(hd.xy * mat2(.86, .5, -.5, .86) * vec2(1., 1.35)));
-    float lid = vRaw.x > 0. ? uLid.x : uLid.y; c *= mix(.42, 1., smoothstep(.62, -.05, d.y + lid * .5)); diffuseColor.rgb = c; vec3 glow = vec3(1., .95, .86) * hl * uEyeLook.z * (1. - smoothstep(.55, .95, lid));`)
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += glow;');
-};
+/** eyes: the dorayaki's own. A dot of chocolate on either side, and a blink presses it to a line */
+const EYE_V = 'attribute vec3 _e; attribute float _side;', EYE_P = '{ float k_ = clamp(_side > .5 ? uLid.x : uLid.y, 0., 1.); vec3 c_ = _side > .5 ? uEyeP[0] : uEyeP[1]; bent_.y = c_.y + (bent_.y - c_.y) * (1. - .84 * k_) + uEyeR * .55 * k_ * (.5 - _e.x * _e.x); bent_.z -= _e.z * .84 * k_; }';
+const CHOC = 0x2a140b;
+/** Spectacles, laid against this very face: rings, bridge, arms that vanish into the fur. S: {at, r, tilt, wire, one, arm} */
+function specs(head, S) {
+  const P = head.attributes.position, F = head.attributes._fur, [cx, cy] = S.at, r = S.r, k = Math.tan(S.tilt), cs = Math.cos(S.tilt), top = (x, y, e = 0.007) => { let z = -9; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i) - x) < e && Math.abs(P.getY(i) - y) < e) z = Math.max(z, P.getZ(i) + (F ? F.getX(i) * 0.05 : 0)); return z; };
+  let z = -9; for (let a = 0; a < 20; a++) { const dx = Math.cos(a * 0.314) * r, t = top(cx + dx, cy + Math.sin(a * 0.314) * r); if (t > 0) z = Math.max(z, t + dx * k); } z += S.wire * 0.6 - (S.dig || 0);
+  const on = (dx, dy, dz = 0) => new V3(cx + dx * cs, cy + dy, z - dx * Math.sin(S.tilt) + dz), wires = [], tube = (pts, w, n = 40, closed = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), n, w, 9, closed), flip = (g) => { const m = g.clone().scale(-1, 1, 1), I = m.index.array; for (let i = 0; i < I.length; i += 3) [I[i], I[i + 1]] = [I[i + 1], I[i]]; return m; };
+  const ring = tube(Array.from({ length: 28 }, (_, i) => on(Math.cos(i * 0.2244) * r, Math.sin(i * 0.2244) * r * (S.flat ?? 1))), S.wire, 84, true), arm = tube([on(r, r * 0.12), on(r * 1.12, r * 0.14, -0.012), new V3(...S.arm)], S.wire * 0.85, 20);
+  wires.push(ring); if (S.chain) wires.push(tube(S.chain.map((c, i) => (i ? new V3(...c) : on(r * 0.75, -r * 0.7))), 0.0011, 40)); else wires.push(arm);
+  if (!S.one) { wires.push(flip(ring), flip(arm)); const a = on(-r, r * 0.25), y = a.y + r * 0.28; wires.push(tube([a, new V3(a.x * 0.5, y, Math.max(a.z, top(0, y) + 0.003)), new V3(0, y + r * 0.05, Math.max(a.z, top(0, y) + 0.004)), new V3(-a.x * 0.5, y, Math.max(a.z, top(0, y) + 0.003)), new V3(-a.x, a.y, a.z)], S.wire, 24)); }
+  const g = mergeGeometries(wires.map((x) => { x.deleteAttribute('uv'); return x; })); g.setAttribute('_rig', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4)); return g;
+}
 
 /** an open paw towards the goods: the forearm along d, the palm up. A rotation vector for the elbow and one for the wrist */
 const qv = (q) => { const a = 2 * Math.acos(clamp(q.w, -1, 1)), s = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w)); return new V3(q.x, q.y, q.z).multiplyScalar(a < 1e-4 ? 2 : (a > Math.PI ? a - 2 * Math.PI : a) / s); };
@@ -147,7 +152,7 @@ const hump = (a, c, w) => Math.max(0, 1 - ((a - c) / w) ** 2) ** 2, U1 = new V3(
 /** who they are: colours, wardrobe, eyes, how they stand and what they do when nobody asks them to */
 const KIND = {
   rabbit: {
-    pal: [0xf0e5d2, 0xd2bfa6, 0x84694f, 0xfdf8ee, 0x4a352c, 0xd09a8a], shade: [0.70, 0.60, 0.56], root: [0.76, 0.68, 0.62], tip: [1.13, 1.11, 1.07], dens: 250, iris: [0x26130d, 0x7a3f1e, 0xd9cbb6], eye: [0.92, 0.42, 0.62, 0], spot: [-0.26, 0.06, 0.30], lid: [0xb39a80, 0x4a332a], bits: [0xb87a70, 0xe9dcc0, 0xa8545a], body: [0.33, 1.15], gape: 0.34, breath: 1.9, slow: 0.24,
+    pal: [0xf0e5d2, 0xd2bfa6, 0x84694f, 0xfdf8ee, 0x4a352c, 0xd09a8a], shade: [0.70, 0.60, 0.56], root: [0.76, 0.68, 0.62], tip: [1.13, 1.11, 1.07], dens: 250, bits: [0xb87a70, 0xe9dcc0, 0xa8545a], body: [0.33, 1.15], gape: 0.34, breath: 1.9, slow: 0.24,
     dye: /* glsl */`vec3 dye(float id, vec2 w, vec3 p, float slub, float wear, float e, float sky) {
       vec3 ind = mix(vec3(.020, .034, .078), vec3(.052, .080, .150), slub * .6 + wear * .5), ecru = mix(vec3(.50, .43, .32), vec3(.64, .57, .45), slub), c;
       if (id < .5) { c = mix(vec3(.150, .185, .195), vec3(.245, .285, .290), slub * .5 + wear * .5); c = mix(c, vec3(.050, .068, .090), line_(w.x * 62., .12) * .8); c = mix(c, ecru * .7, line_(w.x * 62. + .30, .035) * .5); }           // a faded striped work jacket
@@ -173,7 +178,7 @@ const KIND = {
     },
   },
   bear: {
-    pal: [0x6e4c34, 0xa27b54, 0x46301f, 0xceae85, 0x2a1d15, 0xa9705c], shade: [0.48, 0.38, 0.35], root: [0.48, 0.40, 0.36], tip: [1.30, 1.23, 1.12], dens: 205, iris: [0x120a07, 0x4c2a16, 0x6b5a48], eye: [1.30, 0.30, 0.80, 0], spot: [-0.28, 0.26, 0.36], lid: [0x94694a, 0x1d130d], bits: [0x1d1613, 0xe9dcc0, 0xa8545a], body: [0.62, 2.0], gape: 0.17, breath: 1.05, slow: 0.42, wall: 0.4,
+    pal: [0x6e4c34, 0xa27b54, 0x46301f, 0xceae85, 0x2a1d15, 0xa9705c], shade: [0.48, 0.38, 0.35], root: [0.48, 0.40, 0.36], tip: [1.30, 1.23, 1.12], dens: 205, specs: { at: [0.060, 1.708], r: 0.037, tilt: 0.34, wire: 0.0027, dig: 0.004, arm: [0.168, 1.728, 0.03], frame: 0xc69a48 }, choc: 0x120804, bits: [0x1d1613, 0xe9dcc0, 0xa8545a], body: [0.62, 2.0], gape: 0.17, breath: 1.05, slow: 0.42, wall: 0.4,
     dye: /* glsl */`vec3 dye(float id, vec2 w, vec3 p, float slub, float wear, float e, float sky) {
       vec3 cream = mix(vec3(.52, .45, .33), vec3(.66, .59, .46), slub), c;
       if (id < .5) { c = mix(vec3(.078, .098, .036), vec3(.158, .182, .078), slub * .5 + wear * .55); vec2 g = vec2(w.x * 17., w.y * 17.); g.x += .5 * step(.5, fract(floor(g.y) * .5)); vec2 q = abs(fract(g) - .5); float k = max(step(q.x, .035) * step(q.y, .14), step(q.y, .035) * step(q.x, .14)); c = mix(c, vec3(.34, .36, .22), k * (.35 + .4 * slub)); c = mix(c, vec3(.42, .41, .27), sewn(e, .5) * .6); }     // moss cotton with little woven crosses
@@ -199,7 +204,7 @@ const KIND = {
     },
   },
   monkey: {
-    pal: [0xab997f, 0xd2c3a8, 0x57493b, 0xece2cf, 0x7d342f, 0xd39083], shade: [0.46, 0.33, 0.31], root: [0.56, 0.49, 0.45], tip: [1.22, 1.18, 1.10], dens: 235, iris: [0x2a150b, 0xa9652a, 0xd8c3a6], eye: [0.84, 0.42, 0.62, 0], spot: [-0.26, 0.14, 0.27], lid: [0xe6bfa8, 0x5e2a22], bits: [0x000000, 0xe6d8b8, 0xa8545a, 0xc08a2c], body: [0.34, 1.5], gape: 0.24, breath: 1.7, slow: 0.17, wall: 0.3,
+    pal: [0xab997f, 0xd2c3a8, 0x57493b, 0xece2cf, 0x7d342f, 0xd39083], shade: [0.46, 0.33, 0.31], root: [0.56, 0.49, 0.45], tip: [1.22, 1.18, 1.10], dens: 235, specs: { at: [0.0445, 1.317], r: 0.0295, tilt: 0.26, wire: 0.0026, dig: 0.006, one: true, chain: [0, [0.092, 1.272, 0.150], [0.118, 1.262, 0.120], [0.135, 1.285, 0.080]], arm: [0, 0, 0], frame: 0xb98a35 }, bits: [0x000000, 0xe6d8b8, 0xa8545a, 0xc08a2c], body: [0.34, 1.5], gape: 0.24, breath: 1.7, slow: 0.17, sewn: [2, 0, 3, 0],
     dye: /* glsl */`vec3 dye(float id, vec2 w, vec3 p, float slub, float wear, float e, float sky) {
       vec3 c;
       if (id < .5) { c = mix(vec3(.215, .040, .018), vec3(.400, .095, .042), slub * .45 + wear * .60); c = mix(c, vec3(.55, .30, .17), line_(w.x * 24., .018) * .35); }                    // rust, washed pink on the folds
@@ -226,13 +231,13 @@ const KIND = {
 
 export class Keeper {
   constructor(kind, engine) {
-    this.kind = kind; this.engine = engine; this.K = KIND[kind]; this.root = new THREE.Group(); this.root.name = 'Keeper_' + kind; this.t = rand(0, 9); this.look = new V3(0, 1.4, 3); this.yaw = this.pitch = 0; this.eyeYaw = this.eyePitch = 0; this.talking = this.nodding = this.greeting = 0; this.pointing = 0; this.blinkT = rand(1, 4); this.blink = 0; this.dart = new THREE.Vector2(); this.dartT = 1; this.acts = {}; this.idleT = rand(5, 9);
+    this.kind = kind; this.engine = engine; this.K = KIND[kind]; this.root = new THREE.Group(); this.root.name = 'Keeper_' + kind; this.t = rand(0, 9); this.look = new V3(0, 1.4, 3); this.yaw = this.pitch = 0; this.eyeYaw = this.eyePitch = 0; this.talking = this.nodding = this.greeting = 0; this.pointing = 0; this.blinkT = rand(1, 4); this.blink = 0; this.acts = {}; this.idleT = rand(5, 9);
     this.arm = [0, 1].map(() => [0, 1, 2].map(() => new V3())); this.slide = [new V3(), new V3()]; this.pt = 0;
   }
 
   async load() {
     const { K, kind } = this, g = await loadGLTF(`/assets/models/keeper_${kind}.glb`), P = {}, R = this.R = g.scene.userData; g.scene.traverse((o) => { if (o.isMesh) P[o.name] = o.geometry; }); const lite = this.engine.lite, vec = (a) => new V3(...a), two = (a) => [vec(a), vec([-a[0], a[1], a[2]])];
-    const col = (c) => new THREE.Color(c), U = this.U = { uHead: v(new V3()), uNeck: v(vec(R.neck)), uHinge: v(new V3(R.hinge[1], R.hinge[2], R.open)), uBow: v(new V3()), uHip: v(vec(R.hip)), uChest: v(vec(R.chest)), uWide: v(vec(R.wide)), uCheek: v(vec(R.cheek)), uEarP: v(R.ears.map(vec)), uEar: v([new V3(), new V3()]), uSh: v(R.sh.map(vec)), uEl: v(R.el.map(vec)), uWr: v(R.wr.map(vec)), uTurn: v([0, 1, 2, 3, 4, 5].map(() => new V3())), uSlide: v([new V3(), new V3()]), uEyeP: v(two(R.eye)), uEyeR: v(R.er), uBrow: v(new THREE.Vector4()), uLid: v(new THREE.Vector4()), uBreath: v(0), uJaw: v(0), uPuff: v(0), uGrin: v(0), uGaze: v([new V3(0, 0, 1), new V3(0, 0, 1)]), uPal: v(K.pal.map(col)), uRoot: v(vec(K.root)), uTip: v(vec(K.tip)), uDens: v(K.dens), uIris: v(K.iris.map(col)), uEyeLook: v(new THREE.Vector4(...K.eye)), uSpot: v(vec(K.spot)), uShade: v(vec(K.shade)) };
+    const col = (c) => new THREE.Color(c), U = this.U = { uHead: v(new V3()), uNeck: v(vec(R.neck)), uHinge: v(new V3(R.hinge[1], R.hinge[2], R.open)), uBow: v(new V3()), uHip: v(vec(R.hip)), uChest: v(vec(R.chest)), uWide: v(vec(R.wide)), uCheek: v(vec(R.cheek)), uEarP: v(R.ears.map(vec)), uEar: v([new V3(), new V3()]), uSh: v(R.sh.map(vec)), uEl: v(R.el.map(vec)), uWr: v(R.wr.map(vec)), uTurn: v([0, 1, 2, 3, 4, 5].map(() => new V3())), uSlide: v([new V3(), new V3()]), uEyeP: v(two(R.eye)), uEyeR: v(R.er), uBrow: v(new THREE.Vector4()), uLid: v(new THREE.Vector4()), uBreath: v(0), uJaw: v(0), uPuff: v(0), uGrin: v(0), uPal: v(K.pal.map(col)), uRoot: v(vec(K.root)), uTip: v(vec(K.tip)), uDens: v(K.dens), uShade: v(vec(K.shade)) };
     const inner = this.inner = new THREE.Group(); this.root.add(inner); const std = (o) => new THREE.MeshStandardMaterial(o), depth = (part) => bends(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), U, part, 'depth');
     const put = (geo, m, part) => { const q = new THREE.Mesh(geo, m); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; if (part) q.customDepthMaterial = depth(part); inner.add(q); return q; };
     const hairy = (geo, part, n) => {
@@ -241,10 +246,13 @@ export class Keeper {
     };
     hairy(P.Head, 'HEAD', lite ? 7 : 14); hairy(P.Arms, 'ARM', lite ? 5 : 10);
     put(P.Cloth, bends(new THREE.MeshPhysicalMaterial({ roughness: 0.96, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0.6, 0.55, 0.5) }), U, 'CLOTH', kind, { head: 'attribute vec4 _clo; attribute vec2 _wev; varying vec4 vC; varying vec2 vW; varying vec3 vO;', body: 'vC = _clo; vW = _wev * 2.; vO = position;', frag: cloth(K.dye) }), 'CLOTH');
-    // eyelids: the skin of the face, thinner
-    put(P.Lids, bends(std({ roughness: 0.80 }), { ...U, uLidC: v([col(K.lid?.[0] ?? K.pal[2]), col(K.lid?.[1] ?? K.pal[4])]) }, 'LID', 'lid', { head: 'varying vec4 vL; varying vec3 vO;', body: 'vL = _lid; vO = position;', frag: (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uLidC[2]; varying vec4 vL; varying vec3 vO;\n' + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\n { float n = vn3(vO * vec3(640., 170., 640.)) * .75 + vn3(vO * 90.) * .25, e = -log(max(vL.y, 1e-4)) * .01; vec3 c = uLidC[0] * (.58 + .72 * n) * mix(1., .80, smoothstep(.35, 1., vL.z)); c *= 1. - .16 * (smoothstep(.030, .0, abs(sqrt(e) - .24)) + smoothstep(.030, .0, abs(sqrt(e) - .32))); diffuseColor.rgb = mix(c, uLidC[1], smoothstep(.50, .92, vL.y)); }'); } }), 'LID').castShadow = false;
-    const ball = new THREE.SphereGeometry(R.er, 36, 26), eyes = [0, 1].map((i) => ball.clone().translate(...U.uEyeP.value[i].toArray())); for (const e of eyes) { const n = e.attributes.position.count; e.setAttribute('_rig', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); e.setAttribute('_e', new THREE.BufferAttribute(ball.attributes.position.array, 3)); put(e, bends(std({ roughness: 0.42, envMapIntensity: 0.35, emissive: 0xffffff, emissiveIntensity: 1 }), U, 'WORN', 'eye', { head: 'attribute vec3 _e; varying vec3 vE, vRaw;', body: 'vE = _e; vRaw = position;', frag: (sh) => { eye(sh); sh.fragmentShader = sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vec3(0.);'); } })).castShadow = false; }
+    // eyes and scars: painted on
+    const F = this.face = new Face(P.Head), [ex, ey, rx, ry] = R.dot, dots = [1, -1].map((k) => F.dot(ex * k, ey, rx, ry, k)); U.uEyeP.value = dots.map((g) => g.userData.at); U.uEyeR.value = ry; put(mergeGeometries(dots), bends(std({ roughness: 0.72, color: K.choc ?? CHOC, envMapIntensity: 0.35 }), U, 'HEAD', 'eye', { head: EYE_V, pre: EYE_P })).castShadow = false;
+    if (R.scars?.length) { const cut = R.scars.map(([pts, w], i) => F.scar(pts, w, K.sewn?.[i])); [[0, 0xa8493c], [1, 0xf0c4ae]].forEach(([k, c]) => { put(mergeGeometries(cut.map((q) => q[k])), bends(std({ roughness: 0.8, color: c, envMapIntensity: 0.6 }), U, 'HEAD', 'scar')).castShadow = false; }); }
     const bits = K.bits ?? [0xb87a70, 0xe9dcc0, 0xa8545a]; put(P.Bits, bends(new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.18, clearcoatRoughness: 0.5 }), { ...U, uBit: v(bits.map(col)) }, 'WORN', 'bits' + bits.length, { head: 'attribute vec4 _clo; varying float vB; varying vec3 vO;', body: 'vB = _clo.x * 8.; vO = position;', frag: (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uBit[${bits.length}]; varying float vB; varying vec3 vO;\n` + NOISE).replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = uBit[int(vB + .5)] * (.78 + .30 * vn3(vO * 160.) + .16 * vn3(vO * 700.));'); } }), 'WORN');
+    if (K.specs) {
+      const S = K.specs; put(this.specs = specs(P.Head, S), bends(std({ color: S.frame, roughness: 0.42, metalness: 0.5, envMapIntensity: 0.8 }), U, 'WORN', 'wire'), 'WORN');
+    }
     // something simple to click on: a coat has far too many hairs for that
     const [r, h] = K.body, body = this.body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 14), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); body.position.y = h / 2; body.name = 'Keeper_Body'; body.userData.keeper = this; this.root.add(body);
     this.root.traverse((o) => { if (o.isMesh && o !== body) { o.userData.cloth = true; o.raycast = () => {}; } }); this.update(0.4); this.update(0.4); this.blinkT = rand(1, 4); this.idleT = rand(5, 9); this.acts = {}; return this;                      // he has been standing here all morning
@@ -268,7 +276,6 @@ export class Keeper {
     const { U, K, R } = this, t = (this.t += dt), H = U.uHead.value; U.uBreath.value = (0.5 + 0.5 * Math.sin(t * (K.breath ?? 1.5))) * R.wide[2] * 0.035;
     // the head follows what he looks at, the eyes get there first
     const l = this.root.worldToLocal(this.look.clone()), ty = Math.atan2(l.x, l.z), tp = -Math.atan2(l.y - R.eye[1], Math.hypot(l.x, l.z)); this.yaw = damp(this.yaw, clamp(ty * 0.8, -0.6, 0.6), 3.2, dt); this.pitch = damp(this.pitch, clamp(tp * 0.7, -0.3, 0.35), 3.2, dt);
-    this.dartT -= dt; if (this.dartT < 0) { this.dartT = rand(0.7, 2.6); this.dart.set(rand(-1, 1) * 0.05, rand(-1, 1) * 0.035); }
     this.nodding = Math.max(0, this.nodding - dt / 0.9); this.greeting = Math.max(0, this.greeting - dt / 1.5); this.talking = Math.max(0, this.talking - dt);
     const talk = this.talking > 0 ? Math.min(1, this.talking * 5) : 0, syl = talk * (0.25 + 0.75 * Math.abs(Math.sin(t * 8.1) * Math.sin(t * 4.7 + 1.1)));
     /** this moment's pose; each kind adds its own */
@@ -278,10 +285,9 @@ export class Keeper {
     for (const n in this.acts) { const m = K.moods[n], a = (this.acts[n] += dt / m.time); if (a >= 1) delete this.acts[n]; else m.run(this, p, a, t, dt); }
     this.blinkT -= dt; if (this.blinkT < 0) { this.blinkT = Math.random() < 0.18 ? 0.28 : rand(1.8, 5.2); this.blink = 1; } this.blink = Math.max(0, this.blink - dt / (K.slow ?? 0.20)); const b = Math.sin(Math.min(1, this.blink) * Math.PI) ** 0.7;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, p.yaw, p.roll, 'YXZ')), an = 2 * Math.acos(clamp(q.w, -1, 1)), sn = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w)); H.set(q.x, q.y, q.z).multiplyScalar(an < 1e-4 ? 2 : an / sn);
-    const at = this.gaze ||= new THREE.Vector2(); at.set(damp(at.x, clamp(ty - p.yaw, -0.55, 0.55) + this.dart.x, 16, dt), damp(at.y, clamp(tp - p.pitch, -0.35, 0.35) + this.dart.y, 16, dt)); const D = R.eyeD; for (const i of [0, 1]) { const y0 = Math.atan2(D[0], D[2]) * (i ? -1 : 1) * (K.wall ?? 0.55); U.uGaze.value[i].setFromSphericalCoords(1, Math.PI / 2 + at.y, y0 + at.x); }
-    U.uJaw.value = damp(U.uJaw.value, p.jaw, 20, dt); const bv = U.uBrow.value, lv = U.uLid.value; for (let i = 0; i < 4; i++) { bv.setComponent(i, damp(bv.getComponent(i), p.brow[i] * R.cheek[0] * 0.2, 9, dt)); const o = (this.lid ||= [0, 0, 0, 0])[i] = damp(this.lid?.[i] ?? 0, p.lid[i], 9, dt); lv.setComponent(i, i < 2 ? Math.max(o + clamp(at.y, -0.2, 0.3) * 0.35, b) : Math.max(o, b)); }
+    U.uJaw.value = damp(U.uJaw.value, p.jaw, 20, dt); const bv = U.uBrow.value, lv = U.uLid.value; for (let i = 0; i < 4; i++) { bv.setComponent(i, damp(bv.getComponent(i), p.brow[i] * R.cheek[0] * 0.2, 9, dt)); const o = (this.lid ||= [0, 0, 0, 0])[i] = damp(this.lid?.[i] ?? 0, p.lid[i], 9, dt); lv.setComponent(i, Math.max(o, b)); }
     U.uPuff.value = damp(U.uPuff.value, p.puff, 12, dt); U.uGrin.value = damp(U.uGrin.value, p.grin, 9, dt); U.uBow.value.lerp(p.bow, 1 - Math.exp(-9 * dt)); for (const s of [0, 1]) { U.uEar.value[s].lerp(p.ear[s], 1 - Math.exp(-10 * dt)); U.uSlide.value[s].lerp(p.slide[s], 1 - Math.exp(-14 * dt)); for (let j = 0; j < 3; j++) U.uTurn.value[s * 3 + j].lerp(p.arm[s][j], 1 - Math.exp(-7 * dt)); }
     this.inner.position.y = damp(this.inner.position.y, p.y, 26, dt); this.flour?.update(dt);
   }
-  dispose() { this.flour?.dispose(); this.body.geometry.dispose(); this.root.traverse((o) => { if (o.isMesh) { if (o.geometry.attributes._e) o.geometry.dispose(); o.material.dispose(); o.customDepthMaterial?.dispose?.(); } }); this.root.removeFromParent(); }
+  dispose() { this.flour?.dispose(); this.specs?.dispose(); this.body.geometry.dispose(); this.root.traverse((o) => { if (o.isMesh) { if (o.geometry.attributes._side) o.geometry.dispose(); o.material.dispose(); o.customDepthMaterial?.dispose?.(); } }); this.root.removeFromParent(); }
 }

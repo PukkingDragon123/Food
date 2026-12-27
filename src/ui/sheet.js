@@ -41,11 +41,12 @@ async function photo(ctx, id, cx, cy, w, tilt) {
   ctx.restore();
 }
 /** Read it, and at the bottom make up your mind; with `at` it is the working copy, ticked as far as you have got. */
-async function drawRecipe(ctx, { id, R, at = null }) {
+const LACK = { azuki: /bean/i, shiroan: /bean/i, almonds: /almond/i, honey: /honey/i, lemon: /lemon/i, cherries: /cherr/i, strawberries: /strawberr/i, blueberries: /blueberr/i, muscat: /muscat|grape/i, mango: /mango/i };
+async function drawRecipe(ctx, { id, R, at = null, short = null }) {
   await paper(ctx); await photo(ctx, id, 300, 292, 372, -0.045);
   write(ctx, R.name, 575, 150, { size: 62, fit: 440, seed: 11 }); pen(ctx, [[578, 176], [760, 171], [1000, 178]], { color: RED, width: 3.4 });
   const step = Math.min(56, 330 / R.items.length);
-  R.items.forEach(([, en, q], i) => { const y = 236 + i * step; write(ctx, en, 580, y, { size: 35, seed: 20 + i, fit: 300 }); write(ctx, q, 1014, y, { size: 33, color: PENCIL, align: 'right', seed: 40 + i }); });
+  R.items.forEach(([, en, q], i) => { const y = 236 + i * step; write(ctx, en, 580, y, { size: 35, seed: 20 + i, fit: 300 }); write(ctx, q, 1014, y, { size: 33, color: PENCIL, align: 'right', seed: 40 + i }); if (short && LACK[short].test(en)) { const w = Math.min(300, ctx.measureText(en).width + 14); pen(ctx, [[574, y - 9], [574 + w * 0.5, y - 14], [590 + w, y - 8]], { color: RED, width: 4.5, seed: 3 }); write(ctx, 'none left!', 612 + w, y + 2, { size: 34, color: RED, fit: 330 - w, seed: 8 }); } });
   const top = 668, gap = Math.min(at == null ? 106 : 122, (at == null ? 640 : 760) / R.steps.length);
   R.steps.forEach(([, en], i) => {
     const y = top + i * gap, done = at != null && i + 1 < at, now = at === i + 1; ctx.globalAlpha = done ? 0.5 : 1;
@@ -54,7 +55,7 @@ async function drawRecipe(ctx, { id, R, at = null }) {
   });
 }
 export { INK, PENCIL, RED };
-const CHOICES = { note: [{ v: true, text: 'I will make it', x: 330, y: 1392, w: 330 }, { v: false, text: 'later', x: 900, y: 1392, w: 110, soft: true }], recipe: [{ v: true, text: "Let's make it", x: 760, y: 1392, w: 300 }, { v: false, text: 'put it back', x: 236, y: 1392, w: 190, soft: true }] };
+const CHOICES = { short: [{ v: 'go', text: 'the market has some', x: 740, y: 1392, w: 420 }, { v: false, text: 'put it back', x: 236, y: 1392, w: 190, soft: true }], note: [{ v: true, text: 'I will make it', x: 330, y: 1392, w: 330 }, { v: false, text: 'later', x: 900, y: 1392, w: 110, soft: true }], recipe: [{ v: true, text: "Let's make it", x: 760, y: 1392, w: 300 }, { v: false, text: 'put it back', x: 236, y: 1392, w: 190, soft: true }] };
 async function drawSlip(ctx, { id, name, stars, line, gain }) {
   await paper(ctx); await photo(ctx, id, W / 2, 430, 640, 0.028); write(ctx, name, W / 2, 878, { size: 74, align: 'center', fit: 900, seed: 5 });
   for (let i = 0; i < 3; i++) { const cx = W / 2 + (i - 1) * 118, cy = 966, p = Array.from({ length: 6 }, (_, k) => { const a = -1.571 + k * 2.513; return [cx + Math.cos(a) * 42, cy + Math.sin(a) * 42]; }); ctx.globalAlpha = i < stars ? 1 : 0.22; for (let k = 0; k < 5; k++) pen(ctx, [p[k], [(p[k][0] + p[k + 1][0]) / 2 + 1.5, (p[k][1] + p[k + 1][1]) / 2 + 1], p[k + 1]], { color: i < stars ? RED : PENCIL, width: i < stars ? 6 : 3, seed: k + i }); ctx.globalAlpha = 1; }
@@ -87,7 +88,7 @@ export class Sheet {
     const got = new Promise((res) => { done = res; }); me.end = end;
     veil.addEventListener('pointermove', (e) => { const m = hit(e).mark || null; if (m !== on) { on = m; cursor.classList.toggle('hover', !!m); for (const x of marks) x.to = x === m ? 1 : 0; if (m) ov.audio?.play('cloth', { vol: 0.12, rate: 1.7 }); } });
     veil.addEventListener('click', (e) => { if (k < 0.7) return; const q = hit(e); if (q.mark) end(q.mark.v); else if (!marks.length || q.off) end(false); });
-    const key = (e) => { if (want === 0) return; if (e.key === 'Enter') end(kind === 'recipe' || kind === 'note'); else if (e.key === 'Escape' || (e.key === 'Tab' && kind === 'steps')) end(false); else return; e.preventDefault(); e.stopImmediatePropagation(); }; addEventListener('keydown', key, true);
+    const key = (e) => { if (want === 0) return; if (e.key === 'Enter') end(kind === 'short' ? 'go' : kind === 'recipe' || kind === 'note'); else if (e.key === 'Escape' || (e.key === 'Tab' && kind === 'steps')) end(false); else return; e.preventDefault(); e.stopImmediatePropagation(); }; addEventListener('keydown', key, true);
     ov.audio?.play('page_turn', { vol: 0.34, rate: 1.05 });
     const frame = (dt) => {
       dt = Math.min(dt, 0.05); t += dt; k += (want - k) * (1 - Math.exp(-dt * (want ? 8.5 : 12)));

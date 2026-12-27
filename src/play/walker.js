@@ -40,7 +40,7 @@ export function readFloor(scene, skip = () => false) {
       }
     }
   });
-  const D = new Float32Array(W * H).fill(9), R2 = Math.SQRT2;
+  const D = new Float32Array(W * H).fill(60), R2 = Math.SQRT2;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const x = X0 + (i + 0.5) * CELL, y = Y0 + (j + 0.5) * CELL;
     if (solid[j * W + i] || x < 0.02 || y < 0.02 || x > 6.98 || y > 3.18) D[j * W + i] = 0;
@@ -69,6 +69,7 @@ export class Walker {
   scan() { const cards = new Set(this.game.session?.k?.cards?.keys() || []); this.D = readFloor(this.game.apartment.scene, (o) => { for (let p = o; p; p = p.parent) if (p === this.game.engine.camera || p.name.startsWith('Prop_') || cards.has(p) || this.game.room?.yields(p)) return true; return false; }); }
 
   dist(x, y) {
+    if (this.place) return this.place.dist(x, y);
     const fx = (x - X0) / CELL - 0.5, fy = (y - Y0) / CELL - 0.5, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= W - 1 || j >= H - 1) return 0;
     const u = fx - i, v = fy - j, D = this.D, k = j * W + i; return (D[k] * (1 - u) + D[k + 1] * u) * (1 - v) + (D[k + W] * (1 - u) + D[k + W + 1] * u) * v;
   }
@@ -122,7 +123,7 @@ export class Walker {
     if (Math.abs(dx) > 260 || Math.abs(dy) > 260) return;                     // browsers sometimes deliver one wild jump after locking
     const k = 0.0021 * this.set.look; this.lookYaw -= dx * k; this.lookPitch = clamp(this.lookPitch - dy * k * (this.set.invert ? -1 : 1), -1.25, 1.1);
   }
-  _ground() { return this.pos.x < GENKAN.x && this.pos.y < GENKAN.y ? -GENKAN.drop : 0; }
+  _ground() { return this.place ? 0 : this.pos.x < GENKAN.x && this.pos.y < GENKAN.y ? -GENKAN.drop : 0; }
 
   update(dt) {
     if (!this.on) return; const { rig, input, audio } = this.game, K = input.keys, k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0);

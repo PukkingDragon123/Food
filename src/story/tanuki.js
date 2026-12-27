@@ -126,9 +126,10 @@ function cloth(sh) {
 }
 /** the lenses give back the room, white, with a hard bar of light across them; never him */
 function lens(sh) {
+  // drawn, not polished: one flat tone and two strokes of light with hard edges, which slide when he turns or when something occurs to him
   sh.fragmentShader = 'uniform float uGlint, uShine;\n' + sh.fragmentShader.replace('#include <color_fragment>', `
-    vec2 q = vColor.xy * 2. - 1.; float R = length(q), s = q.x * .80 + q.y * .60, side = vColor.z * .16; float bar = smoothstep(.30, .27, abs(s - .34 + side)) + .8 * smoothstep(.060, .035, abs(s + .16 + side)); float sweep = smoothstep(.34, .0, abs(s - uGlint * 3.2 + 1.6)); vec3 g = mix(vec3(.60, .66, .66), vec3(.86, .89, .87), smoothstep(-1., .9, q.y + q.x * .35)); g = mix(g, vec3(1., .99, .95), clamp(bar, 0., 1.) * .85); g *= mix(1., .62, smoothstep(.72, 1.0, R)); diffuseColor.rgb = g; float lens_ = clamp(bar, 0., 1.) * .5 + .5 + sweep * 2.2;`)
-    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += g * lens_ * uShine;');
+    vec2 q = vColor.xy * 2. - 1.; float R = length(q), s = q.x * .80 + q.y * .60 + vColor.z * .16 - 4. * (uGlint - step(.5, uGlint)), w = fwidth(q.x * .8 + q.y * .6) + 1e-4, k = max(smoothstep(.17 + w, .17 - w, abs(s - .32)), smoothstep(.055 + w, .055 - w, abs(s + .05))) * (1. - smoothstep(.80, .83, R)); vec3 g = mix(vec3(.50, .54, .50), vec3(.98, .95, .87), k); diffuseColor.rgb = g; float lens_ = .55 + .45 * k;`)
+    .replace('#include <normal_fragment_maps>', 'normal = normalize(vViewPosition * vec3(.35, .35, 1.));').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += g * lens_ * uShine;');
 }
 
 const PAL = [0x8f7a63, 0xb7a386, 0x40322a, 0xf7f1e4, 0x3a2e27, 0xb58674];
@@ -149,7 +150,7 @@ export class Tanuki {
     const thing = (n, W, m, extra, key = '') => put(P[n], pose(m, U, W, key || n, extra), this.inner, depth(W, n === 'Tongue' || n === 'Nose' ? 'j' : 'p')), phys = (o) => new THREE.MeshPhysicalMaterial(o), std = (o) => new THREE.MeshStandardMaterial(o);
     hairy(P.Body, this.inner, 'fur', N(20)); hairy(P.Beard, this.inner, 'beard', N(14));
     const wear = () => phys({ vertexColors: true, roughness: 0.95, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.7, 0.6, 0.5) }); thing('Clothes', 'none', wear(), cloth, 'cl');
-    thing('Hat', 'all', std({ vertexColors: true, roughness: 0.70, envMapIntensity: 0.8 })); thing('Frames', 'all', phys({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 })); this.lenses = thing('Lenses', 'all', phys({ vertexColors: true, roughness: 0.10, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.3, side: THREE.DoubleSide }), lens); this.lenses.castShadow = false;
+    thing('Hat', 'all', std({ vertexColors: true, roughness: 0.70, envMapIntensity: 0.8 })); thing('Frames', 'all', phys({ vertexColors: true, roughness: 0.42, clearcoat: 0.25, clearcoatRoughness: 0.4 })); this.lenses = thing('Lenses', 'all', std({ vertexColors: true, roughness: 1, envMapIntensity: 0.5, side: THREE.DoubleSide }), lens); this.lenses.castShadow = false;
     thing('Nose', 'all', phys({ color: 0x17110f, roughness: 0.40, clearcoat: 0.5, clearcoatRoughness: 0.3 })); thing('Tongue', 'all', phys({ color: 0x9a4a4c, roughness: 0.46, clearcoat: 0.4, clearcoatRoughness: 0.35 })); thing('Fang', 'all', phys({ color: 0xe0d2ac, roughness: 0.35, clearcoat: 0.4 })); thing('Whiskers', 'all', std({ color: 0xf0ead9, roughness: 0.5 })).castShadow = false;
     thing('Cord', 'none', std({ color: 0x8c7f66, roughness: 0.95 })); thing('Keys', 'none', std({ color: 0xa67a38, metalness: 1, roughness: 0.40 }));
     // two arms and a cake: they swing from the shoulders together, up to his mouth and back

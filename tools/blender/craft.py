@@ -323,13 +323,14 @@ def bar_pull(name, a, b, standoff=0.03, r=0.0055, mat_=None, parent=None, axis=(
     return join(parts, name, parent)
 
 
-def text_mesh(name, s, font_file, size, depth, at, rot=(math.pi / 2, 0, 0), mat_=None, align='CENTER', parent=None):
+def text_mesh(name, s, font_file, size, depth, at, rot=(math.pi / 2, 0, 0), mat_=None, align='CENTER', parent=None, res=None):
     """Raised lettering (embossed logos, cast markings)."""
     cu = bpy.data.curves.new(name + '_t', 'FONT')
     cu.body = s
     cu.font = bpy.data.fonts.load(os.path.join(ROOT, 'assets_src', 'fonts', font_file), check_existing=True)
     cu.size = size; cu.extrude = depth / 2; cu.align_x = align; cu.align_y = 'CENTER'
     cu.bevel_depth = min(depth * 0.3, size * 0.02); cu.bevel_resolution = 1
+    if res: cu.resolution_u = res; cu.bevel_depth = 0
     ob = bpy.data.objects.new(name, cu)
     link(ob)
     ob.location = at; ob.rotation_euler = rot

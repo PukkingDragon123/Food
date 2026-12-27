@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 export const manager = new THREE.LoadingManager();
 const gltf = new GLTFLoader(manager);
+gltf.setMeshoptDecoder(MeshoptDecoder);
 const hdr = new HDRLoader(manager);
 const tex = new THREE.TextureLoader(manager);
 const cache = new Map();

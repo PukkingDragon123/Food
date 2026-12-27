@@ -5,7 +5,7 @@ import { write, pen, paper, tick, INK, PENCIL, RED } from '../ui/sheet.js';
 export const ORDERS = [
   { want: 'dorayaki', text: ['A dorayaki, please.', 'Round. Beans inside.', 'I will know.'], pay: 400, ask: 'I would like a dorayaki.', thanks: 'Round. Beans inside. You can stay.' },
   { want: 'bear', text: ['Biscuits.', 'With faces, so that I am', 'not eating alone.'], pay: 300, ask: 'Biscuits next. The ones that look at you.', thanks: 'We had a long talk. Now they are gone.' },
-  { want: 'honey', text: ['Something with honey.', 'I have a cough.', '(I do not have a cough.)'], pay: 500, ask: 'Something with honey. For my cough.', thanks: 'The cough is better. It may come back on Thursday.' },
+  { want: 'honey', text: ['Something with honey.', 'The market is behind the', 'shoe cupboard. Mind your head.'], pay: 500, ask: 'Something with honey. For my cough.', thanks: 'The cough is better. It may come back on Thursday.' },
   { want: 'tart', text: ['Strawberries, on a tart.', 'Do not eat them on the way.', 'I count.'], pay: 500, ask: 'A strawberry tart. I count the strawberries.', thanks: 'All there. I counted twice.' },
   { want: 'puff', text: ['Cream puffs.', 'Fill them until they', 'look worried.'], pay: 600, ask: 'Cream puffs. Fill them until they look worried.', thanks: 'Very worried. Very good.' },
   { want: 'lemon', text: ['Something cold, with', 'a lemon around it.', 'It is not even summer.'], pay: 600, ask: 'Something cold, in a lemon.', thanks: 'My teeth hurt. Another.' },
