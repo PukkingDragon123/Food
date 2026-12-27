@@ -137,7 +137,7 @@ export class WhiskRing {
     if (ok) { this.turn += Math.abs(vel); if (this.turn > 6.283) { this.turn -= 6.283; this._combo(this.combo + 1); } } else if (this.lost > 0.6 && this.combo) { this._combo(0); this.turn = 0; }
     const deg = (x) => x * 180 / Math.PI; this.dial.setZones([{ kind: 'best', a: deg(this.a) - w / 2, w }]); const rr = R_MID * this.mpp, hp = this.ov.project(new THREE.Vector3(this.c.x + Math.sin(me) * rr, this.c.y + this.y, this.c.z - Math.cos(me) * rr)); this.heart.style.transform = `translate(${hp.x.toFixed(1)}px, ${hp.y.toFixed(1)}px) scale(${ok ? 1.12 + Math.sin(this.a * 6) * 0.06 : 0.86})`; this.heart.classList.toggle('lost', !ok);
     this.dial.lay(new THREE.Vector3(this.c.x, this.c.y + this.y, this.c.z), this.mpp, this.engine.camera);
-    this.pot?.stir(dx / (this.rim * 0.87), dz / (this.rim * 0.87), holding, p, dt);
+    this.pot?.stir(dx / (this.rim * 0.92), dz / (this.rim * 0.92), holding, p, dt);
     return 1 + 0.9 * this.sync;
   }
   _combo(n) {

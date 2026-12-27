@@ -107,7 +107,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, speed: isWhisk ? 4.6 : 3.4, frames, wsk: isWhisk });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new THREE.Vector3(0, 0.03, 0)), size: 46 });
   const loop = s.audio.loop(sound === 'whisk' ? 'whisk' : 'spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let flung = 0, done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
+  let weave = 0, mixed = 0, flung = 0, done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
   const prevTip = tip.clone();
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -116,8 +116,8 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       const plane = s.input.planeHit(UP, new THREE.Vector3(0, surf, 0));
       if (plane) {
         const d = plane.clone().sub(C); d.y = 0;
-        const R = 0.072;
-        if (d.length() > R) d.setLength(R);
+        // the hand goes round on the dial, the tool goes round in the food: a circle on the amber sweeps through all of it, in and out
+        weave += dt * (holding ? 1.5 : 0); const m = d.length(); if (m > 1e-4) d.setLength(Math.min(0.062, m * 0.44 + (holding ? 0.014 * Math.sin(weave) * Math.min(1, m / 0.06) : 0)));
         tipTarget.set(C.x + d.x, holding ? surf - 0.006 : surf + 0.03, C.z + d.z);
       }
       const k = 1 - Math.exp(-dt * (holding ? 16 : 9));
@@ -149,11 +149,13 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
         if (first) { first = false; onFirst?.(); }
         const L = s.bowl.toLocal(tip), D = acc.clone().transformDirection(s.bowl.vol.mesh.matrixWorld.clone().invert()).multiplyScalar(acc.length() * 1.35);
         s.bowl.stroke(L, D, { mix: mix * (0.7 + Math.min(0.8, speed * 2)), puff, toward, towardK, flourKeep, r, flow });
+        const p = Math.min(1, done / travel); if (p - mixed > 0.05) { s.bowl.blend(p - mixed, { toward, flourKeep }); mixed = p; }
         acc.set(0, 0, 0);
       }
       if (done >= travel) { off(); res(); }
     });
   });
+  if (mixed < 1) s.bowl.blend(1 - mixed, { toward, flourKeep });
   loop.stop(0.3); h.remove(); g.remove();
   const how = ring.finish(); s.game.profile.stat('whisked'); if (how === 'best') s.game.profile.stat('whisk_perfect');
   await arc(tool, home, { dur: 0.9, height: 0.15, squash: 0 });
@@ -226,7 +228,7 @@ export async function phaseCream(s) {
   s.state.sugar = await pourInto(s, 'Sugar', 40, { kind: 'sugar' });
   // cream
   s.say('Now cream it. Pale and fluffy, not just mixed.', 'ふんわり白っぽくなるまで混ぜて');
-  await stir(s, 'Whisk', { frames: 'butter', travel: 1.6, mix: 0.32, puff: 0.00006, toward: [251, 239, 206], towardK: 0.05, r: 0.02 });
+  await stir(s, 'Whisk', { frames: 'butter', travel: 1.6, mix: 0.36, puff: 0.00006, toward: [251, 239, 206], towardK: 0.05, r: 0.024, flow: 1.0 });
   s.say('See how it lightened? That is air. Air is flavour.', '白っぽくなった。空気がおいしさ');
   s.game.profile.stat('creamed');
 }

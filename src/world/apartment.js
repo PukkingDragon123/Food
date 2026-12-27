@@ -392,6 +392,9 @@ export class Apartment {
       this.hoodGlow = THREE.MathUtils.lerp(this.hoodGlow || 0, this.hood ? 1 : 0, 1 - Math.exp(-dt * 7));
       app.position.copy(B(1.95, 2.72, 1.70)); app.color.setHex(0xffdcae); app.distance = 1.9; app.decay = 1.6; app.intensity = 1.5 * this.hoodGlow;
       const lens = this.nodes.Hood_LightLens; if (lens?.isMesh) { if (!lens.userData.own) { lens.userData.own = true; lens.material = lens.material.clone(); } lens.material.emissive?.setRGB(1, 0.80, 0.55); lens.material.emissiveIntensity = 3.2 * this.hoodGlow; }
+    } else if (this.work || this.workGlow > 0.004) {                 // a warm light over the bowl, so what is in it looks like food
+      this.workGlow = THREE.MathUtils.lerp(this.workGlow || 0, this.work ? 1 : 0, 1 - Math.exp(-dt * 4)); const at = this.work?.(); if (at) app.position.copy(at);
+      app.color.setHex(0xffe2ba); app.distance = 1.0; app.decay = 1.4; app.intensity = 0.42 * this.workGlow;
     } else app.intensity = 0;
     // lamp: faint living flicker of the bulb filament
     if (this.lamp) this.pendant.intensity = this.pendantBase * (1 + Math.sin(this.time * 31.0) * 0.004 + Math.sin(this.time * 2.3) * 0.006);

@@ -186,7 +186,7 @@ button { all: unset; cursor: none; }
 .meter { zoom: var(--k); position: absolute; left: 50%; bottom: 26px; translate: -50% 0; display: flex; align-items: center; transition: translate .5s var(--soft), opacity .3s; filter: drop-shadow(0 8px 8px rgba(24, 12, 5, .42)); }
 .meter.off { translate: -50% 180px; opacity: 0; }
 .pot3 { zoom: var(--k); position: absolute; right: 44px; bottom: 58px; width: 250px; height: 250px; transition: translate .5s var(--soft), opacity .3s; } .pot3.off { translate: 0 90px; opacity: 0; }
-.pot3 canvas { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; } .pot3 .cap { position: absolute; left: 50%; bottom: -38px; translate: -50% 0; white-space: nowrap; }
+.pot3 canvas { position: absolute; left: -25%; top: -25%; width: 150%; height: 150%; } .pot3 .cap { position: absolute; left: 50%; bottom: -44px; translate: -50% 0; white-space: nowrap; padding: 17px 25px 18px; }
 .pot3 .combo { position: absolute; left: -26px; top: -14px; font: 400 58px/1 var(--big); color: var(--brass); } .pot3 .combo.hit { animation: thud .3s; }
 .qte .goo { position: absolute; left: 50%; top: 50%; width: 366px; height: 366px; margin: -183px; } .qte .art.icon.side { width: 178px; height: 178px; margin: 0; left: 62%; top: -5%; }
 .meter .bowl { position: relative; width: 132px; height: 132px; margin-right: -24px; z-index: 2; } .meter .bowl i { position: absolute; inset: 0; background: center / contain no-repeat; transition: opacity .6s; }

@@ -24,7 +24,6 @@ const TIPS = [
 /** The chase as poses over time: { roll: [{x, y, r, f}], run: [...], puffs: [[t, x, y]] }, positions in log units. */
 function choreograph(T, fps) {
   const n = Math.round(T * fps), dt = 1 / fps, roll = [], run = [], puffs = [], ease = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const mush = (x, h) => (x > 58 && x < 178 ? h * Math.sin((x - 58) / 120 * Math.PI) : 0), leaf = (x, h) => (x > 1006 && x < 1110 ? h * Math.sin((x - 1006) / 104 * Math.PI) : 0);
   const off = (x) => (x > W - 46 ? -((x - W + 46) ** 2) * 0.030 : x < 34 ? -((34 - x) ** 2) * 0.030 : 0);          // on from below on the left, off over the end on the right
   let x = -70, v = 0, spin = 0, hop = 0, X = -86, V = 0, ph = 0, state = 'run', since = 0;
   for (let i = 0; i <= n; i++) {
@@ -32,13 +31,13 @@ function choreograph(T, fps) {
     // the one who rolls: away, looks back when there is a thud, rocks with laughter, away again
     const wait = ease(3.75, 4.25, t) * (1 - ease(5.35, 5.8, t)), want = t < 0.05 ? 0 : 205 * (1 - wait) * (1 + 0.45 * ease(5.6, 6.5, t)); v += (want - v) * 0.16;
     const rock = wait * Math.sin((t - 4.1) * 13) * 7; x += v * dt; spin += v * dt; hop += dt * (v / 95);
-    const y = Math.abs(Math.sin(hop * Math.PI)) * (9 + 13 * Math.abs(Math.sin(hop * 0.61))) * Math.min(1, v / 90) + mush(x, 46) + leaf(x, 40) + off(x) + wait * Math.abs(Math.sin((t - 4.1) * 13)) * 5;
+    const y = Math.abs(Math.sin(hop * Math.PI)) * (9 + 13 * Math.abs(Math.sin(hop * 0.61))) * Math.min(1, v / 90) + off(x) + wait * Math.abs(Math.sin((t - 4.1) * 13)) * 5;
     roll.push({ x: x + rock, y, r: 0, f: Math.floor(((spin + rock) / 290) * 16 + 1600) % 16, s: y < 3 ? 1 : 0 });
     // the one who runs: trips on nothing at all, sits a moment, then goes for it
     since += dt; if (state === 'run' && t > 3.45 && t < 3.6) { state = 'trip'; since = 0; } else if (state === 'trip' && since > 0.42) { state = 'sit'; since = 0; puffs.push([t, X + 6]); } else if (state === 'sit' && since > 1.15) { state = 'up'; since = 0; puffs.push([t, X - 20]); }
     const go = t < 0.95 ? 0 : state === 'sit' ? 0 : state === 'trip' ? 250 : state === 'up' ? 300 : 196; V += (go - V) * (state === 'sit' ? 0.32 : 0.14); X += V * dt; ph += V * dt / 13.5;
     const trip = state === 'trip' ? Math.sin(Math.min(1, since / 0.42) * Math.PI) * 34 : 0, jolt = state === 'sit' ? Math.exp(-since * 7) * Math.abs(Math.sin(since * 22)) * 10 : 0;
-    run.push({ x: X, y: mush(X, 52) + leaf(X, 46) + off(X) + trip + jolt, r: state === 'sit' ? Math.sin(since * 5.2) * 5 * Math.exp(-since * 0.7) : state === 'up' ? 5 : 0, f: state === 'trip' ? 10 : state === 'sit' ? 11 : Math.floor(ph) % 10, s: 1 });
+    run.push({ x: X, y: off(X) + trip + jolt, r: state === 'sit' ? Math.sin(since * 5.2) * 5 * Math.exp(-since * 0.7) : state === 'up' ? 5 : 0, f: state === 'trip' ? 10 : state === 'sit' ? 11 : Math.floor(ph) % 10, s: 1 });
   }
   return { roll, run, puffs, n };
 }

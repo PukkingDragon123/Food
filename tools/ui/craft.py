@@ -1,5 +1,5 @@
 """The interface as real objects, like a sweet shop's best tansu chest: honey-coloured hinoki with fat soft edges, cream birch, gold corner
-fittings with studs, turquoise lacquer, bright glazes, a plum blossom here and there. Every piece is a height field with its own colour, roughness and metal per point, taken
+fittings with studs, turquoise lacquer, bright glazes. Every piece is a height field with its own colour, roughness and metal per point, taken
 from scanned woods and glazes; Blender (tools/blender/build_ui.py) meshes it, lights it with a real room and photographs it.
     python3 tools/ui/craft.py [name ...]   ->  assets_src/ui/<name>.npz
 """
@@ -62,11 +62,6 @@ class Piece:
     def whittle(self, m, a=1.5, cell=24, seed=0):
         """the flats a knife leaves: shallow facets that meet in soft ridges"""
         n = np.abs(noise(self.s, cell, self.seed + 81 + seed)) + 0.6 * np.abs(noise(self.s, cell * 0.55, self.seed + 82 + seed)); self.z = (self.z + (n * a - a * 0.4) * m).astype(f32); return self
-    def leaf(self, x, y, L, ang, w=0.42, tone=1.0, up=5.0):
-        """one small green leaf, a rib down the middle, lying on whatever is there"""
-        u, v = (self.X - x) * np.cos(ang) + (self.Y - y) * np.sin(ang), -(self.X - x) * np.sin(ang) + (self.Y - y) * np.cos(ang); t = np.clip(u / L, 0, 1); hw = L * w * np.sin(np.pi * t ** 0.78) ** 0.9; m = np.where((u > 0) & (u < L), hw - np.abs(v), -9).astype(f32)
-        rib = np.exp(-(v / 0.8) ** 2); vein = np.exp(-(((np.abs(v) * 0.9 - u + 500) % (L / 6) - L / 12) / 0.7) ** 2) * 0.5; n = noise(self.s, 9, self.seed + 91); c = mixc((0.085, 0.165, 0.035), (0.265, 0.360, 0.085), np.clip(0.45 + 0.45 * n + 0.5 * np.abs(v) / (hw + 1), 0, 1)) * tone * (1 + 0.55 * rib + 0.22 * vein)[..., None]
-        g = ndi.gaussian_filter(np.where(self.d > 0, self.z, 0), 2 * self.g); self.d = np.maximum(self.d, m); return self.lay(m, (c, 0.55, 0.0, 0.0, 0.1), g + up + round_(m, L * 0.16, L * 0.10) - 1.2 * rib - 0.5 * vein + 2.5 * np.sin(np.pi * t))
     def pawprint(self, x, y, r):
         """a round of maple with a paw cut into it"""
         q = np.hypot(self.X - x, self.Y - y); g = ndi.gaussian_filter(self.z, 3)[int(y * self.g), int(x * self.g)]; self.z = np.where(q < r + 1.8, np.minimum(self.z, g - 2.0), self.z); self.col = np.where(((q >= r) & (q < r + 1.8))[..., None], self.col * 0.4, self.col); self.lay(r - q, self.brass(0.96), g + 0.6 + round_(r - q, r * 0.55, r * 0.26))
@@ -99,17 +94,6 @@ class Piece:
         u, v = (self.X - x0) * sx, (self.Y - y0) * sy; q = np.hypot(u, v); a = np.arctan2(v, u); lob = R * (0.90 + 0.13 * np.abs(np.cos(a * 3 + np.pi / 2 * 0)) ** 0.7); m = np.minimum(lob - q, self.d - 0.9); g = self.z.copy(); flat = ndi.gaussian_filter(np.where(self.d > 0, g, 0), 1.2 * self.g)
         ln = np.exp(-((m - R * 0.13) / 0.75) ** 2); c = self.gold(1.0, 0.27); self.lay(m, (c[0] * (1 - 0.30 * ln)[..., None], c[1], 1.0, c[3], 1.1), flat + up * 0.55 + round_(m, 2.2, up) - 0.7 * ln)
         return self.studs([(x0 + sx * R * f * np.cos(t), y0 + sy * R * f * np.sin(t)) for f, t in ((0.60, np.pi / 4),)], R * 0.13, 0.2)
-    def blossom(self, x, y, r, a0=0.3, rgb=(0.92, 0.36, 0.40), up=4.0):
-        """a plum blossom in glazed clay: five round petals, a gold heart"""
-        X, Y = self.X - x, self.Y - y; q = np.hypot(X, Y); g = ndi.gaussian_filter(np.where(self.d > 0, self.z, 0), 2 * self.g); m = np.full(self.s, -9.0, f32); dome = np.zeros(self.s, f32)
-        for k in range(5):
-            t = a0 + k * 2 * np.pi / 5; e = r * 0.46 - np.hypot(X - np.cos(t) * r * 0.56, Y - np.sin(t) * r * 0.56); dome = np.maximum(dome, round_(e, r * 0.40, r * 0.30)); m = np.maximum(m, e)
-        m = np.maximum(m, r * 0.42 - q); self.d = np.maximum(self.d, m); t = np.clip(q / r, 0, 1); c = mixc(np.asarray(rgb, f32) * np.array([0.92, 0.55, 0.60]), np.minimum(1, np.asarray(rgb, f32) * np.array([1.05, 1.55, 1.50])), sm(t, 0.12, 0.95)); self.lay(m, (c, 0.34, 0.0, 0.0, 0.1), g + up + dome + 0.12 * r)
-        h = r * 0.25 - q; self.lay(h, self.gold(1.08, 0.26), g + up + 0.30 * r + round_(h, r * 0.2, r * 0.16))
-        for k in range(5): t = a0 + (k + 0.5) * 2 * np.pi / 5; e = r * 0.075 - np.hypot(X - np.cos(t) * r * 0.40, Y - np.sin(t) * r * 0.40); self.lay(e, self.gold(1.1, 0.26), g + up + 0.30 * r + round_(e, 1.2, 1.0))
-        return self
-    def iron(self, tone=1.0):
-        n = noise(self.s, 9, self.seed + 21); r = sm(noise(self.s, 22, self.seed + 22), 0.1, 0.6); return mixc((0.030 * tone, 0.027 * tone, 0.026 * tone), (0.085, 0.040, 0.020), r * 0.6), 0.62 + 0.1 * n, 0.25, n * 0.5 + noise(self.s, 3, self.seed + 23) * 0.35, 0.9
     def enamel(self, rgb, rough=0.30):
         """milk paint on wood: matt, a little uneven, the grain still there under it"""
         n = noise(self.s, 40, self.seed + 31); w = self.maple(0.2 + self.seed % 7 * 0.1, 520); g = w[0] @ np.array([0.3, 0.5, 0.2], f32); g = g / g.mean(); st = ndi.gaussian_filter(np.random.default_rng(self.seed + 34).normal(size=self.s).astype(f32), (0.7 * self.g, 9 * self.g)); st /= st.std() + 1e-6
@@ -167,12 +151,11 @@ def tray(name, w, h, g, fw=33, flour=True, corners=True, bed=True):
     m = np.abs(np.minimum(X, w - X) - np.minimum(Y, h - Y)); cut = (1 - sm(m, 0.4, 1.7)) * (d < fw) * (np.minimum(X, w - X) < fw + 20); p.z -= 1.1 * cut; p.col *= (1 - 0.6 * cut)[..., None]
     p.lay(inn + 3.4, p.brass(0.95), 12.8 + round_(np.minimum(inn + 3.4, 1.4 - inn), 2.4, 1.9))             # the fillet
     p.lay(inn, p.maple(), 8.6 + 0 * inn)
-    n = sm(noise(p.s, 70, 91), 0.25, 0.8); p.col = np.where((inn > 0)[..., None], p.col * (1 - 0.10 * n - 0.20 * (1 - sm(inn, 0, 26)))[..., None], p.col)
+    n = sm(noise(p.s, 70, 91), 0.25, 0.8); p.col = np.where((inn > 0)[..., None], p.col * (1.10 - 0.07 * n - 0.16 * (1 - sm(inn, 0, 26)))[..., None], p.col)
     p.whittle((d > 0) * (1 - sm(d, fw - 12, fw - 5)), 2.2, 30)
     if corners:
         ln = np.minimum(d - 11.6, 16.6 - d); p.lay(ln, p.lacquer((0.030, 0.330, 0.360)), 21.5 + round_(ln, 1.6, 0.9)); p.studs([(x, y) for x in np.linspace(w * 0.12, w * 0.88, 9) for y in (24, h - 24)] + [(x, y) for y in np.linspace(h * 0.18, h * 0.82, 5) for x in (24, w - 24)], 2.7)
         for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(3 if sx > 0 else w - 3, 3 if sy > 0 else h - 3, sx, sy, 74, 2.8)
-        p.leaf(66, 72, 26, 0.75, up=3); p.blossom(58, 60, 19, 0.2, up=5); p.blossom(84, 47, 11, 0.9, (0.97, 0.62, 0.62), up=5)
     if flour: p.flour(sm(inn, 4, 30) * (1 - sm(np.minimum(np.hypot(X, h - Y), np.hypot(w - X, Y)), 60, 300)), 0.55)
     return p
 
@@ -197,7 +180,8 @@ def note():
     fold = np.exp(-(fx / 0.8) ** 2) + np.exp(-(fy / 0.8) ** 2); c = c * (1 - 0.13 * fold)[..., None]; c = c * (1 + 0.05 * np.exp(-((fx - 2) / 1.4) ** 2) + 0.05 * np.exp(-((fy - 2) / 1.4) ** 2))[..., None]
     lift = 1.8 + 11 * np.exp(-(((w - X) ** 2 + (h - Y) ** 2) / 95 ** 2)) + 7 * np.exp(-((X ** 2 + (h - Y) ** 2) / 80 ** 2)) + 3.0 * np.exp(-np.abs(fx) / 46) + 2.6 * np.exp(-np.abs(fy) / 40) + noise(p.s, 80, 19) * 1.6
     p.lay(d, (c, 0.93, 0.0, f1 * 0.05 + f2 * 0.05 + noise(p.s, 9, 20) * 0.10, 0.0), lift)
-    p.blossom(382, 224, 17, 0.35, up=1.0); p.blossom(357, 238, 10, 1.0, (0.98, 0.66, 0.64), up=1.0); p.leaf(366, 220, 24, 3.55, up=0.6); p.save()
+    a = 0.10; U, V = (X - 376) * np.cos(a) + (Y - 226) * np.sin(a), -(X - 376) * np.sin(a) + (Y - 226) * np.cos(a); q = 14 - np.maximum(np.maximum(np.abs(U), np.abs(V)), np.hypot(U, V) * 0.80); g = text('菓', 25, KAISEI, w, h, cx=376, cy=226)      # her seal: one red stamp
+    p.print_(np.minimum(q, -g - 0.2), (0.760, 0.070, 0.040), 0.2, 0.75); p.save()
 
 def peg():
     """a wooden clothes peg with a steel spring"""
@@ -224,12 +208,9 @@ def frames():
     p.lay(inn + 2.6, p.gold(1.0, 0.26), 10.4 + round_(np.minimum(inn + 2.6, 1.2 - inn), 1.9, 1.9)); ln = np.minimum(d - 6.0, 9.6 - d); p.lay(ln, p.lacquer((0.030, 0.330, 0.360)), 17.0 + round_(ln, 1.2, 0.8)); p.lay(inn, FLAT(p), 7 + 0 * inn)
     b0 = inn - 0.8
     for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(12 if sx > 0 else w - 12, 12 if sy > 0 else h - 12, sx, sy, 40, 2.4)
-    b0 = np.where(p.z > 12, -9, b0); 
-    for x, y, L, a in ((22, 25, 34, 1.46), (20, 23, 46, 0.04)): p.leaf(x, y, L, a, 0.36, 0.82 if L < 40 else 1.05); b0 = np.where(p.d > d + 0.5, -9, b0)
-    p.blossom(31, 31, 17, 0.25, up=3.0); p.blossom(52, 25, 10, 1.0, (0.98, 0.66, 0.64), up=2.0); p.save(np.where(p.z > 12, -9, b0))
+    p.save(np.where(p.z > 12, -9, b0))
     w, h = 300, 92; p = Piece('hint', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; n = p.maple(0.6); burn = 1 - sm(d + noise(p.s, 9, 7) * 1.2, 1.5, 7); a = p.walnut(False, 0.52, 420); p.lay(d, a, round_(d, 8, 14)); p.whittle((d > 0) * (d < 10), 1.1, 16); gl = np.minimum(d - 7.6, 10.6 - d); p.lay(gl, p.gold(1.0, 0.26), 11.2 + round_(gl, 1.4, 1.6)); p.lay(d - 10.2, FLAT(p), 9.5 + 0 * d); q0 = d - 10.6
-    for sx, sy in ((-1, 1), (1, -1), (-1, -1)): p.fitting(9 if sx > 0 else w - 9, 9 if sy > 0 else h - 9, sx, sy, 24, 1.8)
-    p.leaf(24, 24, 26, 0.10, 0.36, 1.25, 2.6); p.leaf(22, 26, 22, 1.45, 0.38, 1.05, 2.2); p.blossom(22, 22, 13, 0.25, up=2.6)
+    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(9 if sx > 0 else w - 9, 9 if sy > 0 else h - 9, sx, sy, 24, 1.8)
     p.save(np.where(p.z > 11, -9, q0))
     p = Piece('hint_cocoa', w, h); d = rrect(w, h, 10, 24) + noise(p.s, 40, 6) * 0.7; p.d = d; p.lay(d, p.walnut(False, 0.33, 420), round_(d, 7, 13)); p.whittle((d > 0) * (d < 9), 1.0, 16); gl = np.minimum(d - 6.4, 9.6 - d); p.lay(gl, p.gold(1.02, 0.24), 11.4 + round_(gl, 1.5, 1.8)); p.lay(d - 9.2, FLAT(p), 9.0 + 0 * d); q0 = d - 9.8
     for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)): p.fitting(9 if sx > 0 else w - 9, 9 if sy > 0 else h - 9, sx, sy, 25, 1.9)
@@ -247,18 +228,15 @@ def medal(name, rgb):
     p.lay(q, g, 10 + round_(q, 4, 2.2) - 4.2 * sm(q, 3, 28)); k = 12 if name != 'chip_now' else 20; p.studs([(w / 2 + 51.2 * np.cos(t), h / 2 + 51.2 * np.sin(t)) for t in np.arange(k) * 2 * np.pi / k], 2.5); p.save()
 
 def tick():
-    """a finished step: a gold blossom with a white check fired into it"""
-    w = h = 90; p = Piece('tick', w, h, 3.0); m = np.full(p.s, -9.0, f32)
-    for k in range(5): t = -np.pi / 2 + k * 2 * np.pi / 5; m = np.maximum(m, 19 - np.hypot(p.X - 45 - np.cos(t) * 20, p.Y - 46 - np.sin(t) * 20))
-    m = np.maximum(m, 24 - np.hypot(p.X - 45, p.Y - 46)); p.d = m; p.lay(m, p.gold(1.04, 0.25), round_(m, 5, 10)); q = m - 4.6; p.lay(q, p.enamel((0.230, 0.520, 0.110), 0.25), 9.6 + round_(q, 3, 2.0))
+    """a finished step: a milled gold medal with a white check fired into it"""
+    w = h = 90; p = Piece('tick', w, h, 3.0); d, a, x, y = circle(w, h, 38); m = d + 0.9 * np.cos(a * 28) * (1 - sm(d, 2, 6)); p.d = m; p.lay(m, p.gold(1.04, 0.25), round_(m, 5, 10)); q = m - 4.6; p.lay(q, p.enamel((0.230, 0.520, 0.110), 0.25), 9.6 + round_(q, 3, 2.0))
     d = raster(w, h, lambda dr, s, im: (dr.line([(29 * s, 46 * s), (41 * s, 58 * s), (62 * s, 33 * s)], fill=255, width=int(9 * s), joint='curve'), [dr.ellipse([(x - 4.5) * s, (y - 4.5) * s, (x + 4.5) * s, (y + 4.5) * s], fill=255) for x, y in ((29, 46), (41, 58), (62, 33))])); p.lay(d, (np.asarray((0.98, 0.94, 0.84), f32), 0.35, 0.0, 0.0, 0.1), 12 + round_(d, 4, 4.5)); p.save()
 
-def star(name, iron=False):
-    """a cast star with ten facets"""
-    w = h = 120; p = Piece(name, w, h); a = -np.pi / 2 + np.arange(10) * np.pi / 5; r = np.where(np.arange(10) % 2, 23.5, 53); P = [(60 + r_ * np.cos(t), 63 + r_ * np.sin(t)) for r_, t in zip(r, a)]
-    d = raster(w, h, lambda dr, s, im: dr.polygon([(x * s, y * s) for x, y in P], fill=255)) + 2.2; ang = np.arctan2(p.Y - 63, p.X - 60) + np.pi / 2; k = np.abs(((ang / (2 * np.pi) * 5) % 1) - 0.5) * 2            # 1 along a point, 0 in the notch
-    rad = np.hypot(p.X - 60, p.Y - 63); edge = 23.5 * 53 * np.sin(np.pi / 5) / (53 * np.sin(np.pi / 5 * k) + 23.5 * np.sin(np.pi / 5 * (1 - k)) + 1e-6); z = 5 + 21 * np.clip(1 - rad / (edge + 2), 0, 1)
-    p.d = d; z = np.minimum(z, round_(d, 2.6, 7) + 22 * np.clip(1 - rad / (edge + 2), 0, 1)); p.lay(d, p.iron(1.3) if iron else p.gold(1.06, 0.30), ndi.gaussian_filter(z, 0.45 * p.g)); p.save()
+def star(name='star'):
+    """a fat star of honey candy with a caramel edge, gold round the foot"""
+    w = h = 120; p = Piece(name, w, h); a = -np.pi / 2 + np.arange(10) * np.pi / 5; r = np.where(np.arange(10) % 2, 27, 47); P = [(60 + r_ * np.cos(t), 63 + r_ * np.sin(t)) for r_, t in zip(r, a)]
+    d = raster(w, h, lambda dr, s, im: dr.polygon([(x * s, y * s) for x, y in P], fill=255)); d = ndi.gaussian_filter(d, 3.6 * p.g) + 8.5; p.d = d; p.lay(d, p.gold(1.06, 0.26), round_(d, 5, 9)); q = d - 3.6; t = np.clip(q / 15, 0, 1)
+    c = mixc((0.900, 0.300, 0.020), (1.000, 0.690, 0.090), sm(t, 0.0, 0.55)); p.lay(q, (c, 0.15, 0.0, 0.0, 0.0), 7 + round_(q, 20, 21)); p.save()
 
 def rounds():
     medal('chip', KOHIKI); medal('chip_now', RED); medal('chip_done', CELADON); medal('chip_honey', HONEYG); medal('chip_ink', AQUA); tick()
@@ -313,31 +291,29 @@ def paper(p, q, dip, seed=3):
     but = sm(noise(p.s, 15, seed + 50) + 0.4 * noise(p.s, 4, seed + 51), 0.72, 1.05); c = np.asarray((0.900, 0.700, 0.420), f32) * (1 + 0.08 * z + 0.05 * noise(p.s, 70, seed + 52) + 0.03 * noise(p.s, 1.2, seed + 53))[..., None]; c = mixc(c, np.asarray((0.760, 0.500, 0.220), f32), but * 0.45)
     p.lay(q, (c * (0.60 + 0.40 * sm(q, 0, 7))[..., None], 0.62 - 0.20 * but, 0.0, z * 1.5, 0.15), dip - round_(q, 10, 7))
 
+def hoops(p, d, xs, r, z):
+    """turquoise bands round the wood, a gold wire on either side"""
+    for x in xs:
+        q = np.minimum(r - np.abs(p.X - x), d); p.lay(q, p.lacquer((0.020, 0.400, 0.420)), p.z + 1.6 + round_(r - np.abs(p.X - x), 3, 1.6))
+        for e in (-1, 1): g = np.minimum(1.7 - np.abs(p.X - x - e * r), d); p.lay(g, p.gold(1.03, 0.24), p.z + 1.2 + round_(g, 1.7, 1.8))
+
 def bar():
-    """a hollowed branch, bark left on, pale sapwood round the cut, lined with baking paper: the cookies lie in it (ui/row.js)"""
-    w, h = 480, 96; p = Piece('bar', w, h); d0 = rrect(w, h, 8, 38); d = d0 + noise(p.s, 34, 3) * 1.6 + noise(p.s, 9, 4) * 0.7 + 1.2; p.d = d
-    p.lay(d, bark(p), round_(d, 9, 17)); q = d0 - 6.5 + noise(p.s, 26, 8) * 0.5; p.lay(q, p.brass(1.02), 15.5 + round_(q, 3, 3) - 4 * sm(q, 3, 6)); paper(p, d0 - 11.5, 11)
-    p.leaf(450, 25, 25, -0.62, up=3); p.leaf(449, 24, 20, -1.75, up=3.6); p.save()
+    """a planed hinoki trough with lacquered hoops, lined with baking paper: the cookies lie in it (ui/row.js)"""
+    w, h = 480, 96; p = Piece('bar', w, h); d0 = rrect(w, h, 8, 38); d = d0 + noise(p.s, 34, 3) * 0.7 + 1.2; p.d = d
+    p.lay(d, p.walnut(False, 0.4, 480), round_(d, 9, 17)); p.whittle((d > 0) * (d < 9), 1.3, 18); hoops(p, d, (30, w - 30), 7, 15); q = d0 - 8.0; p.lay(np.minimum(q, 3.6 - q), p.gold(1.02, 0.24), 15.5 + round_(np.minimum(q, 3.6 - q), 1.8, 2.4)); paper(p, d0 - 11.5, 11)
+    p.save()
 
 def log():
-    """the loading log: a fallen branch hollowed like a trough, sapwood round the cut, sawn ends, mushrooms and a sprig"""
-    w, h = 1180, 230; p = Piece('log', w, h, 1.7); X, Y = p.X, p.Y; cy = 126; hw = 69 + noise(p.s, 190, 3)[int(120 * p.g)][None, :] * 7 + noise(p.s, 44, 4)[int(120 * p.g)][None, :] * 2.6; cc = cy + noise(p.s, 240, 5)[int(60 * p.g)][None, :] * 4
-    v = (Y - cc) / hw; bul = 15 * np.sqrt(np.clip(1 - v ** 2, 0, 1)); d = np.minimum((1 - np.abs(v)) * hw + noise(p.s, 9, 6) * 1.6, np.minimum(X - 56, w - 44 + bul - X)); p.d = d
-    p.lay(d, bark(p, size=300), 44 * np.sqrt(np.clip(1 - v ** 2 * 0.98, 0, 1)) - 14)
+    """the loading log: a planed hinoki log hollowed like a trough, sawn at the near end, three lacquered hoops"""
+    w, h = 1180, 230; p = Piece('log', w, h, 1.7); X, Y = p.X, p.Y; cy = 126; hw = 69 + noise(p.s, 190, 3)[int(120 * p.g)][None, :] * 3.0; cc = cy + noise(p.s, 240, 5)[int(60 * p.g)][None, :] * 4
+    v = (Y - cc) / hw; bul = 15 * np.sqrt(np.clip(1 - v ** 2, 0, 1)); d = np.minimum((1 - np.abs(v)) * hw + noise(p.s, 30, 6) * 0.5, np.minimum(X - 56, w - 44 + bul - X)); p.d = d
+    p.lay(d, p.walnut(False, 0.2, 760), 44 * np.sqrt(np.clip(1 - v ** 2 * 0.98, 0, 1)) - 14)
+    p.whittle((d > 0) * (d < 60), 1.2, 34); hoops(p, d, (108, w - 78), 11, 0)
     # the near end was sawn: its face, rings and a crack, inside a collar of bark
-    u, t = (X - 56) / 21, (Y - cc) / (hw - 0.5); rr = np.hypot(u, t); col = (1 - rr) * 21; b = bark(p, size=200); p.d = np.maximum(p.d, col); p.lay(col, b, 26 + round_(col, 3, 4)); n = noise(p.s, 14, 9) * 0.05 + noise(p.s, 30, 10) * 0.06; ring = 0.5 + 0.5 * np.cos((rr + n) * 40); m = p.brass(0.95); q = col - 2.6
+    u, t = (X - 56) / 21, (Y - cc) / (hw - 0.5); rr = np.hypot(u, t); col = (1 - rr) * 21; b = bark(p, size=200); p.d = np.maximum(p.d, col); p.lay(col, p.walnut(True, 0.5, 300), 26 + round_(col, 3, 4)); n = noise(p.s, 14, 9) * 0.05 + noise(p.s, 30, 10) * 0.06; ring = 0.5 + 0.5 * np.cos((rr + n) * 40); m = p.brass(0.95); q = col - 2.6
     ck = np.exp(-((t - 0.25 * u - 0.05) / 0.018) ** 2) * (u > 0.05) * (rr < 0.8); p.lay(q, (m[0] * (0.66 + 0.30 * ring - 0.5 * ck)[..., None] * np.array([1.0, 0.86, 0.70], f32) * (1 - 0.35 * sm(rr, 0.78, 0.92))[..., None], 0.72, 0.0, ring * 0.35 - ck * 1.5, 0.4), 28 + 0 * q)
     e = noise(p.s, 40, 11) * 2.2 + noise(p.s, 12, 12) * 0.8; g0 = np.minimum(w / 2 - 118 - np.abs(X - w / 2), 0); r_ = 46 - np.hypot(np.maximum(np.abs(X - w / 2) - (w / 2 - 158), 0), Y - cy); q = r_ + e; p.lay(q, p.brass(1.03), 33 + round_(q, 4, 4) - 5 * sm(q, 5, 10)); p.whittle((q > 0) * (q < 11), 1.2, 16, 5)
     paper(p, r_ - 8.5, 26, 7)
-    # moss along the top, mushrooms on the left shoulder, a sprig on the right
-    mo = 8.5 - np.abs(Y - (cc - hw + 6 + noise(p.s, 30, 13) * 3)) + noise(p.s, 24, 14) * 6 + noise(p.s, 4, 15) * 2.4 - 6 * (1 - sm(noise(p.s, 130, 16), -0.05, 0.5)); mo = np.minimum(mo, d + 3); p.d = np.maximum(p.d, mo); t = np.clip(0.5 + 0.5 * noise(p.s, 3.2, 17), 0, 1); p.lay(mo, (mixc((0.090, 0.135, 0.022), (0.315, 0.370, 0.075), t), 0.95, 0.0, t * 2.4, 0.1), 24 + round_(mo, 6, 8))
-    for x, y, s_ in ((118, 58, 1.0), (146, 66, 0.68), (92, 70, 0.6)):
-        st = np.minimum(5.2 * s_ + 0.05 * (Y - y) - np.abs(X - x), np.minimum(Y - y, y + 26 * s_ - Y)); p.d = np.maximum(p.d, st); p.lay(st, (np.asarray((0.80, 0.68, 0.48), f32), 0.7, 0.0, 0.0, 0.0), 34 + round_(st, 5, 7)); u, t_ = (X - x) / (20 * s_), (Y - y - 2) / (16 * s_); cap = np.where(Y < y + 5 * s_ + 1.5 * np.sin(X * 0.4), (1 - np.hypot(u, t_)) * 16 * s_, -9)
-        dots = np.zeros(p.s, f32)
-        for dx, dy, dr in ((-8, -5, 2.6), (3, -8, 3.0), (10, -2, 2.2), (-1, 0, 1.9), (-14, 1, 1.7)): dots = np.maximum(dots, cov(dr * s_ - np.hypot(X - x - dx * s_, (Y - y - dy * s_) * 1.15)))
-        p.d = np.maximum(p.d, cap); c = mixc((0.620, 0.130, 0.045), (0.330, 0.040, 0.020), sm(np.hypot(u, t_), 0.2, 1.0)); p.lay(cap, (mixc(c, (0.93, 0.83, 0.66), dots), 0.42, 0.0, dots * 1.0, 0.0), 40 + round_(cap, 14 * s_, 15 * s_))
-    tw = np.minimum(3.4 - np.abs(X - (w - 128) - (58 - Y) * 0.34), np.minimum(Y - 26, 66 - Y)); p.d = np.maximum(p.d, tw); p.lay(tw, bark(p, size=120), 34 + round_(tw, 3, 5))
-    for x, y, L, a in ((w - 117, 30, 40, -0.55), (w - 119, 32, 33, -2.35), (w - 122, 46, 30, 0.05)): p.leaf(x, y, L, a, up=8, w=0.36)
     p.save()
 
 def guides():
@@ -423,7 +399,7 @@ def card():
     q = d - 13; p.lay(q, p.enamel((0.97, 0.93, 0.83), 0.30), 13.5 + round_(q, 4, 2.5)); n = noise(p.s, 24, 5) * 0.8; dens = 0.62 + 0.38 * noise(p.s, 16, 6); ink = np.asarray((0.020, 0.300, 0.340), f32); m = cov(1.7 + n - np.abs(q - 7)) * np.clip(dens + 0.25, 0.35, 1); p.col = p.col * (1 - m[..., None]) + ink * (1.25 - 0.4 * dens)[..., None] * m[..., None]; p.save()
 
 SET = {'title': title, 'glyphs2': glyphs2, 'btn_berry': lambda: button('btn_berry', 520, 128, RED), 'btn_honey': lambda: button('btn_honey', 520, 128, AMBER, 1), 'btn_matcha': lambda: button('btn_matcha', 520, 128, MOSS, 2), 'btn_blue': lambda: button('btn_blue', 520, 128, INDIGO, 3), 'btn_small': lambda: button('btn_small', 280, 104, RED, 4),
-       'board': lambda: tray('board', 1000, 610, 1.6).save(), 'board_r': lambda: tray('board_r', 640, 600, 1.6).save(), 'card': card, 'note': note, 'peg': peg, 'line': line, 'rail': rail, 'frames': frames, 'beds': beds, 'rounds': rounds, 'dial': dial, 'pot': pot, 'bar': bar, 'log': log, 'guides': guides, 'pick': pick, 'back': back, 'glyphs': glyphs,
+       'board': lambda: tray('board', 1000, 610, 1.6).save(), 'board_r': lambda: tray('board_r', 640, 600, 1.6).save(), 'card': card, 'note': note, 'peg': peg, 'line': line, 'rail': rail, 'frames': frames, 'beds': beds, 'rounds': rounds, 'dial': dial, 'pot': pot, 'star': star, 'bar': bar, 'log': log, 'guides': guides, 'pick': pick, 'back': back, 'glyphs': glyphs,
        'words': lambda: [word(*a) for a in (('w_perfect', 'Perfect!', 104, AMBER), ('w_nice', 'Nice!', 100, MOSS), ('w_oops', 'Oops!', 100, RED), ('w_ready', 'Ready?', 96, CREAM), ('w_done', 'Done!', 100, AMBER), ('w_soft', 'Too soft', 88, INDIGO), ('w_unlock', 'New skill!', 96, AMBER))]}
 if __name__ == '__main__':
     for k in (sys.argv[1:] or SET): SET[k]()

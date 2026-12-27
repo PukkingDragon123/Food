@@ -164,7 +164,7 @@ export class CookieSession {
     if (start > 0) this.showSteps();
     for (let i = start; i < this.phases.length; i++) {
       const ph = this.phases[i];
-      this.phase = ph; this.game.apartment.hood = ph === 'choux' || ph === 'griddle';        // somebody cooks: the lamp over the stove goes on
+      this.phase = ph; this.game.apartment.hood = ph === 'choux' || ph === 'griddle'; this.game.apartment.work = ['cream', 'egg', 'flour', 'sugar', 'honey', 'batter', 'mix', 'whip'].includes(ph) ? () => this.bowl.center().add(new THREE.Vector3(-0.10, 0.40, 0.10)) : null;        // somebody cooks: the lamp over the stove goes on
       this.note(['plate', 'photo', 'eat'].includes(ph) && this.lastStep ? this.lastStep : NOTES[this.recipe][ph]);
       window.__phase = ph;
       this.ov.keepClear([]);

@@ -117,6 +117,11 @@ export class Bowl {
       ...(o.flow ? [{ op: 'avalanche', bowl: BOWL, wet: true, tan: o.flow, passes: 6, rate: 0.12 }, { op: 'contain', ...BOWL }] : [])]);
   }
 
+  /** All of it comes together a little, wherever the tool is: `part` of the whole job (0..1), so when the work is done it is mixed, on any machine. */
+  blend(part, { toward, flourKeep = 0.9 } = {}) {
+    return this.ops([{ op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }]);
+  }
+
   /** Batter left alone finds its level: slowly, a few visible steps. */
   async level(tan = 0.05, steps = 8) {
     for (let i = 0; i < steps; i++) { await this.ops([{ op: 'smooth', c: [HALF, 0.03, HALF], r: 0.1, s: 0.3 }, { op: 'avalanche', bowl: BOWL, wet: true, clear: true, tan, passes: 14, rate: 0.2 }, { op: 'contain', ...BOWL }]); await new Promise((r) => setTimeout(r, 40)); }
