@@ -117,4 +117,4 @@ export class Brood {
   dispose() { this.gone = true; for (const b of this.kids.values()) this.bye(b); this.kids.clear(); this.fx?.dispose(); this.group.removeFromParent(); }
 }
 /** Waits until they can be drawn. */
-export const broodReady = () => shapes();
+export const broodReady = () => shapes(), broodThings = () => shapes().then((k) => k.things);

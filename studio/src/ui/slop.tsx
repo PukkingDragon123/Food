@@ -1,0 +1,11 @@
+import '../slop.css'; import type { ReactNode } from 'react'; import { call, go, toast } from '../store'; import { Ink, Quiet, Tag, cx } from './kit'; import { verdict, type Slop } from '../../shared/slop';
+const WORD = { good: 'No slop', near: 'Nearly', slop: 'Slop' };
+/** The rubber stamp of the slop check. */
+export const Stamp = ({ l }: { l: Slop[] }) => { const v = verdict(l); return <span className={cx('slopstamp', v)}>{WORD[v]}</span>; };
+/** What gives a text or a film away, each with the exact words or seconds and one way on. The check runs here and costs nothing. */
+export function SlopList({ list, film, onFix, onGo, after, quiet }: { list: Slop[]; film?: boolean; onFix?: () => void; onGo?: (s: Slop) => void; after?: () => void; quiet?: ReactNode }) {
+  const v = verdict(list), self = list.filter((s) => s.by === 'self').length, okay = (s: Slop) => go(async () => { await call('slop.ok', { bit: film && !s.id.startsWith('card:') ? s.id : s.bit }); toast('good', film ? 'It stays as it is. He will not bring it up again.' : 'Noted, that is how you talk.'); after?.(); });
+  return <section className={cx('slop', v)}><header><Stamp l={list} /><p>{v === 'good' ? film ? 'It looks like somebody made it.' : 'It sounds like a person.' : v === 'near' ? 'Good enough to go out. These are small.' : film ? 'It looks like nobody made it. This is why:' : 'It reads as if a machine wrote it. This is why:'}</p>{onFix && self > 0 && <Tag icon="spark" onClick={onFix}>{self === 1 ? 'Mend one, free' : `Mend ${self}, free`}</Tag>}{!self && quiet}</header>
+    {list.length > 0 && <ul>{list.map((s, i) => <li key={s.id + i} className={cx(s.weight >= 1.5 && 'hard')}><b>{s.id === 'dash' ? 'Long dash' : s.id === 'stars' ? 'Chatbot marks' : s.bit}</b><span>{s.why}</span><div>{s.go === 'voice' && onGo && <Quiet icon="mic" onClick={() => onGo(s)}>Say something</Quiet>}{s.go === 'voice' && onGo && <Quiet icon="spark" onClick={() => onGo({ ...s, go: 'host' })}>Put Clawd in</Quiet>}{s.go === 'screen' && onGo && <Quiet icon="film" onClick={() => onGo(s)}>Record the game</Quiet>}{s.at !== undefined && onGo && <Quiet icon="right" onClick={() => onGo(s)}>Show me</Quiet>}<Quiet onClick={() => okay(s)}>{film ? 'I want it like this' : 'That is how I talk'}</Quiet></div></li>)}</ul>}</section>;
+}
+void Ink;

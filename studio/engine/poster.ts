@@ -1,4 +1,4 @@
-import fs from 'node:fs'; import path from 'node:path'; import { id, now, type DB } from './db'; import type { Desk } from './desk'; import { LATE, NOON, WAYS, wayInfo, type Going, type Way, type WayKind } from '../shared/ways'; import { checkPost, letters, outlet, type Post } from '../shared/desk'; import { dateOf, here, moment, timeOf } from '../shared/when';
+import { verdict } from '../shared/slop'; import fs from 'node:fs'; import path from 'node:path'; import { id, now, type DB } from './db'; import type { Desk } from './desk'; import { LATE, NOON, WAYS, wayInfo, type Going, type Way, type WayKind } from '../shared/ways'; import { checkPost, letters, outlet, type Post } from '../shared/desk'; import { dateOf, here, moment, timeOf } from '../shared/when';
 export interface PosterDeps { db: DB; desk: Desk; emit: (c: string, p: any) => void; /** Makes a picture small enough to be taken. Only the window's side can draw. */ shrink?: (a: { file: string; most: number }) => Promise<string>; net?: typeof fetch; clock?: () => number; zone?: string }
 /** `again`: it surely did not arrive. `unsure`: nobody can say whether it did. `bad`: the key or the place is no longer good. */
 class No extends Error { constructor(text: string, public how: 'failed' | 'again' | 'unsure' | 'bad' = 'failed', public wait = 0) { super(text); } }
@@ -73,7 +73,7 @@ export class Poster {
       if (used.has(w.id) || t - w.last < 60e3) continue; used.add(w.id); const ok = await this.send(p.id).then((r) => r, () => null); if (ok) this.d.emit('notify', { projectId: p.projectId, title: `Posted on ${o.name}`, text: p.title || p.text.slice(0, 90), room: 'desk' }); if (this.shut) return;
     } } finally { this.ticking = false; } }
   /** A repeated task wrote these. They go out by themselves only where the owner allowed exactly that. */
-  settle(ids: string[]) { let n = 0; for (const k of ids) { const p = this.d.desk.post(k), w = this.pick(p.channel, p.projectId); if (w?.auto && !w.bad && p.day) { this.d.desk.ready(k, true); n++; } } return n; }
+  settle(ids: string[]) { let n = 0; for (const k of ids) { const p = this.d.desk.post(k), w = this.pick(p.channel, p.projectId); if (w?.auto && !w.bad && p.day && verdict(this.d.desk.slopOf(p)) !== 'slop') { this.d.desk.ready(k, true); n++; } } return n; }
   waiting() { return this.d.desk.posts().filter((p) => p.state === 'ready' && p.day && (!p.going || p.going.state === 'again')).length; }
   view() { const l = this.d.desk.posts(), t = this.now(); return { ways: this.ways(), info: WAYS, next: l.filter((p) => p.state === 'ready' && p.day && !p.going).map((p) => ({ id: p.id, at: this.due(p) })).filter((x) => x.at > t).sort((a, b) => a.at - b.at)[0] || null, today: dateOf(t, this.zone) }; }
   api() { return { ways: () => this.view(), 'way.set': (a: any) => this.set(a), 'way.drop': (a: any) => this.drop(a.id), _way: (a: any) => this.connect(a), 'post.send': (a: any) => this.send(a.id) }; }
