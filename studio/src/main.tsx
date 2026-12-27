@@ -9,7 +9,7 @@ import { Setup } from './rooms/shop';
 import { Home, addFolder } from './rooms/home';
 import { Market, RankUp } from './rooms/market';
 import { AssetRoom } from './rooms/assets'; import { LibraryRoom } from './rooms/library'; import { FilesRoom } from './rooms/inspect'; import { SkillsRoom } from './rooms/skills';
-import { CreateRoom } from './rooms/create';
+import { CreateRoom } from './rooms/create'; import { StageRoom } from './rooms/stage'; import { chooseFilms } from './desk/postit';
 import { PlaybookRoom } from './rooms/playbook';
 import { SellRoom } from './rooms/sell'; import { DeskRoom } from './rooms/desk';
 import { Bench } from './rooms/bench';
@@ -44,8 +44,10 @@ const acts = () => [ { id: 'door', label: 'Magic door', sub: 'Choose where home 
   { id: 'rescue', label: 'Carry on work from another Claude window', sub: 'What ran out of usage or was left half-way', icon: 'play', go: () => set({ dialog: { kind: 'rescue' } }) },
   { id: 'account', label: 'Add an account or key', icon: 'plus', go: () => set({ dialog: { kind: 'account' } }) },
   { id: 'add', label: 'Add a project folder', icon: 'folder', go: addFolder },
+  { id: 'accounts', label: 'Link social accounts', sub: 'TikTok, Instagram, YouTube and nine more', icon: 'key', go: () => { set({ found: { accounts: true } as any }); enter('stage'); } },
   { id: 'found', label: 'Look for projects on this computer', icon: 'search', go: () => set({ dialog: { kind: 'found' } }) },
   { id: 'split', label: S.split ? 'One sheet at a time' : 'Workbench and brainstorm side by side', icon: 'split', off: !S.pid, go: () => { if (!['bench', 'muse'].includes(S.room)) enter('bench'); flip('split'); } },
+  { id: 'post', label: 'Post a film', sub: 'To every place at once', icon: 'send', go: async () => { const f = await chooseFilms(); if (f.length) { set({ found: { post: f } as any }); enter('stage'); } } },
   { id: 'dress', label: "Open Clawd's wardrobe", icon: 'eye', go: () => { enter('market'); set({ found: 'goods' }); } },
   { id: 'goals', label: 'Goals and rank', sub: 'What earns mon', icon: 'flag', go: () => { enter('market'); set({ found: 'goals' }); } },
   { id: 'keys', label: 'Shortcuts', icon: 'why', go: () => set({ dialog: { kind: 'keys' } }) },
@@ -71,7 +73,7 @@ function App() {
   const badge = use((s) => s.settings?.icon), worn = use((s) => s.settings?.wear); useEffect(() => { if (setup && badge) void import('./ui/icon').then((m) => m.wearIcon()); }, [setup, badge, worn]); useEffect(() => { host('icon.now').then((u) => u && set({ logo: u })).catch(() => {}); }, []);
   const list = useMemo(() => (pal ? acts() : []), [pal]);
   if (!ready) return eng.up ? null : <div className="broken"><div className="blank"><Pose n="sad" /><h2>The engine did not start</h2><p>{eng.detail || 'It stopped before it could answer.'}</p><Tag icon="refresh" onClick={() => location.reload()}>Try again</Tag></div></div>;
-  const bench = ['bench', 'muse'].includes(room), view = !setup ? <Setup /> : room === 'shop' ? <Home /> : room === 'bench' ? <Bench key="dev" role="dev" /> : room === 'muse' ? <Bench key="creative" role="creative" /> : room === 'board' ? <BoardRoom key={pid} /> : room === 'floor' ? <FloorRoom /> : room === 'maker' ? <MakerRoom key={pid} /> : room === 'library' ? <LibraryRoom /> : room === 'files' ? <FilesRoom /> : room === 'skills' ? <SkillsRoom /> : room === 'assets' ? <AssetRoom /> : room === 'create' ? <CreateRoom /> : room === 'playbook' ? <PlaybookRoom /> : room === 'sell' ? <SellRoom /> : room === 'desk' ? <DeskRoom /> : room === 'market' ? <Market /> : room === 'refs' ? <RefRoom /> : room === 'memory' ? <MemoryRoom /> : room === 'book' ? <BookRoom key={pid} /> : room === 'crew' ? <CrewRoom /> : room === 'tools' ? <ToolsRoom /> : room === 'duet' ? <DuetRoom /> : room === 'spending' ? <SpendRoom /> : <SettingsRoom />;
+  const bench = ['bench', 'muse'].includes(room), view = !setup ? <Setup /> : room === 'shop' ? <Home /> : room === 'bench' ? <Bench key="dev" role="dev" /> : room === 'muse' ? <Bench key="creative" role="creative" /> : room === 'board' ? <BoardRoom key={pid} /> : room === 'floor' ? <FloorRoom /> : room === 'maker' ? <MakerRoom key={pid} /> : room === 'library' ? <LibraryRoom /> : room === 'files' ? <FilesRoom /> : room === 'skills' ? <SkillsRoom /> : room === 'assets' ? <AssetRoom /> : room === 'create' ? <CreateRoom /> : room === 'stage' ? <StageRoom /> : room === 'playbook' ? <PlaybookRoom /> : room === 'sell' ? <SellRoom /> : room === 'desk' ? <DeskRoom /> : room === 'market' ? <Market /> : room === 'refs' ? <RefRoom /> : room === 'memory' ? <MemoryRoom /> : room === 'book' ? <BookRoom key={pid} /> : room === 'crew' ? <CrewRoom /> : room === 'tools' ? <ToolsRoom /> : room === 'duet' ? <DuetRoom /> : room === 'spending' ? <SpendRoom /> : <SettingsRoom />;
   return <div className={cx('app', !setup && 'first', `in-${room}`, setup && placeOf(room) && 'placed')}><Place setup={!!setup} /><Bar />{setup && <Rail />}<Strip /><div className="stage" key={bench ? 'bench' : room}><Safe k={room + pid}>{view}</Safe></div>{dlg?.kind === 'rank' && <RankUp p={dlg.p} close={() => set({ dialog: null })} />}
     {!eng.up && <div className="enginedown"><i className="ring" /><span>{eng.again ? 'The engine stopped and is starting again. Nothing is lost.' : 'The engine keeps stopping.'}</span>{!eng.again && <><Tag onClick={() => host('restart')}>Start it</Tag>{eng.detail && <details><summary>What it said</summary><pre>{eng.detail}</pre></details>}</>}</div>}
     <Opening /><Toasts /><Dialogs />{pal && <Palette acts={list} />}{w && <img key={w.id} className="cheer" src={ui(`w_${w.key}`)} alt="" />}</div>;
