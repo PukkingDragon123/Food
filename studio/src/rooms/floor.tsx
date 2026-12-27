@@ -3,6 +3,8 @@ import { Ink, Menu, Meter, Plate, Quiet, Seg, Tag, Toggle, Tray, Word, cx, pic, 
 /** All games at once: each has its own lane, where you see what is being built, answer, and say what comes next. */
 export const useFloor = () => useLoad<FloorView>(() => call('floor'), [], ['jobs', 'turn', 'submits', 'projects', 'floor']);
 const WORK = ['starting', 'running', 'paused', 'waiting'], POSE: Record<string, any> = { researching: 'search', thinking: 'think', waiting: 'hello', testing: 'read', error: 'oops', retrying: 'oops' };
+/** The cards keep their places while the studio is open, however often you change games. */
+const places: string[] = [], inPlace = (l: Lane[]) => { for (const x of l) if (!places.includes(x.projectId)) places.push(x.projectId); return [...l].sort((a, b) => places.indexOf(a.projectId) - places.indexOf(b.projectId)); };
 const again = () => set((s) => ({ tick: { ...s.tick, floor: (s.tick.floor || 0) + 1 } }));
 
 function LaneCard({ l, p }: { l: Lane; p: Project }) {
@@ -25,7 +27,7 @@ function LaneCard({ l, p }: { l: Lane; p: Project }) {
 }
 
 export function FloorRoom() {
-  const [v, , err] = useFloor(), ps = use((s) => s.projects), asks = use((s) => s.asks), today = use((s) => s.today), [see, setSee] = useState<'all' | 'work' | 'you'>('all'), most = use((s) => s.settings.atOnce), lanes = v?.lanes || [], work = lanes.filter((l) => l.sessions.length || l.line), mine = lanes.filter((l) => l.review.length || asks.some((a) => a.projectId === l.projectId)), on = lanes.filter((l) => l.sessions.length), paused = on.length > 0 && on.every((l) => l.sessions.every((x) => x.status === 'paused')), show = see === 'work' ? work : see === 'you' ? mine : lanes, some = lanes.filter((l) => l.queued > 0 && !l.queue && !l.sessions.length);
+  const [v, , err] = useFloor(), ps = use((s) => s.projects), asks = use((s) => s.asks), today = use((s) => s.today), [see, setSee] = useState<'all' | 'work' | 'you'>('all'), most = use((s) => s.settings.atOnce), lanes = inPlace(v?.lanes || []), work = lanes.filter((l) => l.sessions.length || l.line), mine = lanes.filter((l) => l.review.length || asks.some((a) => a.projectId === l.projectId)), on = lanes.filter((l) => l.sessions.length), paused = on.length > 0 && on.every((l) => l.sessions.every((x) => x.status === 'paused')), show = see === 'work' ? work : see === 'you' ? mine : lanes, some = lanes.filter((l) => l.queued > 0 && !l.queue && !l.sessions.length);
   return <div className="room floorroom"><header className="roomhead"><h1>All games</h1>{lanes.length > 1 && <Seg value={see} onChange={setSee} options={[{ id: 'all', label: 'All', n: lanes.length }, { id: 'work', label: 'Working', n: work.length }, { id: 'you', label: 'For you', n: mine.length }]} />}<span className="gap" />
       <span className="queueword">{on.length ? `${on.length} at work, ` : ''}{usd(today)}{v?.limit ? ` of ${usd(v.limit)}` : ''} today</span>
       <Menu className="tag" width={300} value={String(most)} title="How many games the queues work on side by side" options={[1, 2, 3, 4, 5, 6].map((n) => ({ id: String(n), label: n === 1 ? 'One game at a time' : `Up to ${n} games at once`, sub: n === 1 ? 'Slowest, easiest to follow' : n === 3 ? 'A good start for most computers' : n === 6 ? 'Needs a strong computer and a clear budget' : undefined }))} onPick={(k) => { sound('tap'); setSettings({ atOnce: +k }); }}><span>{most === 1 ? 'One at a time' : `Up to ${most} at once`}</span><Ink n="down" s={11} /></Menu>
