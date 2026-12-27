@@ -162,7 +162,7 @@ button { all: unset; cursor: none; }
 .chalk { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle, rgba(238, 246, 250, .95) 10%, rgba(238, 246, 250, .35) 45%, transparent 70%); }
 
 /* what there is and what it costs: a row of words you can slide along */
-.drawer { zoom: var(--k); position: absolute; left: 50%; bottom: 18px; width: 1120px; height: 118px; padding: 38px 0 0; translate: -50% 0; pointer-events: auto; transition: translate .55s var(--soft), opacity .4s; color: #fff7e8; text-shadow: var(--air); }
+.drawer { zoom: var(--k); position: absolute; left: 50%; bottom: 62px; width: 1120px; height: 118px; padding: 38px 0 0; translate: -50% 0; pointer-events: auto; transition: translate .55s var(--soft), opacity .4s; color: #fff7e8; text-shadow: var(--air); }
 .plan.off .drawer, .drawer.low { translate: -50% 60px; opacity: 0; } .drawer.low { pointer-events: none; } .plan:not(.off) .drawer.open { translate: -50% -8px; }
 .drawer .tabs { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 34px; } .tab, .zone button { font: 400 17px/1 var(--txt); padding: 2px 0 7px; opacity: .72; transition: opacity .2s; } .tab.on, .tab:hover, .zone button.on, .zone button:hover { opacity: 1; }
 .zone { position: absolute; left: 50%; top: -34px; translate: -50% 0; display: flex; gap: 24px; transition: opacity .25s; } .zone button { font-size: 15.5px; } .zone.off { opacity: 0; } .zone.off * { pointer-events: none !important; }
