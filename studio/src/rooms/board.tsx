@@ -1,4 +1,4 @@
-import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
+import { hand } from './duet'; import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
 import { S, call, go, openConv, project, set, toast, use, useLoad } from '../store';
 import { Repeated } from '../desk/repeated'; import { JobStrip, bigJob } from './job';
 import type { Conv, Idea, Task, Tier } from '../../shared/types';
@@ -30,7 +30,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
   const act = (k: string) => {
     if (k === 'edit') set({ dialog: { kind: 'task', task: t } });
     if (k === 'top') go(() => call('task.set', { id: t.id, pos: Math.min(...(S.tasks[t.projectId]?.tasks || []).map((x) => x.pos)) - 1 }));
-    if (k === 'open') open();
+    if (k === 'open') open(); if (k === 'duet') hand(t.projectId, `${t.title}${t.body ? `. ${t.body}` : ''}`);
     if (k === 'accept') { sound('done'); go(() => call('task.accept', { id: t.id })); }
     if (k === 'remove') go(() => call('task.remove', { id: t.id }));
   };
@@ -47,7 +47,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
       {t.status === 'queued' && <Tag icon="play" onClick={() => go(() => call('task.start', { id: t.id }))}>{first ? 'Start' : 'Start now'}</Tag>}
       {(t.status === 'review' || t.status === 'failed') && <><Tag icon="check" onClick={() => act('accept')}>Accept</Tag><Quiet icon="undo" onClick={() => set({ dialog: { kind: 'back', task: t } })}>Not yet</Quiet>{t.status === 'review' && <Quiet icon="play" title="Steps to try it yourself. Free, and it earns mon" onClick={() => offerQuest(t.id)}>Playtest</Quiet>}</>}
       {(on || t.status === 'done') && t.convId && <Quiet icon="right" onClick={open}>{on ? 'Watch' : 'Look back'}</Quiet>}
-      <Menu className="round" title="More" width={220} onPick={act} options={[{ id: 'edit', label: 'Open', icon: 'eye' }, ...(t.status === 'queued' ? [{ id: 'top', label: 'Move to the front', icon: 'up' }] : []), ...(t.convId && !on ? [{ id: 'open', label: 'Its conversation', icon: 'right' }] : []), { id: 'remove', label: 'Remove', icon: 'trash', bad: true, line: true, off: on ? 'Stop the work first' : undefined }]}><Ink n="more" s={14} /></Menu>
+      <Menu className="round" title="More" width={220} onPick={act} options={[{ id: 'edit', label: 'Open', icon: 'eye' }, ...(t.status === 'queued' ? [{ id: 'top', label: 'Move to the front', icon: 'up' }] : []), ...(t.convId && !on ? [{ id: 'open', label: 'Its conversation', icon: 'right' }] : []), ...(t.status === 'queued' ? [{ id: 'duet', label: 'Give it to Duet', sub: 'Copies it and opens Claude Duet', icon: 'send' }] : []), { id: 'remove', label: 'Remove', icon: 'trash', bad: true, line: true, off: on ? 'Stop the work first' : undefined }]}><Ink n="more" s={14} /></Menu>
     </div>
   </li>;
 }

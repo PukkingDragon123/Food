@@ -1,5 +1,5 @@
 import { S, call, go, host, openProject, toast, unseat, use, useLoad } from '../store'; import type { Starter } from '../../shared/allowance'; import { addFolder, art, cover } from '../rooms/home'; import { Ink, Menu, Seal, cx, plural } from './kit'; import { sound } from './sound'; import '../opening.css';
-const AWAY = ['shop', 'market', 'settings', 'spending', 'tools'], BUSY = ['starting', 'running', 'waiting', 'paused'], to = () => (AWAY.includes(S.room) ? 'bench' as const : S.room);
+const AWAY = ['shop', 'market', 'settings', 'spending', 'tools', 'duet'], BUSY = ['starting', 'running', 'waiting', 'paused'], to = () => (AWAY.includes(S.room) ? 'bench' as const : S.room);
 export const openFiles = async (id: string) => { const r = await go(() => host('start.open', { id })); if (!r) return; for (const b of r.bad) toast('warn', b); if (r.n) toast('good', `${plural(r.n, 'file')} opened.`); };
 export const pickFiles = (id: string) => go(() => host('start.pick', { id }));
 /** Your open projects stand side by side in the beam. Each keeps its place, so going from one to the other takes no time. */
