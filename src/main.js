@@ -18,7 +18,7 @@ import { ChalkMenu } from './ui/chalk.js';
 import { Settings } from './core/settings.js';
 import { loadFoodTextures } from './food/foodTextures.js';
 import { openSky } from './sky/open.js';
-import { opening } from './world/opening.js';
+import { opening } from './story/opening.js';
 import { ready } from './sky/skills.js';
 import { decorate } from './decor/decorate.js';
 import { Life } from './play/life.js';

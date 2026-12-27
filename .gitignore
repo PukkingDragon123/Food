@@ -21,6 +21,6 @@ docs/shots/
 
 # generated relief data for the interface renders (tools/ui/cookies.py rebuilds it)
 assets_src/ui/*.npz
-assets_src/raccoon/*.npz
+assets_src/tanuki/*.npz
 assets_src/ui/out/desk.png
-assets_src/dora/pose_*.npz
+assets_src/dora/*.npz

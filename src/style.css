@@ -72,6 +72,7 @@ button { all: unset; cursor: none; }
 .sub { position: absolute; left: 0; right: 0; bottom: 0; font: 400 20px/1.36 var(--txt); opacity: 0; transition: opacity .28s; text-wrap: balance; } .sub.on { opacity: 1; }
 .do { position: absolute; left: 0; right: 0; bottom: 0; font: 400 16px/1.4 var(--txt); letter-spacing: .015em; opacity: 0; transition: opacity .35s; } .do.on { opacity: .95; }
 .do.float { left: 0; top: 0; right: auto; bottom: auto; font-size: calc(18px * var(--k)); white-space: nowrap; will-change: transform; } .do.float.quiet { opacity: .3; }
+.do.choice { font-size: calc(23px * var(--k)); padding: 10px 14px; pointer-events: auto; cursor: none; transition: opacity .35s, color .2s, scale .2s; } .do.choice.quiet { opacity: .95; } .do.choice:hover { color: #ffd27a; scale: 1.09; } .do.choice.faint { opacity: .25; }
 .where { zoom: var(--k); position: absolute; left: 34px; top: 26px; color: #fff7e8; text-shadow: 0 0 2px rgba(18, 9, 3, .85), 0 1px 4px rgba(18, 9, 3, .75), 0 2px 14px rgba(18, 9, 3, .55); opacity: 0; transition: opacity .4s; } .where.on:not(.away) { opacity: .95; } .shooting .where, #hud:has(.hold) .where { opacity: 0 !important; }
 .where b { display: block; font: 400 13.5px/1 var(--txt); opacity: .8; margin-bottom: 7px; white-space: pre; } .where span { display: block; font: 400 20px/1.2 var(--txt); animation: stepin .6s var(--soft); } @keyframes stepin { from { opacity: 0; transform: translateY(8px); } }
 .word { position: absolute; font: 400 calc(27px * var(--k))/1 var(--big); color: #fff7e8; white-space: nowrap; translate: -50% -50%; text-shadow: 0 0 2px rgba(18, 9, 3, .85), 0 1px 4px rgba(18, 9, 3, .75), 0 2px 14px rgba(18, 9, 3, .55); animation: wordup 1.5s var(--soft) both; } .word.best { color: #ffdf9a; } @keyframes wordup { 0% { opacity: 0; transform: translateY(16px); } 16% { opacity: 1; transform: none; } 62% { opacity: 1; transform: translateY(-8px); } 100% { opacity: 0; transform: translateY(-24px); } }
@@ -145,7 +146,7 @@ button { all: unset; cursor: none; }
 .sky .info .bar { position: relative; width: 300px; aspect-ratio: 480 / 96; background: url('/assets/ui/bar.webp') center / 100% 100%; } 
 .sky .info .row { display: flex; align-items: center; gap: 14px; font: 400 20px/1 var(--big); color: var(--oxide); }
 .sky .info.off { opacity: 0; transform: translateY(30px); }
-.skip { zoom: var(--k); position: absolute !important; right: 34px; bottom: 24px; pointer-events: auto; z-index: 16; }
+.skip { background: none; border: 0; padding: 8px; font: 400 17px/1 var(--txt); color: #fff7e8; text-shadow: var(--air); opacity: .7; cursor: none; zoom: var(--k); position: absolute !important; right: 34px; bottom: 24px; pointer-events: auto; z-index: 16; }
 
 /* ---------------------------------------------------------------- decorate: the floor plan on the desk */
 .plan { position: absolute; inset: 0; z-index: 15; pointer-events: none; transition: opacity .45s; } .plan.off { opacity: 0; } .plan.off * { pointer-events: none !important; }

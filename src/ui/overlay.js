@@ -40,8 +40,9 @@ export class Overlay {
 
   // ------------------------------------------------------------ help
   /** One short line of help, floating over the thing it is about (bottom centre if it is about nothing in particular); `circle` puts a soft dot on the thing itself, `arrowTo` lets the dot drift to where it goes. */
-  hint(text, { anchor, life = Infinity, arrowTo = null, circle = 0 } = {}) {
-    const el = div(anchor ? 'do float' : 'do', anchor ? this.world : this.help, `<span class="t">${text || ''}</span>`), it = { kind: 'hint', el, anchor, life, t: 0, arrowTo, circle, seen: 0 };
+  hint(text, { anchor, life = Infinity, arrowTo = null, circle = 0, choice = null, onEnter = null } = {}) {
+    const el = div(anchor ? 'do float' : 'do', anchor ? this.world : this.help, `<span class="t">${text || ''}</span>`), it = { kind: 'hint', el, anchor, life, t: 0, arrowTo, circle, seen: 0, choice };
+    if (choice) { el.classList.add('choice'); el.onpointerdown = (e) => { e.stopPropagation(); this.audio?.play('wood_tap', { vol: 0.2, rate: 1.7 }); choice(); }; el.onpointerenter = () => onEnter?.(); }        // words you can take: they stand side by side, right where they are put
     if (circle || arrowTo) it.dot = div('mark', this.world);
     this.items.add(it); this.idle = 0; return { remove: () => this._remove(it), el };
   }
@@ -68,14 +69,14 @@ export class Overlay {
 
   update(dt) {
     const I = this.input, P = I?.px; if (P) { this.idle = I.down || Math.abs(P.x - this.sx) + Math.abs(P.y - this.sy) > 2 ? 0 : this.idle + dt; this.sx = P.x; this.sy = P.y; }
-    let top = null; for (const it of this.items) if (it.kind === 'hint' && it.el.firstChild?.textContent !== '') top = it;          // the newest word of help is the only one
+    let top = null; for (const it of this.items) if (it.kind === 'hint' && !it.choice && it.el.firstChild?.textContent !== '') top = it;          // the newest word of help is the only one
     for (const it of [...this.items]) {
       it.t += dt; if (it.t > it.life) { this._remove(it); continue; }
       if (it.kind === 'note') { if (it.voice && it.beat < it.beats && it.t > it.beat * 0.11) { it.beat++; this.audio?.play(it.voice, { vol: 0.13, rate: 1.5 + Math.random() * 0.5, verb: false, bus: 'voice' }); } continue; }
       if (it.kind === 'hint') {
-        const on = it === top, a = it.anchor && on ? at(it.anchor) : null, s = a && this.project(a); it.el.classList.toggle('on', on && !(s && s.behind)); it.el.classList.toggle('quiet', !!I?.down);      // while you work it steps back
+        const on = it === top || !!it.choice, a = it.anchor && on ? at(it.anchor) : null, s = a && this.project(a); it.el.classList.toggle('on', on && !(s && s.behind)); it.el.classList.toggle('quiet', !!I?.down);      // while you work it steps back
         if (s) {
-          const k = this.k, w = it.w ||= it.el.offsetWidth / 2 + 16, X = Math.max(w, Math.min(innerWidth - w, s.x)), Y = Math.max(66 * k, Math.min(innerHeight - 118 * k, s.y - (Math.max(30, it.circle || 0) + 34) * k)) + Math.sin(it.t * 1.9) * 3 * k, q = it.at ? 1 - Math.exp(-dt * 12) : 1; it.at ||= { x: X, y: Y };
+          const k = this.k, w = it.w ||= it.el.offsetWidth / 2 + 16, X = Math.max(w, Math.min(innerWidth - w, s.x)), Y = Math.max(66 * k, Math.min(innerHeight - 118 * k, s.y - (it.choice ? 0 : Math.max(30, it.circle || 0) + 34) * k)) + Math.sin(it.t * 1.9) * 3 * k, q = it.at ? 1 - Math.exp(-dt * 12) : 1; it.at ||= { x: X, y: Y };
           it.at.x += (X - it.at.x) * q; it.at.y += (Y - it.at.y) * q; it.el.style.transform = `translate(${it.at.x.toFixed(1)}px, ${it.at.y.toFixed(1)}px) translate(-50%, -50%)`;
         }
       }
