@@ -133,13 +133,17 @@ ICONS = [('egg', 'props', 'Egg_0', (0, 12, 0)), ('butter', 'props', 'Prop_Butter
          ('strawberry', 'tart', 'Prop_FreshStrawberry', (0, 14, 20)), ('blueberry', 'tart', 'Prop_FreshBlueberries', (0, 0, 0)), ('tin', 'tart', 'Prop_TartTin', (24, 0, 0)), ('cherry', 'puff', 'Prop_Cherries', (0, 0, 0)), ('jug', 'puff', 'Prop_CreamJug', (0, 0, 30)), ('pan', 'puff', 'Prop_Pan', (18, 0, -40)), ('piping', 'puff', 'Prop_PipingBag', (0, 0, 0)),
          ('honey', 'honey', 'Prop_HoneyJar', (0, 0, 20)), ('dipper', 'honey', 'Prop_HoneyDipper', (0, 0, 40)), ('hexmold', 'honey', 'Prop_HexMold', (30, 0, 20)), ('lemon', 'lemon', 'Prop_Lemon', (0, 0, 30)), ('cheese', 'lemon', 'Prop_CreamCheese', (0, 0, 25)), ('knife', 'lemon', 'Prop_Knife', (0, 0, 40)), ('spoon', 'lemon', 'Prop_Spoon', (0, 0, 40)),
          ('mango', 'fruit', 'Prop_FreshMango', (0, 0, 20)), ('muscat', 'fruit', 'Prop_FreshMuscat', (0, 0, 0)), ('almond', 'almonds', 'Prop_Almonds', (0, 0, 0)), ('bowl', 'props', 'Prop_Bowl', (20, 0, 0)), ('whiskicon', 'props', 'Prop_Whisk', (0, 0, 40)), ('spatula', 'props', 'Prop_Spatula', (0, 0, 40)), ('pin', 'props', 'Prop_RollingPin', (0, 0, 35)),
-         ('cutter', 'props', 'Prop_CutterBear', (50, 0, 0)), ('tray', 'props', 'Prop_Tray', (28, 0, 25)), ('scale', 'props', 'Prop_Scale', (0, 0, 20)), ('plate', 'props', 'Prop_PlateRinka', (32, 0, 0)), ('basket', 'props', 'Prop_Basket', (0, 0, 20)), ('board_', 'props', 'Prop_Board', (30, 0, 20)), ('skewer', 'props', 'Prop_Skewer', (0, 0, 45))]
+         ('cutter', 'props', 'Prop_CutterBear', (50, 0, 0)), ('tray', 'props', 'Prop_Tray', (28, 0, 25)), ('scale', 'props', 'Prop_Scale', (0, 0, 20)), ('plate', 'props', 'Prop_PlateRinka', (32, 0, 0)), ('basket', 'props', 'Prop_Basket', (0, 0, 20)), ('board_', 'props', 'Prop_Board', (30, 0, 20)), ('skewer', 'props', 'Prop_Skewer', (0, 0, 45)), ('griddle', 'dora', 'Prop_Griddle', (26, 0, 20)), ('anko', 'paste', 'Prop_ShiroAn', (0, 0, 20))]
 def icons(only=None):
     rig(8)
     for name, glb, prop, rot in ICONS:
         if only and name not in only: continue
         try: obs = imported(glb, prop, 2.0, rot)
         except StopIteration: print('MISSING', prop, flush=True); continue
+        if name == 'anko':                       # the same canister with its lid off and azuki in it
+            for o in list(obs):
+                if 'Lid' in o.name: bpy.data.objects.remove(o); obs.remove(o)
+                elif 'Paste' in o.name: m = mat('AnkoIcon', (0.052, 0.012, 0.011), 0.36); o.data.materials.clear(); o.data.materials.append(m)
         bpy.context.view_layer.update(); P = [o.matrix_world @ Vector(b) for o in obs if o.type == 'MESH' for b in o.bound_box]; lo = Vector([min(p[i] for p in P) for i in range(3)]); hi = Vector([max(p[i] for p in P) for i in range(3)]); c = (lo + hi) / 2
         d = Vector((0, -10, 6.4)).normalized(); right = Vector((1, 0, 0)); up = right.cross(-d) * -1; up = Vector((0, d.z, -d.y)); sx = [(p - c).dot(right) for p in P]; sy = [(p - c).dot(up) for p in P]; span = max(max(sx) - min(sx), max(sy) - min(sy)) * 1.06; c = c + right * (max(sx) + min(sx)) / 2 + up * (max(sy) + min(sy)) / 2
         for o in [o for o in sc.objects if o.type == 'LIGHT']: o.location += c
@@ -268,7 +272,7 @@ def bakes(only=None):
     clear([g])
 
 DORA = os.path.join(U.SRC, '../dora') + '/'
-def dora_mat(face, big=1.0):
+def dora_mat(face, big=1.0, off=(0.0, 0.0), skin_='skin.png'):
     """his skin is a photographed one, the face is two dots and a line of piped chocolate (tools/ui/dora.py)"""
     m = mat('Dora', (1, 1, 1), 0.46, 0.18, radius=(0.10, 0.04, 0.015)); N, L = m.node_tree.nodes, m.node_tree.links; p = N['Principled BSDF']; new = lambda t, **k: (lambda n: [setattr(n, a, b) for a, b in k.items()] and n or n)(N.new(t))
     def math_(op, a, b=None, c=None):
@@ -288,9 +292,9 @@ def dora_mat(face, big=1.0):
         return n.outputs[2]
     at = lambda k: (lambda n: (setattr(n, 'attribute_name', k), n)[1])(N.new('ShaderNodeAttribute')); col, msk = at('Col').outputs['Color'], N.new('ShaderNodeSeparateColor'); L.new(at('Mask').outputs['Color'], msk.inputs[0]); sk, bean = msk.outputs[0], msk.outputs[1]
     tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sp.inputs[0]); uv = N.new('ShaderNodeCombineXYZ'); L.new(math_('MULTIPLY_ADD', sp.outputs[0], 0.5, 0.5), uv.inputs[0]); L.new(math_('MULTIPLY_ADD', sp.outputs[2], 0.5, 0.5), uv.inputs[1])
-    uf = N.new('ShaderNodeCombineXYZ'); L.new(math_('MULTIPLY_ADD', sp.outputs[0], 0.5 / big, 0.5), uf.inputs[0]); L.new(math_('MULTIPLY_ADD', sp.outputs[2], 0.5 / big, 0.5 + 0.0 * big), uf.inputs[1])
+    uf = N.new('ShaderNodeCombineXYZ'); L.new(math_('MULTIPLY_ADD', sp.outputs[0], 0.5 / big, 0.5 - 0.5 * off[0] / big), uf.inputs[0]); L.new(math_('MULTIPLY_ADD', sp.outputs[2], 0.5 / big, 0.5 - 0.5 * off[1] / big), uf.inputs[1])
     img = lambda f, u=uv: (lambda n: (setattr(n, 'image', bpy.data.images.load(DORA + f, check_existing=True)), setattr(n, 'extension', 'EXTEND'), setattr(n.image.colorspace_settings, 'name', 'Non-Color'), L.new(u.outputs[0], n.inputs[0]), n)[4])(N.new('ShaderNodeTexImage'))
-    skin = img('skin.png').outputs[0]; dbl = N.new('ShaderNodeVectorMath'); dbl.operation = 'SCALE'; dbl.inputs[3].default_value = 2.0; L.new(skin, dbl.inputs[0]); c = mix(sk, col, mix(1.0, col, dbl.outputs[0], 'MULTIPLY')); front = math_('LESS_THAN', sp.outputs[1], -0.1); ink = None
+    skin = img(skin_).outputs[0]; dbl = N.new('ShaderNodeVectorMath'); dbl.operation = 'SCALE'; dbl.inputs[3].default_value = 2.0; L.new(skin, dbl.inputs[0]); c = mix(sk, col, mix(1.0, col, dbl.outputs[0], 'MULTIPLY')); front = math_('LESS_THAN', sp.outputs[1], -0.1); ink = None
     lum = N.new('ShaderNodeRGBToBW'); L.new(skin, lum.inputs[0]); h = math_('MULTIPLY', lum.outputs[0], math_('MULTIPLY', sk, 0.9))
     if face:
         fs = N.new('ShaderNodeSeparateColor'); L.new(img('face.png', uf).outputs[0], fs.inputs[0]); ink, thick = math_('MULTIPLY', fs.outputs[0], front), math_('MULTIPLY', fs.outputs[1], front); smooth = math_('SUBTRACT', 1.0, ink); c = mix(math_('MULTIPLY', math_('MULTIPLY', fs.outputs[2], front), 0.55), c, mix(1.0, c, (0.42, 0.25, 0.16), 'MULTIPLY')); c = mix(ink, c, (0.082, 0.0215, 0.0062))
@@ -302,18 +306,18 @@ def dora_mat(face, big=1.0):
     ro = math_('ADD', math_('MULTIPLY_ADD', sk, -0.30, 0.74), math_('MULTIPLY', bean, -0.42)); L.new(ro if ink is None else math_('MULTIPLY', ro, math_('MULTIPLY_ADD', ink, -0.45, 1.0)), p.inputs['Roughness']); ct = math_('MULTIPLY_ADD', sk, 0.26, math_('MULTIPLY', bean, 0.4)); L.new(ct if ink is None else math_('ADD', math_('MULTIPLY', ct, smooth), math_('MULTIPLY', ink, 0.45)), p.inputs['Coat Weight']); L.new(math_('MULTIPLY', math_('SUBTRACT', 1.0, ink), 0.18), p.inputs['Subsurface Weight']) if ink is not None else None; L.new(math_('MULTIPLY_ADD', ink, -0.17, 0.30), p.inputs['Coat Roughness']) if ink else setattr(p.inputs['Coat Roughness'], 'default_value', 0.30)
     return m
 
-def dora(pose, face, big=1.0):
-    d = np.load(DORA + f'pose_{pose}.npz'); o = grid_mesh('Dora', d['P'], d['F'], d['C']); a = o.data.attributes.new('Mask', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[d['M'], np.ones(len(d['M']))].astype(np.float32).ravel()); o.data.materials.append(dora_mat(face, big)); return o
+def dora(pose, face, big=1.0, **k):
+    d = np.load(DORA + f'pose_{pose}.npz'); o = grid_mesh('Dora', d['P'], d['F'], d['C']); a = o.data.attributes.new('Mask', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[d['M'], np.ones(len(d['M']))].astype(np.float32).ravel()); o.data.materials.append(dora_mat(face, big, **k)); return o
 
 def turn(o, yaw=0, lean=0, roll=0, at=(0, 0, 0), sq=1.0):
     R = math.radians; o.rotation_euler = (Matrix.Rotation(R(yaw), 3, 'Z') @ Matrix.Rotation(R(lean), 3, 'X') @ Matrix.Rotation(R(roll), 3, 'Y')).to_euler(); o.location = at; o.scale = (2 - sq, 1, sq); bpy.context.view_layer.update()
 
 SHOTS = os.environ.get('SHOTS', '').split(',') if os.environ.get('SHOTS') else None
 def pointer():
-    """the pointer: a palm-sized dorayaki, one nub of an arm up to show you what they mean, and the rest said with how he moves"""
+    """the mouse pointer: a dorayaki cut to an arrow, the one face on it, nothing else"""
     from bpy_extras.object_utils import world_to_camera_view
-    rig(6)
-    o = dora('point', True, 1.14); turn(o, -25, 0, -5); snap('p_face', (0, -12, 1.5), 3.05, 512, look=(-0.10, 0, 0.0)); P = np.array([world_to_camera_view(sc, sc.camera, o.matrix_world @ v.co)[:2] for v in o.data.vertices if v.co.x < -0.8 and v.co.z > 0.7]); q = P[np.argmin(P[:, 0] - P[:, 1])]; print('HOT', q[0], 1 - q[1], flush=True); clear([*o.children, o])
+    rig(6); o = dora('mouse', True, 1.0, off=(-0.16, 0.13), skin_='skin2.png'); turn(o, -15, 0, 0); snap('mouse', (0, -12, 2.2), 2.5, 512, look=(0.0, 0, 0.0))
+    P = np.array([world_to_camera_view(sc, sc.camera, o.matrix_world @ v.co)[:2] for v in o.data.vertices]); q = P[np.argmin(P[:, 0] - P[:, 1])]; print('HOT', round(float(q[0]) * 100, 1), round(100 - float(q[1]) * 100, 1), flush=True)
 
 def chase():
     """the loading screen: one runs after the other, who rolls away like a wheel and finds it very funny"""

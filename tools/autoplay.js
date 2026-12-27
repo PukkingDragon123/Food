@@ -40,6 +40,15 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
       const c = s.state.cookies.find((q) => !q.busy && !q.nosed), b = c && new THREE.Box3().setFromObject(c.vol.mesh); if (c) { const m = b.getCenter(new V3());
         if (!c.domed) { await click(scr(m)); await run(1.4); } else { const e = m.clone().setZ(b.max.z - 0.0045).setY(b.min.y + (b.max.y - b.min.y) * 0.5); await path([scr(e), scr(e.clone().add(new V3(0, 0, 0.007))), scr(e.clone().add(new V3(0, 0, 0.014)))], 1.4); await run(0.5); } continue; }
     }
+    if (ph === 'griddle' && s.iron) {                                                                // a full ladle each, a flick when it is brown, lift off
+      const ir = s.iron.cakes, p = (c) => scr(c.holder.getWorldPosition(new V3()).add(new V3(0, 0.006, 0)));
+      if (ir.length < 5 && ir.at(-1)?.pouring) { await click(p(ir.at(-1)), 1.62); await run(1.2); continue; }
+      const up = ir.find((c) => !c.flipped && c.a > 0.87), off = ir.find((c) => c.flipped && !c.off && c.b > 0.45); if (up) { const q = p(up); await path([q, q.clone(), q.clone().add(new THREE.Vector2(0, -H * (tries % 2 ? 0.10 : 0.34)))], 0.55); await run(1.3); continue; } if (off) { await click(p(off)); await run(1.4); continue; }
+      await run(0.6); continue;
+    }
+    if (ph === 'anko' && /slide off/.test(txt)) { await click(new THREE.Vector2(innerWidth / 2, H / 2), 1.95); await run(1.2); continue; }
+    if (ph === 'anko' && /hold to press/.test(txt)) { await click(new THREE.Vector2(innerWidth / 2, H / 2), 0.86); await run(1.6); continue; }
+    if (ph === 'face' && s.state.marks) { const m = s.state.marks.find((x) => !x.done); if (m) { if (m.kind === 'eye') await click(scr(m.at.clone())); else await path([scr(m.a.clone()), scr(m.b.clone())], 0.9); await run(0.5); continue; } await run(0.6); continue; }
     if (ph === 'almonds' && s.state.cookies) {                                                       // stroke the back of the balder ones
       const c = [...s.state.cookies].sort((p, q) => (p.almonds?.length || 0) - (q.almonds?.length || 0))[0], b = new THREE.Box3().setFromObject(c.vol.mesh), m = b.getCenter(new V3()), bk = c.back.clone().applyQuaternion(c.vol.mesh.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize(), sd = new V3(-bk.z, 0, bk.x), R = (b.max.x - b.min.x) * 0.5;
       const at = (u, v) => scr(m.clone().setY(b.max.y - 0.002 - Math.abs(v) * 0.004).addScaledVector(bk, R * u).addScaledVector(sd, R * v)); await path(Array.from({ length: 26 }, (_, i) => at(0.12 + 0.62 * i / 25, 0.55 * Math.sin(i * 1.25))), 3); await run(0.4); continue;

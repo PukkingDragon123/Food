@@ -52,6 +52,9 @@ function arrange(s, plate, P, from) {
   } else if (s.base === 'tart') {
     spots.length = 0;
     spots.push({ x: 0.002, z: 0.0, lift: 0, tilt: 0, yaw: 0 });
+  } else if (s.recipe === 'dorayaki') {               // one lies flat, the other leans on it and looks at you
+    spots.length = 0;
+    spots.push({ x: 0.006, z: -0.024, lift: 0, tilt: 0, yaw: 0.06 }, { x: -0.004, z: 0.0235, lift: 0.0172, tilt: 0.5, yaw: -0.05 });
   } else if (s.recipe === 'lemon') {
     spots.length = 0;
     spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
@@ -122,7 +125,7 @@ export async function phasePlate(s) {
     const offs = [];
     const finish = () => { offs.forEach((f) => f()); res(); };
     for (const c of cookies) {
-      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', penguin: 'ペンギン', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', tartgrape: 'マスカットのくまタルト', tartmango: 'マンゴーひよこタルト', honey: 'はちの巣ケーキ' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
+      offs.push(k.clickable(c.holder, { label: c.shape, jp: { seal: '練り切り', penguin: 'ペンギン', lemon: 'レモンのあざらし', puff: 'あざらしシュー', tart: 'いちごのくまタルト', tartcat: 'ブルーベリーねこタルト', tartgrape: 'マスカットのくまタルト', tartmango: 'マンゴーひよこタルト', honey: 'はちの巣ケーキ', dorayaki: 'どら焼き' }[s.recipe] || 'クッキー', lift: 0.004, onClick: () => {
         const sp = spots[s.recipe === 'seal' ? (n++, cookies.indexOf(c)) : n++];      // seals on their side of the ice, penguins on theirs
         if (!sp) return;
         k.lifts.delete(c.holder);
@@ -526,7 +529,7 @@ export async function phaseEat(s) {
       const reach = Math.min(rim, Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55));
       const bc = new THREE.Vector3(ctr.x, biteY, ctr.z).addScaledVector(out, reach + r * (tall ? 0.1 : 0.42));
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
-      const soft = s.recipe === 'seal' || s.recipe === 'puff';   // bean paste, cream: a quiet bite, nothing to shatter
+      const soft = s.recipe === 'seal' || s.recipe === 'puff' || s.recipe === 'dorayaki';   // bean paste, cream: a quiet bite, nothing to shatter
       if (c.cherry?.visible) { c.cherry.visible = false; s.audio.play('squeeze', { vol: 0.3, rate: 1.6 }); if (eaten === 0) setTimeout(() => s.say('Cherry first. Always.', 'さくらんぼから。いつも'), 300); }
       if (c.extra) for (const xv of c.extra) { const wp = v.mesh.localToWorld(bc.clone()); const xl = xv.mesh.worldToLocal(wp); const xd = new THREE.Vector3(-out.x, 0, -out.z).transformDirection(v.mesh.matrixWorld).transformDirection(xv.mesh.matrixWorld.clone().invert()); xv.ops([{ op: 'bite', c: [xl.x, xl.y, xl.z], dir: [xd.x, xd.y, xd.z], r: r * 1.1 }]); }
       if (s.recipe === 'puff') setTimeout(() => s.audio.play('cookie_bite', { vol: 0.35, rate: 1.3 }), 40);
@@ -590,7 +593,7 @@ export async function phaseEat(s) {
   const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10;
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
-  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
+  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
   prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };

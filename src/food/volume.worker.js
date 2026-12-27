@@ -1100,6 +1100,45 @@ const OPS = {
    *  into a dome that spills a little over the edge; unmold: the trimmed cakes turned out, standing on their cut
    *  face, the mold floor's honeycomb relief pressed into their tops and every edge as round as the silicone's.
    *  {mode, cells:[[x,z]...], ap, level, top, rise, dome, color, seed, rs, rw, rh, amount} */
+  /** A finished dorayaki: two little cakes, brown outside, pale at the rim, bent round a pat of chunky bean paste.
+   *  {R, T: thickness of one cake, F: half the paste at the middle, top/bottom: how brown, ooze: 0..1 paste pressed out at the seam, ramp: 19 colours, 0 .. 1.8} */
+  dorayaki(v, o) {
+    const h = v.h, cx = (v.nx - 1) * h / 2, cz = (v.nz - 1) * h / 2, { R, T, F } = o, sd = o.seed ?? 3, oz = o.ooze ?? 0, ym = T + F + 0.0002, N = 26;
+    // half a cross-section, r against height above the seam: the crown, the rim tucked under, the hollow the paste sits in
+    const prof = (a, b, H) => {
+      const P = [], e = 0.0026; for (let i = 0; i <= N; i++) { const q = i / N * Math.PI / 2; P.push([R * Math.sin(q) ** a, e + (H - e) * Math.cos(q) ** b]); }
+      const M = P.length; for (let i = 1; i <= 6; i++) { const q = i / 6 * Math.PI / 2; P.push([R * (1 - 0.05 * (1 - Math.cos(q))), 0.0003 + (e - 0.0003) * (1 - Math.sin(q))]); }
+      for (let i = 1; i <= 14; i++) { const q = 0.95 * (1 - i / 14); P.push([R * q, 0.0003 + F * Math.max(0, 1 - (q / 0.93) ** 2.4)]); } P.crown = M; return P;
+    };
+    const tab = (P) => {                       // signed distance to the outline, distance to its crown alone, and how far out on the crown
+      const nr = Math.ceil((R + 0.006) / h * 2), ny = Math.ceil((T + F + 0.006) / h * 2), D = new Float32Array(nr * ny), C = new Float32Array(nr * ny), Q = new Float32Array(nr * ny), s = h / 2;
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nr; i++) {
+        const x = i * s, y = j * s - 0.003; let best = 1e9, cb = 1e9, cq = 0, inside = false;
+        for (let k = 0; k < P.length - 1; k++) {
+          const [ax, ay] = P[k], [bx, by] = P[k + 1], dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy + 1e-14), 0, 1), dd = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+          if (dd < best) best = dd; if (k < P.crown - 1 && dd < cb) { cb = dd; cq = (ax + dx * t) / R; }
+          if ((ay > y) !== (by > y) && x < ax + (y - ay) / (by - ay) * dx) inside = !inside;
+        }
+        { const y0 = P[P.length - 1][1], y1 = P[0][1]; if ((y0 > y) !== (y1 > y) && x < 0) inside = !inside; }
+        const n = j * nr + i; D[n] = inside ? -best : best; C[n] = cb; Q[n] = cq;
+      }
+      return (A, r, y) => { const fx = clamp(r / s, 0, nr - 1.001), fy = clamp((y + 0.003) / s, 0, ny - 1.001), i = fx | 0, j = fy | 0, u = fx - i, w = fy - j, n = j * nr + i, a = [D, C, Q][A]; return (a[n] * (1 - u) + a[n + 1] * u) * (1 - w) + (a[n + nr] * (1 - u) + a[n + nr + 1] * u) * w; };
+    };
+    const up = tab(prof(0.80, 0.86, T + F)), dn = tab(prof(0.60, 0.55, T + F)), ramp = o.ramp, at = (b, c) => { const f = clamp(b, 0, 1.79) * 10, i = f | 0; return ramp[i][c] + (ramp[Math.min(18, i + 1)][c] - ramp[i][c]) * (f - i); };
+    const PASTE = o.paste ?? [70, 32, 30], CRUMB = [250, 224, 146], RIM = [244, 206, 122];
+    v.each(0, 0, 0, 1, 1, 1, (n, x, y, z) => {
+      const dx = x - cx, dz = z - cz, a = Math.atan2(dz, dx), wob = 1 + 0.012 * Math.sin(a * 2 + sd) + 0.008 * Math.sin(a * 3 + sd * 1.7) + 0.004 * Math.sin(a * 7 + sd * 2.3), r = Math.hypot(dx, dz) / wob, Y = y - ym, top = Y >= 0, f = top ? up : dn, yy = Math.abs(Y);
+      const cake = Math.min(up(0, r, Y), dn(0, r, -Y)) + fbm(x * 260 + sd, y * 260, z * 260) * 0.00018;
+      // paste: fills the hollow, comes to the seam in beans, and out of it if somebody leant on the lid
+      const q = r / (R * 0.93), lump = vnoise(x * 330 + sd * 3, y * 330, z * 330), body = Math.max(yy - F * Math.max(0, 1 - q ** 2.4) - 0.0007, r - R * 0.90), run = Math.max(0, oz * (0.75 + 0.6 * vnoise(Math.cos(a) * 2.2 + sd, Math.sin(a) * 2.2, 4)));
+      const lip = Math.hypot(r - R * (0.915 + 0.075 * run), Y + run * 0.0010) - 0.0014 - 0.0030 * run - lump * (0.0009 + 0.0006 * run), paste = Math.min(body, lip), d = clamp(Math.min(cake, paste), -v.band, v.band);
+      v.d[n] = d; v.depth0[n] = clamp(Math.round(-d / h), -126, 127); if (d > h * 2) return;
+      if (paste < cake) { const k = 0.82 + 0.36 * (lump * 0.5 + 0.5); for (let c = 0; c < 3; c++) { v.col[n * 3 + c] = PASTE[c]; v.paint[n * 4 + c] = clamp(PASTE[c] * k, 0, 255); } v.paint[n * 4 + 3] = 255; v.mat[n] = 2; return; }
+      const out = f(1, r, yy), Q = f(2, r, yy), pat = fbm(x * 520 + sd, y * 520, z * 520), face = smoothstep(0.955, 0.875, Q + pat * 0.02), skin = smoothstep(0.0015, 0.0006, out), b = (top ? o.top : o.bottom) * (0.97 + pat * 0.22);
+      v.paint[n * 4 + 3] = 0; v.mat[n] = 0; for (let c = 0; c < 3; c++) { const shell = RIM[c] + (at(b, c) - RIM[c]) * face; v.col[n * 3 + c] = clamp(CRUMB[c] + (shell - CRUMB[c]) * skin, 0, 255); }
+    });
+    v.expo.fill(70); v.baked = 1;
+  },
   hexCake(v, o) {
     const h = v.h, ap = o.ap, cells = o.cells, sd = o.seed ?? 5;
     const X = (v.nx - 1) * h, Y = (v.ny - 1) * h, Z = (v.nz - 1) * h;

@@ -58,7 +58,7 @@ export class PropKit {
         if (m.name.startsWith('P_Print')) m.envMapIntensity = 0.9;
       }
     });
-    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso), this._loadFruit(aniso)]);
+    await Promise.all([this._loadAlmonds(aniso), this._loadPaste(aniso), this._loadSealPlate(aniso), this._loadLemon(aniso), this._loadPuff(aniso), this._loadTart(aniso), this._loadHoney(aniso), this._loadFruit(aniso), this._loadDora(aniso)]);
     // kitchenware gets the same hand-worn surfaces as the room: scoured steel, dulled tin, handled wood, tired plastic
     for (const o of Object.values(this.src)) o.traverse((m) => {
       if (!m.isMesh) return;
@@ -129,6 +129,13 @@ export class PropKit {
         if (o.name.startsWith('ShiroAn_')) o.name = o.name.replace('ShiroAn_', 'KuroGoma_');
       });
       this.src.KuroGoma = kg;
+      // tsubuan: the same canister, azuki boiled down with sugar. Dark, wet, reddish where it is thin
+      const an = sa.clone(true); an.name = 'Prop_Anko'; an.userData = { ...sa.userData, ingredient: 'sweet red bean paste' };
+      an.traverse((o) => {
+        if (o.isMesh && o.name.startsWith('ShiroAn_Paste')) { o.material = o.material.clone(); o.material.color.setRGB(0.27, 0.12, 0.115, THREE.SRGBColorSpace); o.material.roughness = 0.42; o.material.sheen = 0.1; o.material.clearcoat = 0.5; o.material.clearcoatRoughness = 0.28; }
+        if (o.name.startsWith('ShiroAn_')) o.name = o.name.replace('ShiroAn_', 'Anko_');
+      });
+      this.src.Anko = an;
     }
   }
 
@@ -323,6 +330,12 @@ export class PropKit {
       else if (m.name === 'MangoFlesh') { if (!done.has(m)) done.set(m, flesh(m)); o.material = done.get(m); }
       else if (/^Petal/.test(m.name)) m.side = THREE.DoubleSide;
     });
+  }
+
+  /** dora.glb (tools/blender/build_dora.py): cast-iron griddle, ladle and turner for the dorayaki. */
+  async _loadDora(aniso) {
+    const g = await loadGLTF('/assets/models/dora.glb').catch(() => null); if (!g) return;
+    g.scene.traverse((o) => { if (o.name.startsWith('Prop_')) this.src[o.name.slice(5)] = o; if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; for (const m of [o.material].flat()) for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = Math.min(8, aniso); });
   }
 
   /** honey.glb (tools/blender/build_honey.py): honey jar and dipper (Sketchfab), the seven-cell silicone honeycomb mold,

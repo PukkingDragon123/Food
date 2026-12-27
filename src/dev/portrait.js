@@ -3,7 +3,7 @@ import { thaw, bareDish } from '../food/frozen.js';
 
 /** Dev: photograph a finished dish on nothing, for its recipe biscuit. Returns linear RGBA half-float pixels as base64. */
 export async function portrait(game, data, { w = 960, h = 720, tilt = 0.72, turn = 0.35, fov = 20, pad = 1.04, bare = true, only = null, bake = null } = {}) {
-  const r = game.engine.renderer, sc = new THREE.Scene(), d = await thaw(data, game.kit || game.session.k.kit); d.rotation.y = turn; sc.add(d); if (bare) bareDish(d);
+  const r = game.engine.renderer, sc = new THREE.Scene(), d = data.isObject3D ? data : await thaw(data, game.kit || game.session.k.kit); d.rotation.y = turn; sc.add(d); if (bare) bareDish(d);
   // one piece by itself, straight, and as far into its bake as asked
   if (only !== null) { const all = []; d.traverse((o) => { if (o.isMesh && o.geometry.attributes.aExt) all.push(o); }); d.traverse((o) => { if (o.isMesh) o.visible = o === all[only]; }); const o = all[only]; if (!o) return null; o.matrix.decompose(o.position, o.quaternion, o.scale); o.quaternion.identity(); o.position.set(0, 0, 0); if (bake !== null) o.material.userData.uniforms.uBake.value *= bake; }
   d.updateMatrixWorld(true); d.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });

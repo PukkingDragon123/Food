@@ -63,7 +63,7 @@ export class Kitchen {
     if (this.kit.src.Kohaku) place('Kohaku', B(2.725, 0.405, 0.876), 0);
     // shopping basket waits by the fridge
     place('Basket', B(2.12, 2.25, 0.0), -24);
-    // ten iced biscuits on the freezer door, one per recipe
+    // eleven iced biscuits on the freezer door, one per recipe
     this.cards = new Map();
     const pin = (id, col, row) => {
       const card = makeMagnet(id); card.position.copy(B(2.475 + col * 0.165, 2.5535, 1.387 - row * 0.108)); card.rotation.z = ((id.charCodeAt(0) * 7 + id.length * 5) % 9 - 4) * 0.012;
@@ -132,6 +132,11 @@ export class Kitchen {
       const kg = place('KuroGoma', B(0.22, 2.14, 1.318), -20);
       void kg;
     }
+    // dorayaki: the griddle takes the pan's burner, ladle, turner and a square plate wait beside it, only when that card is picked
+    if (this.kit.src.Griddle && this.kit.src.Anko) {
+      place('Anko', B(2.66, 2.985, 0.785), 0); place('Griddle', B(2.06, 2.95, 1.035), 90); place('Ladle', B(2.285, 3.03, 0.85), 4); place('Turner', B(2.285, 2.86, 0.85), -3);
+      for (const n of ['Griddle', 'Ladle', 'Turner']) this.p[n].visible = false; pin('dorayaki', 0, 3);
+    }
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));
     return this;
@@ -141,7 +146,11 @@ export class Kitchen {
   layFor(recipe) {
     const { HexMold: m, HoneyDipper: d } = this.p; if (!m || !d) return;
     const on = recipe === 'honey';
-    m.position.copy(on ? B(1.29, 1.23, TABLE_Y) : B(2.77, 0.085, 0.876)); d.position.copy(on ? B(1.75, 1.30, TABLE_Y) : B(2.95, 0.075, 0.876));
+    const dora = recipe === 'dorayaki', { Pan, Griddle, Ladle, Turner } = this.p;
+    if (Griddle) { Pan.visible = !dora; for (const o of [Griddle, Ladle, Turner]) o.visible = dora; }
+    // the iron kettle lives on the other burner; for dorayaki it stands on the tray and leaves the burner to the bowl
+    const pot = this.game.apartment.nodes.SK_tetsubin; if (pot) { const h = pot.userData.home ||= pot.position.clone(); pot.position.copy(h); if (dora) pot.position.add(new THREE.Vector3(-0.72, -0.163, 0)); }
+    m.position.copy(on ? B(1.29, 1.23, TABLE_Y) : B(2.77, 0.085, 0.876)); d.position.copy(on || dora ? B(1.75, 1.30, TABLE_Y) : B(2.95, 0.075, 0.876));
   }
 
   _topOf(obj) { obj.updateWorldMatrix(true, true); return new THREE.Box3().setFromObject(obj).max.y; }

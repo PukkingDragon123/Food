@@ -80,7 +80,7 @@ function dipperInfo(dip) {
   return dip.userData.head;
 }
 
-export async function phaseHoney(s) {
+export async function phaseHoney(s, want = 45) {
   const k = s.k, jar = k.p.HoneyJar, dip = k.p.HoneyDipper, lid = jar.parts.HoneyJar_Lid;
   await s.view(bowlView(s), { duration: 1.2 });
   s.say('Honey. Lid off.', 'はちみつ。ふたをあけて');
@@ -128,7 +128,7 @@ export async function phaseHoney(s) {
   k.scene.add(stream);
   h = s.hint('hold to drizzle, move to swirl', '押したまま、まわしながら', () => hover.clone(), { offset: [40, -30] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.1 });
-  let grams = 0, pend = false, flow = 0, t = 0; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_honey', max: 78, zones: [['good', 38, 56], ['best', 43, 50], ['bad', 66, 78]], read: '0 g<small>45 g</small>' });
+  let grams = 0, pend = false, flow = 0, t = 0; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_honey', max: want * 1.73, zones: [['good', want * 0.85, want * 1.24], ['best', want * 0.95, want * 1.11], ['bad', want * 1.47, want * 1.73]], read: `0 g<small>${want} g</small>` }), step = want < 30 ? 1 : 3;
   const ndc0 = s.input.ndc.clone();
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -147,23 +147,23 @@ export async function phaseHoney(s) {
         stream.position.copy(tipW);
         stream.scale.set(0.5 + flow * 0.5, Math.max(0.01, tipW.y - surf), 0.5 + flow * 0.5);
         stream.userData.u.uT.value += dt * 0.5;
-        coat.scale.setScalar(Math.max(0.35, 1 - grams / 70));
+        coat.scale.setScalar(Math.max(0.35, 1 - grams / want * 0.64));
       }
       if (on && !pend && flow > 0.5) {
         pend = true;
         const at = s.bowl.vol.group.worldToLocal(new V3(tipW.x, C.y, tipW.z));
-        s.bowl.addLiquid('honey', 3, HONEY.slice(0, 3), new V3(at.x, 0, at.z), { density: 1.4, r: 0.012, tan: 0.16 }).then(() => { pend = false; });
-        grams += 3;
-        dial.set(grams, null, `${Math.round(grams)} g<small>45 g</small>`);
+        s.bowl.addLiquid('honey', step, HONEY.slice(0, 3), new V3(at.x, 0, at.z), { density: 1.4, r: 0.012, tan: 0.16 }).then(() => { pend = false; });
+        grams += step;
+        dial.set(grams, null, `${Math.round(grams)} g<small>${want} g</small>`);
       }
-      if (grams >= 38 && !on && flow < 0.05) { off(); res(); }
+      if (grams >= want * 0.85 && !on && flow < 0.05) { off(); res(); }
     });
   });
   loop.stop(0.3);
   h.remove();
   stream.removeFromParent();
-  dial.cheer(grams > 56 ? 'oops' : dial.read(grams)); dial.remove(900);
-  s.say(grams > 56 ? `${grams} grams. The bees are flattered.` : 'Forty-five grams. A spoonful for me later.', grams > 56 ? `${grams}g。はちもびっくり` : '45g。あとでひとさじ、わたしに');
+  dial.cheer(grams > want * 1.24 ? 'oops' : dial.read(grams)); dial.remove(900);
+  s.say(grams > want * 1.24 ? `${grams} grams. The bees are flattered.` : `${grams} grams. A spoonful for me later.`, grams > want * 1.24 ? `${grams}g。はちもびっくり` : `${grams}g。あとでひとさじ、わたしに`);
   // the dipper rests across the jar mouth
   await arc(dip, { pos: jarTop.clone().add(new V3(-0.03, 0.012, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
   coat.scale.setScalar(0.45);
@@ -174,14 +174,14 @@ export async function phaseHoney(s) {
 }
 
 // ------------------------------------------------------------------ 2. flour folded in: batter, not dough
-export async function phaseBatter(s) {
-  s.say('Cake flour. Ninety. Sift it over.', '薄力粉90g。ふるって');
+export async function phaseBatter(s, want = 90) {
+  s.say(`Cake flour. ${want === 90 ? 'Ninety' : want + ' grams'}. Sift it over.`, `薄力粉${want}g。ふるって`);
   await s.view(bowlView(s), { duration: 1 });
   const h = s.hint('flour', '薄力粉', () => s.k.world('Flour'), { circle: 40 });
   await s.click(s.k.p.Flour, 'cake flour', '薄力粉');
   h.remove();
   s.audio.play('paper_bag', { vol: 0.5 });
-  s.state.flour = await pourInto(s, 'Flour', 90, { kind: 'flour' });
+  s.state.flour = await pourInto(s, 'Flour', want, { kind: 'flour' });
   s.say('Fold. Bottom up, turn the bowl. Stop when the flour is gone.', '底からすくって、ボウルをまわして。粉が消えたらおしまい');
   await stir(s, 'Spatula', { travel: 1.5, mix: 0.42, r: 0.026, flourKeep: 0.6, toward: BATTER, towardK: 0.08, flow: 0.16, sound: 'spoon', hintText: 'hold and fold', hintJp: 'さっくり混ぜる' });
   lookFor(s.bowl.vol, { uWet: 1, uGloss: 0.45 });

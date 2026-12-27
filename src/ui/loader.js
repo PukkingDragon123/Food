@@ -14,7 +14,7 @@ const TIPS = [
   ['i_tray', 'Watch the colour, not the clock. Golden is ready.'],
   ['i_piping', 'Piping: hold to squeeze, let go on the amber.'],
   ['i_flour', 'Flour goes in last, and gently. Stir too long and it turns tough.'],
-  ['p_face', 'Dorayaki are named after a gong. “Dora” means gong.'],
+  ['i_griddle', 'Dorayaki are named after a gong. “Dora” means gong.'],
   ['i_choco', 'Chocolate melts best slowly. Too hot and it goes grainy.'],
   ['i_honey', 'Honey keeps for years. If it turns cloudy, warm it a little.'],
   ['i_scale', 'A few grams too many is not a disaster. It is a recipe of your own.'],

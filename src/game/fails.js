@@ -3,9 +3,10 @@ const SAY = {
   burnt: ['That is charcoal. With a face.', '炭だね。顔つきの'], raw: ['Raw in the middle. Very brave of us.', '中が生。勇気あるね、私たち'],
   collapsed: ['It fell. You opened the door. I said the door.', 'しぼんだ。扉、開けたでしょ'], shell: ['Crunchy. Cake should not be crunchy.', 'ジャリッ。殻、入ってるよ'],
   dry: ['Cracked like a desert. Too much flour.', '砂漠みたいにひび割れ。粉が多い'], greasy: ['They ran together. Too much butter, not enough flour.', '広がりすぎ。バターが多い'],
+  oozed: ['You leaned on it. The beans left.', '押しすぎ。あんこが逃げた'],
   splatter: ['The table ate some of it too.', 'テーブルも食べたみたい'],
 };
-const COST = { burnt: 0.35, raw: 0.5, collapsed: 0.6, shell: 0.75, dry: 0.8, greasy: 0.85, splatter: 0.95 };
+const COST = { burnt: 0.35, raw: 0.5, collapsed: 0.6, shell: 0.75, dry: 0.8, greasy: 0.85, oozed: 0.95, splatter: 0.95 };
 
 export function fault(s, key, n = 1) { const f = (s.state.faults ||= {}); f[key] = (f[key] || 0) + n; s.game.profile.stat('oops_' + key); }
 

@@ -50,7 +50,7 @@ export class Overlay {
     return { remove: () => this._remove(it), el };
   }
 
-  /** Animated motion guide: the sweet pick going through the movement along a line of brass beads. */
+  /** Animated motion guide: a bigger brass bead going through the movement along a line of small ones. */
   gesture(kind, { anchor, size = 70, life = Infinity } = {}) {
     const n = kind === 'tap' ? 0 : kind === 'circle' ? 16 : 7;
     const it = { kind: 'gesture', anchor, size, life, t: 0, type: kind, beads: Array.from({ length: n }, () => div('bead', this.world)), paw: div('guide', this.world) };

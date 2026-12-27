@@ -65,8 +65,30 @@ def body(name):
     P = P + N * ((1 - sk) * (1 - bean) * (n3 * 0.0036 + n2 * 0.0022) + sk * n2 * 0.0016)[:, None]
     np.savez(os.path.join(OUT, f'pose_{name}.npz'), P=P.astype(f32), F=F[:, ::-1].astype(np.int32), C=np.clip(C, 0, 1).astype(f32), M=np.stack([sk, bean, isl], -1).astype(f32)); print(name, len(P), flush=True)
 
+# ---- the mouse pointer: the same two cakes and beans, cut to an arrow. No limbs: he is a pointer, not a somebody. -------------------------
+TIP, WING, NOTCH, R_ = (-0.66, 0.66), (0.62, 0.13), (0.10, -0.10), 0.285
+def mouse():
+    from skimage.measure import marching_cubes
+    X, Y, Z = np.meshgrid(ax(X0, NX), ax(Y0, NY), ax(Z0, NZ), indexing='ij', sparse=True); n = 1600; W = 1.7; q = lambda p: (int((p[0] / W + 1) / 2 * n * 16), int((p[1] / W + 1) / 2 * n * 16))
+    m = np.zeros((n, n), np.uint8); cv2.fillPoly(m, [np.array([q(TIP), q(WING), q(NOTCH), q((-WING[1], -WING[0]))], np.int32)], 255, cv2.LINE_AA, 4); on = (m > 127).astype(np.uint8)
+    sd = (cv2.distanceTransform(1 - on, cv2.DIST_L2, 5) - cv2.distanceTransform(on, cv2.DIST_L2, 5)) / n * 2 * W - R_; sd = cv2.GaussianBlur(sd.astype(f32), (0, 0), 16); deep = -sd.min(); uv = [((Z[0, 0] / W + 1) / 2 * n)[None, :].repeat(NX, 0), ((X[:, 0, 0] / W + 1) / 2 * n)[:, None].repeat(NZ, 1)]
+    def cake(y0, front, seed, flip):
+        rr = np.random.default_rng(seed); th = np.arctan2(Z, X)[:, 0]; wob = sum(rr.uniform(0.004, 0.010) / math.sqrt(k) * np.sin(k * th + rr.uniform(0, 6.28)) for k in (3, 4, 5, 7, 9)); r = np.maximum(0, 1 + (ndi.map_coordinates(sd, uv, order=1, mode='nearest') + wob) / deep)[:, None]
+        y = (Y - y0) * flip - 0.085 * r ** 4; T = np.where(y < 0, front, 0.17); k = (r ** 3.0 + (np.abs(y) / T) ** 2.25) ** (1 / 2.5); return ((k - 1) * 0.36 * np.clip(0.55 + 0.45 * r, 0, 1)).astype(f32)
+    f, b = cake(-0.225, 0.37, 3, 1), cake(0.265, 0.32, 9, -1); e = ndi.map_coordinates(sd, uv, order=1, mode='nearest')[:, None]; an = np.maximum(e + 0.10, np.abs(Y - 0.02) - 0.15).astype(f32)
+    cs, _ = cv2.findContours((sd < -0.085).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE); c = max(cs, key=len)[:, 0].astype(float) / n * 2 * W - W; L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; r = np.random.default_rng(4); at = 0
+    while at < L[-1]:
+        i = np.searchsorted(L, at); g = r.uniform(0.058, 0.080); p = np.array([c[min(i, len(c) - 1)][0], 0.02 + r.uniform(-0.075, 0.075), c[min(i, len(c) - 1)][1]]); at += g * 1.15; lo = [int((p[j] - o) / H - 12) for j, o in enumerate((X0, Y0, Z0))]; sl = tuple(slice(max(0, v), v + 25) for v in lo)
+        d = np.sqrt((X[sl[0], :, :] - p[0]) ** 2 + ((Y[:, sl[1], :] - p[1]) * 1.25) ** 2 + (Z[:, :, sl[2]] - p[2]) ** 2) - g; an[sl] = smin(an[sl], d.astype(f32), 0.018)
+    d = np.minimum(smin(f, b, 0.03), an); V, F, _, _ = marching_cubes(d, 0, allow_degenerate=False); smp = lambda g: ndi.map_coordinates(g, V.T, order=1); g = ndi.gaussian_filter(d, 1.2); G = np.stack([smp(np.gradient(g, axis=i)) for i in range(3)], -1); N = G / np.maximum(np.linalg.norm(G, axis=-1, keepdims=True), 1e-6)
+    P = (V * H + [X0, Y0, Z0]).astype(f32); T = P.T; bean = np.clip((np.minimum(smp(f), smp(b)) - smp(an)) / 0.012, 0, 1); n1, n2, n3 = noise(T, 2.3, 21), noise(T, 7.5, 22), noise(T, 19, 23); face = np.where(P[:, 1] < 0.03, -N[:, 1], N[:, 1]); edge = 0.50 + 0.030 * n1 + 0.024 * n2; sk = np.clip((face - edge) / 0.085, 0, 1); sk = sk * sk * (3 - 2 * sk)
+    copper = np.array([0.600, 0.178, 0.026]) * (1 + 0.085 * n1 + 0.030 * n2)[:, None]; sponge = np.array([0.930, 0.580, 0.160]) * (1 + 0.045 * n2 + 0.040 * n3)[:, None]; C = sponge * (1 - sk[:, None]) + copper * sk[:, None]; C = C * (1 - bean[:, None]) + np.array([0.085, 0.020, 0.018]) * (1 + 0.25 * n2)[:, None] * bean[:, None]
+    P = P + N * ((1 - sk) * (1 - bean) * (n3 * 0.0036 + n2 * 0.0022) + sk * n2 * 0.0016)[:, None]
+    np.savez(os.path.join(OUT, 'pose_mouse.npz'), P=P.astype(f32), F=F[:, ::-1].astype(np.int32), C=np.clip(C, 0, 1).astype(f32), M=np.stack([sk, bean, 0 * sk], -1).astype(f32)); print('mouse', len(P), flush=True)
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True); a = sys.argv[1:] or ['faces', 'body']
     if a[0] == 'faces': faces(); a = a[1:]
+    if a and a[0] == 'mouse': mouse(); a = a[1:]
     if a and a[0] == 'body':
         for n in a[1:] or POSES: body(n)

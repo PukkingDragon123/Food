@@ -72,9 +72,15 @@ export const RECIPE_HONEY = {
     ['粉をさっくり', 'fold in the flour'], ['はちの巣型に三分の二', 'two thirds up the honeycomb mold'], ['170度で20分', 'bake 20 min at 170'],
     ['ふちで切って、角皿にひっくり返す', 'trim level, turn out onto the square plate'], ['はちみつをかけて、はちをのせる', 'honey over, bees on top']],
 };
-export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY };
+export const RECIPE_DORAYAKI = {
+  title: 'どら焼き', en: 'dorayaki', foot: '泡がひらいたら、返すとき',
+  items: [['薄力粉', 'cake flour', '60g'], ['砂糖', 'sugar', '40g'], ['たまご', 'egg', '1こ'], ['はちみつ', 'honey', '15g'], ['つぶあん', 'sweet red bean paste', '60g'], ['チョコ', 'chocolate', '少し']],
+  steps: [['砂糖とたまごを泡立てる', 'whisk the sugar and the egg'], ['はちみつを少し', 'a little honey, for the brown'], ['粉をさっくり', 'fold in the flour'],
+    ['鉄板に一杯ずつ。泡がひらいたら返す', 'a ladle each. flip when the bubbles stay open'], ['つぶあんをのせてはさむ', 'bean paste between two'], ['チョコで顔をかく', 'give it a face in chocolate']],
+};
+export const RECIPES = { bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY, dorayaki: RECIPE_DORAYAKI };
 
-export const NAMES = { bear: 'Little Bear Cookies', hedgehog: 'Hedgehog Cookies', seal: 'Seal Nerikiri', lemon: 'Lemon Seal Cake', puff: 'Seal Cream Puffs', tart: 'Strawberry Bear', tartcat: 'Blueberry Cat', tartgrape: 'Muscat Bear', tartmango: 'Mango Chick', honey: 'Honeycomb Bees' };
+export const NAMES = { bear: 'Little Bear Cookies', hedgehog: 'Hedgehog Cookies', seal: 'Seal Nerikiri', lemon: 'Lemon Seal Cake', puff: 'Seal Cream Puffs', tart: 'Strawberry Bear', tartcat: 'Blueberry Cat', tartgrape: 'Muscat Bear', tartmango: 'Mango Chick', honey: 'Honeycomb Bees', dorayaki: 'Dorayaki' };
 const QTY = { 'すこし': 'a little', '少し': 'a little', 'ひとふり': 'a dusting', 'ひとつまみ': 'a pinch', 'ひとつかみ': 'a handful', '1パック': '1 punnet' };
 /** A recipe as the board shows it: playful name, amounts anyone can read. */
 export const boardOf = (id) => { const R = RECIPES[id]; return { ...R, name: NAMES[id], items: R.items.map(([jp, en, q]) => [jp, en, QTY[q] || q.replace(/^(\d+)(こ|つぶ|個)$/, 'x$1')]) }; };
