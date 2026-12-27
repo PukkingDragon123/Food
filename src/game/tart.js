@@ -4,7 +4,7 @@ import { DoughVolume } from '../food/dough.js';
 import { boardFrame, sheetMiddle, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
-import { bagHome, bagFill, bagOver, pearl, lookFor } from './puff.js';
+import { bagHome, bagFill, bagOver, bagLean, squeezeOn, pearl, lookFor } from './puff.js';
 import { B } from '../core/assets.js';
 import { RECIPES } from './paper.js';
 
@@ -306,9 +306,28 @@ async function unmold(s, animate) {
   body.updateWorldMatrix(true, false);
   body.matrixWorld.decompose(ghost.position, ghost.quaternion, ghost.scale);
   body.visible = false;
-  const h0 = c.holder.position.y;
-  s.audio.play('tray', { vol: 0.22, rate: 1.5 });
-  await tween(0.32, (e) => { c.holder.position.y = h0 + 0.034 * e; }, ease.out);            // lift the tart clear
+  const h0 = c.holder.position.y, base = ghost.position.clone(), q0 = ghost.quaternion.clone(), at = () => c.holder.localToWorld(new V3(0, 0.02, 0));
+  // ease it up: at first it sticks and the tin comes along, then it lets go. Every bit of upward pull counts
+  const h = s.hint('hold and ease it up', '押したまま、上へ', () => c.holder.localToWorld(new V3(0.045, 0.01, 0)), { offset: [20, 10] }), g = s.ov.gesture('drag-up', { anchor: at, size: 44 });
+  let pull = 0, shown = 0, was = null, free = false, creak = 0;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const y = s.input.down ? s.input.px.y : null;
+      if (y != null) { const d = was == null ? 0 : Math.max(0, was - y); pull = Math.min(1, pull + d / (innerHeight * (free ? 0.3 : 0.42)) + dt * 0.12); creak += d; was = y; if (pull > 0.08) g.remove(); } else was = null;
+      shown += (pull - shown) * (1 - Math.exp(-dt * (free ? 11 : 16)));
+      const st = Math.min(1, shown / 0.45), grip = free ? 0 : st, wob = Math.sin(shown * 46) * grip;
+      ghost.position.copy(base).y += 0.0055 * grip * grip; ghost.quaternion.copy(q0).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.035 * wob, 0, 0.05 * Math.sin(shown * 31) * grip)));
+      c.holder.position.y = h0 + 0.0055 * st * st + 0.0014 * st + (free ? Math.max(0, shown - 0.45) / 0.55 * 0.027 : 0); c.holder.rotation.z = 0.02 * wob;
+      if (!free && creak > innerHeight * 0.07) { creak = 0; s.audio.play('butter_knife', { vol: 0.12, rate: 1.7 + Math.random() * 0.3 }); }
+      if (!free && shown > 0.44) {               // it lets go: the tin drops back, crumbs fall
+        free = true; pull = Math.max(pull, 0.6); s.audio.play('crumbs', { vol: 0.45, rate: 1.1 }); s.rig.shake(0.0015);
+        const y0 = ghost.position.y; tween(0.16, (e) => { ghost.position.y = y0 + (base.y - y0) * e; }, ease.in).then(() => s.audio.play('tray', { vol: 0.28, rate: 1.5 }));
+        for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; s.bowl._spawnDust?.(c.holder.localToWorld(new V3(Math.cos(a) * 0.036, 0.004, Math.sin(a) * 0.036)), 1, 0.02); }
+      }
+      if (pull >= 1 && shown > 0.985) { off(); res(); }
+    });
+  });
+  h.remove(); g.remove(); c.holder.rotation.z = 0; ghost.position.copy(base); ghost.quaternion.copy(q0);
   const aside = ghost.position.clone().add(new V3(-0.14, 0, 0.06));
   await arc(ghost, { pos: aside, quat: ghost.quaternion.clone() }, { dur: 0.6, height: 0.04, squash: 0 });
   s.audio.play('tray', { vol: 0.14, rate: 1.9 });
@@ -475,18 +494,18 @@ async function phaseCatBerries(s) {
   const left = () => Object.values(bowl.parts).filter((o) => /Blueberries_B\d/.test(o.name) && o.visible);
   const slots = bbSlots(), free = new Set(slots.map((_, i) => i)), many = slots.length, bm = new Meter(s.ov, { icon: 'i_blueberry' });
   const h = s.hint('hold and drag round the cream', '押したままクリームをなぞる', () => P.clone().add(new V3(0.05, 0.04, 0)), { offset: [20, -20] });
+  const g = s.ov.gesture('back-forth', { anchor: () => P.clone().add(new V3(0, 0.03, 0.02)), size: 46 }), v1 = new V3(), v2 = new V3(), v3 = new V3();
   let placed = 0, cool = 0, flying = 0;
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
-      cool -= dt;
+      cool = s.input.down ? cool - dt : Math.max(0, cool);
       if (s.input.down) tin.rotation.y += dt * 0.55;             // a turntable under the hand: the back comes round
       if (s.input.down && cool <= 0 && free.size) {
-        const r = rayHit(s, [c.vol.mesh]);
-        const q = r && c.vol.mesh.worldToLocal(r.point.clone());
-        let best = -1, bd = 0.016;
-        if (q) for (const i of free) { const d = slots[i].at.distanceTo(q); if (d < bd) { bd = d; best = i; } }
+        // they roll to the nearest gap on the side you can see; a hand that rests, or strays off the cream, only fills slower
+        let best = -1, bd = innerHeight * (0.07 + 0.35 * Math.max(0, -cool)); const cam = s.game.engine.camera.position;
+        for (const i of free) { v1.copy(slots[i].at); c.vol.mesh.localToWorld(v1); v2.copy(slots[i].n).setY(0).normalize().transformDirection(c.vol.mesh.matrixWorld); if (v2.dot(v3.copy(cam).sub(v1).setY(0).normalize()) < 0.1) continue; const o = s.ov.project(v1), d = Math.hypot(o.x - s.input.px.x, o.y - s.input.px.y); if (d < bd) { bd = d; best = i; } }
         if (best >= 0) {
-          free.delete(best); cool = 0.1; placed++; flying++;
+          free.delete(best); cool = 0.1; placed++; flying++; if (placed === 5) g.remove();
           const j = () => (Math.random() - 0.5) * 0.0018, at = slots[best].at.clone().add(new V3(j(), j(), j()));
           const b = blueberry(s, c, at, slots[best].n, 0.98 + Math.random() * 0.14);
           const goal = { pos: b.getWorldPosition(new V3()), quat: b.getWorldQuaternion(new THREE.Quaternion()) };
@@ -504,7 +523,7 @@ async function phaseCatBerries(s) {
       bm.set(1 - free.size / many); if (!free.size && !flying) { off(); res(); }
     });
   });
-  h.remove(); bm.bump(); bm.remove();
+  h.remove(); g.remove(); bm.bump(); bm.remove(); squash(c.holder, 0.03, 0.45);
   s.say('A blueberry skirt.', 'ブルーベリーのスカート');
   const r0 = tin.rotation.y, r1 = Math.round(r0 / (Math.PI * 2)) * Math.PI * 2;
   await tween(0.7, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; }, ease.inOut);
@@ -627,7 +646,7 @@ const COLLAR = {
   grape: { n: 18, pre: [{ op: 'ball', c: [THALF, 0.0445, THALF], r: [0.0262, 0.0055, 0.0262], paint: GREEN, color: GREEN.slice(0, 3), mat: 2, lump: 0.0003, k: 0.002, seed: 3 }],
     op: (i) => { const a0 = (i / 18) * Math.PI * 2 - 0.03, a1 = ((i + 1) / 18) * Math.PI * 2 + 0.03; return { op: 'ribbon', c: [THALF, 0.0428, THALF], rb: 0.0252, rt: 0.0338, H: 0.0162, T: 0.0031, a0, a1, waves: [[7, 0.0017, 0.4], [4, 0.0012, 1.9], [11, 0.0005, 0.7]], paint: GREEN, color: GREEN.slice(0, 3), mat: 2 }; } },
   // fat draped dollops of mango cream, hanging over the corners of the blocks
-  mango: { n: 18, op: (i) => {
+  mango: { n: 18, row: (i) => (i < 10 ? 0 : 1), op: (i) => {
     const row = i < 10 ? 0 : 1, m = row ? 8 : 10, th = ((i - row * 10) / m) * Math.PI * 2 + 0.2 + row * 0.35, j = Math.sin(i * 12.9898) * 0.5, L = LOOK.mango;
     const rr = row ? 0.0172 : 0.0232 + j * 0.0012, y = row ? 0.0566 : 0.0497 + Math.sin(i * 4.1) * 0.0008;
     return { op: 'ball', c: [THALF + Math.cos(th) * rr, y, THALF + Math.sin(th) * rr], r: row ? [0.0078, 0.0058, 0.0078] : [0.0094 + j * 0.0008, 0.0068, 0.0094 - j * 0.0008], paint: L.paint, color: L.color, mat: 2, lump: 0.0006, ruffle: 0.0004, k: 0.0024, seed: 31 + i };
@@ -726,11 +745,8 @@ async function character(s, c, animate) {
   };
   if (grape) {
     if (animate) s.say('Two paws, over the edge of the ribbon.', 'リボンのふちに、おててをふたつ');
-    for (const p of PAWS) {
-      if (animate) { const hh = s.hint('paw', 'おてて', () => c.vol.mesh.localToWorld(p.clone()), { circle: 14 }); await s.click(c.holder, 'paw', 'おてて', { lift: 0 }); hh.remove(); s.audio.play('squeeze', { vol: 0.2, rate: 1.9 }); }
-      await c.vol.ops(pawOps(p));
-      pawPads(c, p);
-    }
+    if (animate) { await squeezeOn(s, c.vol, PAWS.map((p) => ({ at: () => c.vol.mesh.localToWorld(p.clone().add(new V3(0, 0.003, 0))), ops: (q) => grown(pawOps(p), p, q), done: () => pawPads(c, p) })), { hint: 'hold: a paw', jp: '押して、おてて', holder: c.holder, rate: 1.9 }); bagHome(s); }
+    else for (const p of PAWS) { await c.vol.ops(pawOps(p)); pawPads(c, p); }
     if (animate) { s.say('Petals, wherever they land.', '花びらは、気まぐれに'); await wait(0.4); }
     for (let i = 0; i < PETALS.length; i++) {
       const o = petalAt(s, c, PETALS[i], i);
@@ -740,7 +756,9 @@ async function character(s, c, animate) {
   } else {
     chickFace(c);
     if (animate) s.say('Now its bonnet. White icing: a frill, two cords, a bow.', 'ボンネット。白いクリームで、フリルとひもとリボン');
-    for (const [cv, cl, rr, dur] of bonnetCurves(c)) { const m = pipeTube(c, cv, cl, { mat: cordWhite(), r: rr, seg: cl ? 220 : 60 }); if (animate) await pipeGrow(s, m, dur); }
+    let hb = null; if (animate) { bagFill(s, [252, 248, 238], 0.5); await bagOver(s, c.holder.localToWorld(new V3(0, 0.108, 0)), { height: 0 }); hb = s.hint('hold to ice the bonnet', '押して、ボンネット', () => c.holder.localToWorld(new V3(0.028, 0.09, 0)), { offset: [24, -20] }); }
+    for (const [cv, cl, rr, dur] of bonnetCurves(c)) { const m = pipeTube(c, cv, cl, { mat: cordWhite(), r: rr, seg: cl ? 220 : 60 }); if (animate) await pipeHeld(s, c, m, cv, dur * 1.25); }
+    if (animate) { hb.remove(); bagFill(s, [252, 248, 238], 0); bagHome(s); }
     const K = c.vol.mesh.children.at(-1).geometry.attributes.position;      // a knot where the tails start
     const m = pipeTube(c, new THREE.CatmullRomCurve3([new V3(-0.0008, 0, 0), new V3(0, 0.0002, 0.0005), new V3(0.0008, 0, 0)].map((d) => d.add(new V3(K.getX(0), K.getY(0), K.getZ(0) + 0.0004)))), false, { mat: cordWhite(), r: 0.00125, seg: 10 });
     void m;
@@ -750,6 +768,107 @@ async function character(s, c, animate) {
   if (animate && src) { const one = grape && Object.values(src.parts).filter((o) => /Blueberries_B\d/.test(o.name) && o.visible).pop(); await fly(h, (one || src).getWorldPosition(new V3()), { height: 0.1 }); if (one) one.visible = false; s.audio.play('squeeze', { vol: 0.2, rate: 1.7 }); }
 }
 
+/**
+ * Piping on a turntable, the way a cake is really done: the bag stays where it is, your hand turns the tart under it.
+ * A steady turn lays an even frill; whip it round and the cream breaks, and that gap waits for the next round.
+ */
+async function frillRound(s, c, K, L, loop) {
+  const tin = s.k.p.TartTin, bag = s.k.p.PipingBag, TAU = Math.PI * 2, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const list = Array.from({ length: K.n }, (_, i) => { const op = K.op(i), p = collarAt(op); return { op, p, th: Math.atan2(p[2] - THALF, p[0] - THALF), row: K.row ? K.row(i) : 0 }; });
+  const rows = Math.max(...list.map((q) => q.row)) + 1, front = () => tin.rotation.y + Math.PI / 2;      // the angle round the tart that faces you
+  const h = s.hint('hold and turn the tart', '押したまま、タルトを回す', () => c.holder.localToWorld(new V3(0.052, 0.045, 0).applyAxisAngle(yUp, -tin.rotation.y)), { offset: [20, 10] });
+  const P = c.holder.getWorldPosition(new V3()), g = s.ov.gesture('drag-right', { anchor: () => P.clone().add(new V3(0, 0.018, 0.045)), size: 74 });
+  let w = 0, dir = 1, was = null, f0 = front(), flow = 0, broke = 0, pend = false, tick = 0, q0 = [], turned = 0, locked = false, sway = 0; const nz = new V3();
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const on = s.input.down; let want = 0;
+      if (on) {
+        const x = s.input.px.x, dx = was == null ? 0 : x - was; was = x;
+        sway += dx; if (!locked && Math.abs(sway) > 5) { locked = true; dir = Math.sign(sway); }                      // each press pushes one way: your hand slides back over the rim, it does not drag it back
+        want = dir * Math.max(0.42, dir * dx / Math.max(dt, 1e-3) * Math.PI / (innerWidth * 0.55));                    // your squeeze alone keeps it creeping round
+        if (dir * dx < 0) want = Math.max(0.42, Math.abs(w) * 0.9) * dir;
+      } else { was = null; locked = false; sway = 0; }
+      w += (want - w) * (1 - Math.exp(-dt * (on ? 9 : 2.4)));                 // let go and it coasts
+      tin.rotation.y += w * dt; turned += Math.abs(w * dt); if (turned > 4) g.remove();
+      tick += Math.abs(w * dt); if (tick > 0.55) { tick = 0; s.audio.play('tray', { vol: 0.035, rate: 2.6 }); }
+      flow += ((on ? 1 : 0) - flow) * (1 - Math.exp(-dt * 10)); loop.set(flow * 0.32, 0.05);
+      const row = rows - 1 - (list.some((q) => q.row === 0 && !q.done) ? rows - 1 : 0), f1 = front(), mid = (f0 + f1) / 2, half = Math.abs(f1 - f0) / 2 + 0.10; f0 = f1;
+      if (on && flow > 0.3) for (const q of list) {
+        if (q.done || q.row !== row || Math.abs(wrap(q.th - mid)) > half) continue;
+        if (Math.abs(w) > 5.2 && (q.skip = !q.skip)) { broke++; continue; }                                             // too fast: the cream breaks
+        q.done = true; q0.push(q.op);
+      }
+      const left = list.filter((q) => !q.done).length;
+      if (q0.length && !pend) { pend = true; const ops = q0; q0 = []; bagFill(s, L.bag, 0.5 + 0.35 * left / K.n); c.vol.ops(ops).then(() => { pend = false; }); }
+      // the nozzle hangs over the front of the ring, close while it is squeezing
+      const near = list.reduce((m, q) => (q.row === row && Math.abs(wrap(q.th - f1)) < Math.abs(wrap(m.th - f1)) ? q : m), list.find((q) => q.row === row)), rr = Math.hypot(near.p[0] - THALF, near.p[2] - THALF);
+      nz.set(P.x, P.y + near.p[1] + 0.012 - 0.004 * flow + Math.sin(turned * 9) * 0.0006 * flow, P.z + rr + 0.0015);
+      bag.position.lerp(nz, 1 - Math.exp(-dt * 9)); bag.scale.set(1 - 0.06 * flow, 1 + 0.02 * flow, 1 - 0.06 * flow);
+      if (!left && !pend) { off(); res(); }
+    });
+  });
+  h.remove(); g.remove(); loop.set(0, 0.1); bag.scale.setScalar(1);
+  s.audio.play('squeeze', { vol: 0.3, rate: 1.4 }); { const q = s.ov.project(P.clone().setY(P.y + 0.05)); s.ov.word(broke ? 'nice' : 'perfect', q.x, q.y - innerHeight * 0.24); if (!broke) s.ov.burst(q.x, q.y, 'star', 9, 170); }
+  // one last easy spin, back to where it faces you
+  const by = bag.position.y, r0 = tin.rotation.y, r1 = (dir > 0 ? Math.ceil(r0 / TAU + 0.15) : Math.floor(r0 / TAU - 0.15)) * TAU;
+  await tween(0.5 + Math.abs(r1 - r0) * 0.16, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; bag.position.y = by + 0.035 * Math.min(1, e * 2); }, ease.out);
+  tin.rotation.y = 0;
+}
+
+/** Pearls for a face: the next one hangs under your pointer over the cream; you set it. Near the pencil ring it leans in. */
+async function setPearls(s, c, pts, { hint, jp }) {
+  const list = pts.map(([x, y, r, nose]) => ({ x: THALF + x, y, r, nose, fp: frontPoint(c, THALF + x, y) })).filter((q) => q.fp), all = [...list];
+  const gm = new THREE.MeshBasicMaterial({ color: 0x4a3a2e, transparent: true, opacity: 0.5, depthWrite: false });
+  for (const q of list) {
+    q.ring = new THREE.Group(); q.ring.position.copy(q.fp.p).addScaledVector(q.fp.n, 0.0005);
+    for (let d = 0; d < 8; d++) q.ring.add(new THREE.Mesh(new THREE.RingGeometry(q.r * 1.45, q.r * 1.45 + 0.00022, 4, 1, d / 8 * Math.PI * 2, Math.PI / 8), gm));
+    q.ring.quaternion.setFromUnitVectors(new V3(0, 0, 1), q.fp.n); c.vol.mesh.add(q.ring);
+  }
+  let h = null, carry = null, cur = null, busy = 0, miss = 0; const next = () => { h?.remove(); const q = list[0]; h = q ? s.hint(hint, jp, () => c.vol.mesh.localToWorld(q.fp.p.clone()), { circle: 12 }) : null; };
+  const take = () => { const q = list[0]; carry = pearl(c, q.fp.p, q.fp.n, q.r, q.nose); c.decor.pop(); carry.visible = false; };
+  next(); take();
+  await new Promise((res) => {
+    const hit = () => { const r = rayHit(s, [c.vol.mesh]); return r && { p: c.vol.mesh.worldToLocal(r.point.clone()), n: r.face.normal.clone().normalize() }; };
+    const live = s.game.engine.add((dt) => {
+      if (busy || !list.length) return; const q = hit(); if (!q) return;
+      cur = list.reduce((m, o) => (o.fp.p.distanceTo(q.p) < m.fp.p.distanceTo(q.p) ? o : m), list[0]);       // it takes the size and the lean of the spot it is nearest to
+      const nose = cur.nose, r = cur.r, to = q.p.addScaledVector(q.n, r + 0.0022); if (!carry.visible) { carry.visible = true; carry.position.copy(to); }
+      carry.position.lerp(to, 1 - Math.exp(-dt * 22)); carry.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), q.n), 0.3);
+      if (nose) carry.scale.set(r * 1.3, r * 0.95, r * 0.75); else carry.scale.setScalar(r);
+    });
+    const off = s.input.on((t) => {
+      if (t !== 'up' || busy || !list.length) return; const q = hit(); if (!q) return;
+      const m = list.reduce((a, o) => (o.fp.p.distanceTo(q.p) < a.fp.p.distanceTo(q.p) ? o : a), list[0]), d = m.fp.p.distanceTo(q.p);
+      if (d > 0.013) { s.ov.pointer?.feel('confused'); return; }
+      busy = 1; miss = Math.max(miss, d); carry.visible = true;
+      const want = m.fp.p.clone().lerp(q.p, d < 0.0022 ? 0.35 : Math.min(1, 0.0034 / d)), fp = frontPoint(c, want.x, want.y) || m.fp;        // a little crooked stays a little crooked
+      m.at = fp; m.ring.removeFromParent(); list.splice(list.indexOf(m), 1);
+      const p0 = carry.position.clone(), p1 = fp.p.clone().addScaledVector(fp.n, m.r * (m.nose ? 0.35 : 0.5)), s0 = carry.scale.clone(), quat = new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), fp.n), mine = carry;
+      tween(0.13, (e) => { mine.position.lerpVectors(p0, p1, e); mine.quaternion.slerp(quat, e); }, ease.in).then(() => {
+        s.audio.play('chocolate_snap', { vol: 0.16, rate: 1.7 + Math.random() * 0.2 }); s.audio.play('squeeze', { vol: 0.1, rate: 2.2 }); c.decor.push(mine);
+        squash(c.holder, 0.022, 0.4); tween(0.22, (e, u) => { const b = 1 + Math.sin(u * Math.PI) * 0.22; mine.scale.set(s0.x * b, s0.y * b, s0.z * (2 - b)); }, ease.linear).then(() => { mine.scale.copy(s0); if (!list.length) { live(); off(); res(); } });
+        if (list.length) { next(); take(); busy = 0; } else h?.remove();
+      });
+    });
+  });
+  gm.dispose(); const q = s.ov.project(c.vol.mesh.localToWorld(all[0].fp.p.clone())); s.ov.word(miss < 0.0024 ? 'perfect' : 'nice', q.x, q.y - innerHeight * 0.26);
+  return all.map((m) => m.at || m.fp);
+}
+
+/** Icing drawn along a curve for as long as you hold; the nozzle runs ahead of it. */
+async function pipeHeld(s, c, m, curve, dur) {
+  const bag = s.k.p.PipingBag, n = m.geometry.index.count, loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 }), p = new V3(), cx = c.vol.mesh.localToWorld(new V3(THALF, 0, THALF)).x; let k = 0, side = 0;
+  m.geometry.setDrawRange(0, 0);
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const on = s.input.down; loop.set(on ? 0.28 : 0, 0.05); if (on) k = Math.min(1, k + dt / dur);
+      curve.getPointAt(k, p); c.vol.mesh.localToWorld(p); if (!side || Math.abs(p.x - cx) > 0.002) side = p.x < cx ? -1 : 1; bagLean(bag, side, dt, 1.05); bag.position.lerp(p.add(new V3(0, 0.0035, 0.003)), 1 - Math.exp(-dt * 26)); bag.scale.set(on ? 0.94 : 1, 1, on ? 0.94 : 1);
+      m.geometry.setDrawRange(0, Math.floor(n * k / 6) * 6); if (k >= 1) { off(); res(); }
+    });
+  });
+  loop.stop(0.1); bag.scale.setScalar(1); m.geometry.setDrawRange(0, Infinity); s.audio.play('squeeze', { vol: 0.12, rate: 2 });
+}
+
 export async function phaseTartDecorate(s) {
   const k = s.k, c = s.state.cookies[0], bag = k.p.PipingBag;
   const kind = kindOf(s), L = LOOK[kind], cat = kind === 'cat', K = COLLAR[kind], extra = kind === 'grape' || kind === 'mango';
@@ -757,44 +876,35 @@ export async function phaseTartDecorate(s) {
   await s.view(k.frame(P.clone().add(new V3(0, 0.062, 0)), { back: 0.28, up: 0.1, fov: 34 }), { duration: 1.2 });
   s.game.engine.focus(0.28, 0.09, 1.2);
   // a frill of cream over the strawberries' shoulders, round and round
-  if (cat) s.say('Blueberry cream now. A frill over the berries. Hold, and go round.', 'ブルーベリークリームで、フリル。押して、ぐるっと');
-  else if (kind === 'grape') s.say('Green cream, in a ribbon. Hold, and go all the way round.', 'みどりのクリームをリボンに。押して、ぐるっと');
-  else if (kind === 'mango') s.say('Mango cream, draped over the corners. Hold, and go round.', 'マンゴークリームを、角にかぶせて。押して、ぐるっと');
-  else s.say('First a frill of cream over the strawberry tops. Hold, and go round.', 'いちごの上にクリームのフリル。押して、ぐるっと');
+  if (cat) s.say('Blueberry cream now. A frill over the berries. Turn it slowly.', 'ブルーベリークリームで、フリル。ゆっくり回して');
+  else if (kind === 'grape') s.say('Green cream, in a ribbon. Turn it all the way round.', 'みどりのクリームをリボンに。ぐるっと回して');
+  else if (kind === 'mango') s.say('Mango cream, draped over the corners. Twice round.', 'マンゴークリームを、角にかぶせて。二周');
+  else s.say('First a frill of cream over the strawberry tops. Turn it slowly.', 'いちごの上にクリームのフリル。ゆっくり回して');
+  if (bag.position.distanceTo(P) > 0.16) await bagOver(s, P.clone().add(new V3(0, 0.09, 0.02)), { height: 0 });
   if (K.pre) c.vol.ops(K.pre);
   if (cat || extra) await tween(0.6, (e) => bagFill(s, L.bag, 0.4 + e * 0.1), ease.inOut);
-  let h = s.hint('hold to pipe round', '押してぐるっと絞る', () => c.holder.localToWorld(new V3(0.045, 0.055, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let pend = false, ci = 0, ct = 0;
-  await new Promise((res) => {
-    const off = s.game.engine.add((dt) => {
-      const on = s.input.down;
-      loop.set(on ? 0.35 : 0, 0.05);
-      const o = collarAt(K.op(Math.min(ci, K.n - 1)));
-      bag.position.lerp(c.vol.mesh.localToWorld(new V3(o[0], o[1] + 0.016, o[2])), 1 - Math.exp(-dt * 8));
-      if (on) ct += dt;
-      if (on && !pend && ct > 0.2 && ci < K.n) { ct = 0; pend = true; bagFill(s, L.bag, 0.4 * (1 - ci / K.n)); c.vol.ops([K.op(ci++)]).then(() => { pend = false; }); }
-      if (ci >= K.n && !pend) { off(); res(); }
-    });
-  });
-  h.remove();
+  let pend = false, h = null;
+  await frillRound(s, c, K, L, loop);
   const headBag = kind === 'grape' ? CREAM.slice(0, 3) : L.bag;                        // plain cream for the white bear
   if (kind === 'grape') { ribbonLook(c); bagFill(s, headBag, 0.5); await c.vol.ops([CHEST]); }
   // the head: a big round of cream on the dome
   s.say('A head. Big and round, on top.', 'てっぺんに、大きくまるい頭');
   h = s.hint('hold to pipe the head', '押して頭を絞る', () => c.holder.localToWorld(new V3(0.045, 0.085, 0)), { offset: [20, -20] });
-  let kk = 0.3;
+  let kk = 0.3, kT = 0.3, press = 0;
   c.vol.ops([{ op: 'snap' }]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const on = s.input.down;
-      loop.set(on ? 0.35 : 0, 0.05);
-      bag.position.lerp(c.holder.localToWorld(new V3(0, HEAD.c[1] + HEAD.r[1] * kk + 0.014, 0.002)), 1 - Math.exp(-dt * 10));
-      if (on && !pend && kk < 1) { kk = Math.min(1, kk + dt * 0.45); pend = true; bagFill(s, headBag, 0.4 * (1 - kk)); c.vol.ops([{ op: 'back', end: kk >= 1 }, headOp(kk, L)]).then(() => { pend = false; }); }
+      loop.set(on ? 0.35 : 0, 0.05); press += ((on ? 1 : 0) - press) * (1 - Math.exp(-dt * 12)); bag.scale.set(1 - 0.07 * press, 1 + 0.02 * press, 1 - 0.07 * press);
+      bag.position.lerp(c.holder.localToWorld(new V3(0, HEAD.c[1] + HEAD.r[1] * kk + 0.014 - 0.003 * press, 0.002)), 1 - Math.exp(-dt * 10));
+      if (on) kT = Math.min(1, kT + dt * 0.45);                        // your squeeze runs on the clock, the cream follows
+      if (!pend && kk < kT) { kk = kT; pend = true; bagFill(s, headBag, 0.55 - 0.3 * kk); c.vol.ops([{ op: 'back', end: kk >= 1 }, headOp(kk, L)]).then(() => { pend = false; }); }
       if (kk >= 1 && !pend) { off(); res(); }
     });
   });
-  loop.stop(0.2); h.remove();
+  loop.stop(0.2); h.remove(); bag.scale.setScalar(1);
+  s.audio.play('squeeze', { vol: 0.32, rate: 1.1 }); squash(c.holder, 0.05, 0.5);
   bagFill(s, headBag, 0);
   bagHome(s);
   c.vol.ops(kind === 'grape' ? [MUZZLE] : [...creaseOps(), ...creaseOps()]);
@@ -837,39 +947,28 @@ export async function phaseTartDecorate(s) {
   // ears
   if (cat) s.say('Two pointy ears.', 'とがった耳をふたつ');
   else if (kind !== 'mango') s.say('Two round ears.', 'まるい耳をふたつ');
-  for (const [x, y] of { bear: EARS, cat: CAT_EARS, grape: GRAPE_EARS, mango: [] }[kind]) {
-    const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
-    const hh = s.hint('ear', '耳', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
-    await s.click(c.holder, 'ear', '耳', { lift: 0 });
-    hh.remove();
-    await c.vol.ops(cat ? catEarOps(fp, L) : earOps(fp, kind === 'bear'));
-    s.audio.play('squeeze', { vol: 0.2, rate: 1.8 });
+  const earAt = { bear: EARS, cat: CAT_EARS, grape: GRAPE_EARS, mango: [] }[kind];
+  // in close for the small work: the face fills the picture
+  const faceView = s.view(k.frame(P.clone().add(new V3(0, 0.079, 0)), { back: 0.2, up: 0.055, fov: 34 }), { duration: 1.1 }); s.game.engine.focus(0.2, 0.07, 1.2);
+  if (earAt.length) {
+    bagFill(s, headBag, 0.5); await Promise.all([faceView, bagOver(s, c.holder.localToWorld(new V3(0.03, 0.105, 0)), { height: 0 })]);
+    await squeezeOn(s, c.vol, earAt.map(([x, y]) => {
+      const fp = frontPoint(c, THALF + x, y) || { p: new V3(THALF + x, y, THALF + 0.008), n: new V3(Math.sign(x) * 0.6, 0.8, 0.2) };
+      return { at: () => c.vol.mesh.localToWorld(fp.p.clone()), ops: (q) => grown(cat ? catEarOps(fp, L) : earOps(fp, kind === 'bear'), fp.p, q) };
+    }), { hint: 'hold: an ear', jp: '押して、耳', holder: c.holder });
+    if (kind === 'bear') bagHome(s);
   }
   // face: chocolate pearls, blush
   const F = { bear: FACE, cat: CAT_FACE, grape: GRAPE_FACE, mango: CHICK_FACE }[kind];
   if (extra) s.say(...(kind === 'grape' ? ['Two eyes and a nose, close together.', '目と鼻は、ぎゅっと近くに'] : ['Two little eyes.', 'ちいさな目をふたつ']));
   else if (cat) s.say('Little chocolate eyes and a nose.', 'チョコの目と鼻');
   else s.say('Chocolate eyes, a nose, and pink cheeks.', 'チョコの目と鼻、ピンクのほっぺ');
-  for (const [part, pts] of [['eyes', F.eyes], ['nose', F.nose]]) for (const [x, y, r] of pts) {
-    const fp = frontPoint(c, THALF + x, y);
-    if (!fp) continue;
-    const hh = s.hint(part === 'nose' ? 'nose' : 'eye', part === 'nose' ? '鼻' : '目', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 10 });
-    await s.click(c.holder, part, part === 'nose' ? '鼻' : '目', { lift: 0 });
-    hh.remove();
-    pearl(c, fp.p, fp.n, r, part === 'nose');
-    s.audio.play('chocolate_snap', { vol: 0.15, rate: 1.8 });
-  }
-  if (cat) { await catGlasses(s, c, true); return; }
+  const set = await setPearls(s, c, [...F.eyes, ...F.nose.map((q) => [...q, true])], { hint: 'set a pearl', jp: 'チョコをのせる' });
+  if (cat) { await catGlasses(s, c, true, set.slice(0, 2)); return; }
   if (extra) { await character(s, c, true); s.game.engine.focus(1.2, 0.5, 0); s.say(...(kind === 'grape' ? ['It looks like it lives there.', 'そこに住んでるみたい'] : ['Off to a picnic, clearly.', 'おでかけかな'])); return; }
-  for (const [x, y] of FACE.blush) {
-    const fp = frontPoint(c, THALF + x, y);
-    if (!fp) continue;
-    const hh = s.hint('cheek', 'ほっぺ', () => c.vol.mesh.localToWorld(fp.p.clone()), { circle: 14 });
-    await s.click(c.holder, 'cheek', 'ほっぺ', { lift: 0 });
-    hh.remove();
-    await c.vol.ops([{ op: 'paintBrush', c: fp.p.toArray(), r: 0.004, paint: PINK, strength: 0.6 }]);
-    s.audio.play('cloth', { vol: 0.1, rate: 1.9 });
-  }
+  await squeezeOn(s, c.vol, FACE.blush.map(([x, y]) => frontPoint(c, THALF + x, y)).filter(Boolean).map((fp) => ({
+    at: () => c.vol.mesh.localToWorld(fp.p.clone()), ops: (q) => [{ op: 'paintBrush', c: fp.p.toArray(), r: 0.0024 + 0.0018 * q, paint: PINK, strength: 0.7 * q }],
+  })), { hint: 'hold: a blush', jp: '押して、ほっぺ', bag: null, dur: 0.6, holder: c.holder, rate: 2.2 });
   // one more strawberry, on its head
   s.say('And a strawberry hat.', 'いちごの帽子');
   const bowl = k.p.FreshStrawberries;
@@ -881,6 +980,8 @@ export async function phaseTartDecorate(s) {
   s.say('Look at that face.', 'この顔、見て');
 }
 
+/** the same shape, smaller, on the same spot: what a squeeze looks like half way */
+const grown = (ops, o, k) => (k >= 1 ? ops : ops.filter((q) => q.op === 'ball').map((q) => ({ ...q, r: q.r.map((x) => x * k), c: q.c.map((x, i) => o.getComponent(i) + (x - o.getComponent(i)) * k) })));
 function earOps(fp, pink = true) {
   const n = fp.n.clone().setZ(Math.max(fp.n.z, 0.1)).normalize();
   const cc = fp.p.clone().addScaledVector(n, 0.0016);
@@ -894,22 +995,19 @@ function earOps(fp, pink = true) {
 }
 
 /** the cat's glasses: click each eye and a ring of purple icing pipes itself round it; then the bridge and arms */
-async function catGlasses(s, c, animate) {
-  const eyes = CAT_FACE.eyes.map(([x, y]) => frontPoint(c, THALF + x, y)).filter(Boolean);
+async function catGlasses(s, c, animate, set = null) {
+  const eyes = set || CAT_FACE.eyes.map(([x, y]) => frontPoint(c, THALF + x, y)).filter(Boolean);
   if (eyes.length < 2) return;
   // the lenses: a flat little pool of plain white cream (material 3: no jam in it)
   await c.vol.ops(eyes.map((e) => ({ op: 'paintBrush', c: e.p.toArray(), r: 0.0046, paint: [252, 250, 246, 255], strength: 2, mat: 3 })));
   const [ringL, ringR, bridge, armL, armR] = glassesCurves(c, eyes);
   if (!animate) { for (const [cv, cl] of [[ringL, true], [ringR, true], [bridge, false], [armL, false], [armR, false]]) pipeTube(c, cv, cl); return; }
   s.say('And glasses. Purple icing, round each eye.', 'むらさきのクリームで、めがね');
-  const bag = s.k.p.PipingBag;
+  const bag = s.k.p.PipingBag; bagFill(s, [128, 92, 176], 0.4);
   for (const [i, cv] of [[0, ringL], [1, ringR]]) {
-    const at = () => c.vol.mesh.localToWorld(eyes[i].p.clone());
-    const hh = s.hint('pipe round the eye', '目のまわりに絞る', at, { circle: 16 });
-    await s.click(c.holder, 'glasses', 'めがね', { lift: 0 });
+    const hh = s.hint('hold: pipe the lens', '押して、レンズ', () => c.vol.mesh.localToWorld(eyes[i].p.clone()), { circle: 16 });
+    await pipeHeld(s, c, pipeTube(c, cv, true), cv, 1.3);
     hh.remove();
-    if (bag) bag.position.copy(at()).add(new V3(0, 0.02, 0.012));
-    await pipeGrow(s, pipeTube(c, cv, true), 0.9);
   }
   await pipeGrow(s, pipeTube(c, bridge, false), 0.35);
   await Promise.all([pipeGrow(s, pipeTube(c, armL, false), 0.35), pipeGrow(null, pipeTube(c, armR, false), 0.35)]);

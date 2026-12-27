@@ -28,6 +28,9 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
     }
     if (ph === 'hollow' && s.state.cups) { const c = scr(mid(s.state.cups[tries % 2].vol.mesh)), k = (tries >> 1) % 4; await path(k % 2 ? ring(c, H * (0.03 + 0.02 * k), 2) : saw(c.add(new THREE.Vector2(0, (k - 1) * H * 0.02)), H * 0.09, 3), 1.8); await run(1.2); if (tries > 30 && live.length) await click(live[0].p); continue; }
     if (ph === 'divide' && s.sheetPivot?.visible && !live.length) { await click(scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0.004, 0.010, 0)))); await run(1); continue; }
+    if (hint && /to the line/.test(txt)) { const c = scr(w(ges || hint)); await path([c.clone().add(new THREE.Vector2(9, 0)), c], 0.94); await run(0.35); continue; }                       // honey: a cell at a time
+    if (hint && /ease it up|turn it over|peel it up/.test(txt)) { const c = scr(w(hint)); await path(line(c, 0, -H * 0.14), 0.8); continue; }
+    if (hint && /set a pearl/.test(txt)) { const c = scr(w(hint)); await click(c.add(new THREE.Vector2((tries % 3 - 1) * 3, (tries % 2) * 2))); continue; }
     const btn = document.querySelector('.viewfinder .shutter, .viewfinder button, .card .ice, .result button, .again button'); if (btn && btn.offsetParent) { btn.click(); await run(0.6); continue; }
     if (ph === 'knead' && !/pinch|squish|cocoa/.test(txt) && s.sheetPivot && !s.state.face && !live.length) { const c = scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0, 0.02, 0))); await path([c.clone().add(new THREE.Vector2(0, H * 0.02)), c.clone().add(new THREE.Vector2(0, -H * 0.13))], 0.7); await run(0.8); continue; }
     if (/timer|\d min/.test(txt)) { const c = scr(w(hint)), turn = ['puff', 'honey'].includes(id) ? 2.6 : 2.4; await path(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(c.x + Math.cos(-1.57 + i / 15 * turn) * 14, c.y + Math.sin(-1.57 + i / 15 * turn) * 14)), 1.4); await run(0.6); continue; }
