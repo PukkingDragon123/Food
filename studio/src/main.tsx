@@ -2,6 +2,7 @@ import { Component, useEffect, useMemo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import './look.css';
+import './place.css';
 import { S, heard, boot, call, drop, enter, flip, go, host, listen, newConv, openProject, project, set, setSettings, toast, use, type Room } from './store';
 import { Setup } from './rooms/shop';
 import { Home, addFolder } from './rooms/home';
@@ -21,6 +22,7 @@ import { SettingsRoom } from './rooms/settings';
 import { Dialogs, Palette } from './ui/dialogs';
 import { Bar, Rail, ROOMS, Strip, needsProject } from './ui/nav';
 import { Pose } from './ui/him';
+import { Place, placeOf } from './ui/place';
 import { Ink, Quiet, Tag, cx, ui } from './ui/kit';
 import { sound, soundInit } from './ui/sound';
 
@@ -61,7 +63,7 @@ function App() {
   const list = useMemo(() => (pal ? acts() : []), [pal]);
   if (!ready) return eng.up ? null : <div className="broken"><div className="blank"><Pose n="sad" /><h2>The engine did not start</h2><p>{eng.detail || 'It stopped before it could answer.'}</p><Tag icon="refresh" onClick={() => location.reload()}>Try again</Tag></div></div>;
   const bench = ['bench', 'muse'].includes(room), view = !setup ? <Setup /> : room === 'shop' ? <Home /> : room === 'bench' ? <Bench key="dev" role="dev" /> : room === 'muse' ? <Bench key="creative" role="creative" /> : room === 'board' ? <BoardRoom key={pid} /> : room === 'assets' ? <AssetRoom /> : room === 'create' ? <CreateRoom /> : room === 'playbook' ? <PlaybookRoom /> : room === 'sell' ? <SellRoom /> : room === 'market' ? <Market /> : room === 'refs' ? <RefRoom /> : room === 'memory' ? <MemoryRoom /> : room === 'book' ? <BookRoom key={pid} /> : room === 'tools' ? <ToolsRoom /> : room === 'spending' ? <SpendRoom /> : <SettingsRoom />;
-  return <div className={cx('app', !setup && 'first', `in-${room}`)}><Bar />{setup && <Rail />}<Strip /><div className="stage" key={bench ? 'bench' : room}><Safe k={room + pid}>{view}</Safe></div>{dlg?.kind === 'rank' && <RankUp p={dlg.p} close={() => set({ dialog: null })} />}
+  return <div className={cx('app', !setup && 'first', `in-${room}`, setup && placeOf(room) && 'placed')}><Place setup={!!setup} /><Bar />{setup && <Rail />}<Strip /><div className="stage" key={bench ? 'bench' : room}><Safe k={room + pid}>{view}</Safe></div>{dlg?.kind === 'rank' && <RankUp p={dlg.p} close={() => set({ dialog: null })} />}
     {!eng.up && <div className="enginedown"><i className="ring" /><span>{eng.again ? 'The engine stopped and is starting again. Nothing is lost.' : 'The engine keeps stopping.'}</span>{!eng.again && <><Tag onClick={() => host('restart')}>Start it</Tag>{eng.detail && <details><summary>What it said</summary><pre>{eng.detail}</pre></details>}</>}</div>}
     <Toasts /><Dialogs />{pal && <Palette acts={list} />}{w && <img key={w.id} className="cheer" src={ui(`w_${w.key}`)} alt="" />}</div>;
 }

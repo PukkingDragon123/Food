@@ -75,7 +75,7 @@ C.view_layer.update(); at = lambda o: [round((a + b) / 2, 2) for a, b in zip(*bb
 if '--list' in sys.argv: [print(o.name, *[[round(v, 2) for v in q] for q in bb(o)]) for o in objs()]
 # ---- everyone in their place
 def away(rx): [bpy.data.objects.remove(o) for o in objs() if re.match(rx, o.name)]
-away('^(Gallery|boombox|watering|potted_plant_04|wicker_basket_01.002$)'); away('^(defaultMaterial|Kama|Momo|Komo|Uchi|BodyPlastic|BottomPlastic|ControlPanel|FutaMetal|BodyMetal|DisplayPanel)') if '--keepcooker' not in sys.argv else None
+away('^(fishermans_hat|Gallery|boombox|watering|potted_plant_04|wicker_basket_01.002$)'); away('^(defaultMaterial|Kama|Momo|Komo|Uchi|BodyPlastic|BottomPlastic|ControlPanel|FutaMetal|BodyMetal|DisplayPanel)') if '--keepcooker' not in sys.argv else None
 shift('^Pendant', (0, 0, .42)); shift('^(LowTable|tea_set|Zabuton)', (.12, -.30, 0)); shift('^(potted_plant_02)', (1.06, -.52, 0)); shift('^Zabuton1', (-1.55, .18, 0)); shift('^HHome', (-.30, .02, 0))
 for o in objs():
     for q in o.material_slots:
@@ -95,6 +95,7 @@ if pc: [print('screen', o.name, [[round(v, 3) for v in q] for q in bb(o)]) for o
 T = Matrix.Translation((-3.55, -1.9, 0))
 for o in list(scn.objects):
     if o.parent is None: o.matrix_world = T @ o.matrix_world
+from lamps import fairy; fairy(mat('#1c140e', .6), (lambda m: (setattr(m, 'name', 'FAIRY'), m)[1])(mat('#ffd9a0', .4)))
 [setattr(o, 'data', o.data.copy()) for o in objs() if o.data.users > 1]
 # colour that was painted on the points becomes plain colour, so nothing goes black when it is all joined
 for o in objs():
@@ -149,19 +150,12 @@ for m in room.data.materials:
 def emis(name, c, e): 
     for m in room.data.materials:
         if m.name.startswith(name): p = next(x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'); p.inputs['Emission Color'].default_value = (*lin(hexof(c)), 1); p.inputs['Emission Strength'].default_value = e
-def lights(night):
-    [bpy.data.objects.remove(o) for o in list(bpy.context.scene.objects) if o.type == 'LIGHT']; b = S.world.node_tree.nodes['Background']
-    if night: b.inputs[0].default_value = (.14, .19, .42, 1); b.inputs[1].default_value = .5; glow_('WINDOW', .10); glow_('LANTERN', 7); [light('POINT', (x, y, z), (0, 0, 0), 46, c=(1, .66, .36)) for x, y, z in LAMPS]; light('POINT', (-2.2, -.5, 1.0), (0, 0, 0), 9, c=(1, .72, .42)); light('AREA', (0, -5.2, 3.6), (0, .4, .8), 88, 3.6, (1, .78, .60)); light('AREA', (3.36, -.3, 1.2), (0, -.3, .4), 24, 1.6, (.45, .62, 1))
-    else: b.inputs[0].default_value = (.80, .89, 1, 1); b.inputs[1].default_value = .55; glow_('WINDOW', 3.0); glow_('LANTERN', .5); l = light('SUN', (5.2, -4.0, 4.4), (0, 0, 0), 4.4, c=(1, .85, .64)); l.data.angle = .02; light('AREA', (0, -5.4, 4.2), (0, .8, .8), 150, 4, (1, .95, .88)); light('AREA', (3.36, -.3, 1.2), (0, -.3, .4), 60, 2.0, (1, .94, .82))
-LAMPS = [(-1.95, -.60, 1.72), (1.80, -.45, 1.74)]
-def glow_(n, e):
-    for m in room.data.materials:
-        if m.name.startswith(n): p = next(x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'); p.inputs['Emission Strength'].default_value = e; (p.inputs['Emission Color'].__setattr__('default_value', (*lin('ffbf78'), 1)) if n == 'LANTERN' else None)
+import lamps; lights = lambda n: lamps.lights(S, n); glow_ = lamps.glow
 def standhere():
     """The window's own camera (src/three/home.ts, frame and slide), so a photograph can stand in for the room."""
     c = bpy.data.cameras.new('still'); o = bpy.data.objects.new('still', c); S.collection.objects.link(o); k = math.tan(math.radians(12.5)); d = max(7.15 / 2 / (k * 1.6), 4.15 / 2 / k); o.location = (-.05, -(1 + d), 1.55); o.rotation_euler = (math.pi / 2, 0, 0); c.sensor_fit = 'VERTICAL'; c.angle = math.radians(25); c.shift_y = (.97 - 1.55 / (k * (d - .9))) / 2; S.camera = o; S.render.resolution_x, S.render.resolution_y = 1600, 1000
 def nook(at, to, lens, w, h, f): c = bpy.data.cameras.new('nook'); o = bpy.data.objects.new('nook', c); S.collection.objects.link(o); o.location = at; o.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); c.lens = lens; c.dof.use_dof = True; c.dof.focus_distance = f; c.dof.aperture_fstop = .9; S.camera = o; S.render.resolution_x, S.render.resolution_y = w, h
-STILL = arg('--still', '')
+STILL = arg('--still', ''); BLEND = arg('--blend', ''); BLEND and (bpy.ops.file.pack_all(), bpy.ops.wm.save_as_mainfile(filepath=BLEND, compress=False))
 if LOOK: camera((0, -9.4, 2.35), (0, .2, 1.16), 45)
 def denoise(a):
     """Bleeds the light past the seams, then takes the grain out with Open Image Denoise."""
@@ -186,7 +180,7 @@ for name, night in (('day', False), ('night', True)):
     for t, q, v, f in KEEP: q.default_value = v; f and t.links.new(f, q)
     a = np.empty(N * N * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(N, N, 4)[::-1, :, :3]; a = denoise(a); v = np.clip(a / 4, 0, 1); v = np.where(v <= .0031308, v * 12.92, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - .055); Image.fromarray((v * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, f'light_{name}.webp'), quality=92, method=5); print('light', name, a.mean())
 if '--noexport' not in sys.argv:
-    [m.node_tree.nodes.remove(m.node_tree.nodes['BAKE']) for m in room.data.materials]; glow_('WINDOW', 1); glow_('LANTERN', 1); room.data.uv_layers.active = room.data.uv_layers['UVMap']; room.data.uv_layers['UVMap'].active_render = True
+    [m.node_tree.nodes.remove(m.node_tree.nodes['BAKE']) for m in room.data.materials]; glow_('WINDOW', 1); glow_('LANTERN', 1); glow_('FAIRY', 1); room.data.uv_layers.active = room.data.uv_layers['UVMap']; room.data.uv_layers['UVMap'].active_render = True
     want = {}                                                                                # big things keep sharp pictures, small things get small ones
     for m in room.data.materials:
         big = bool(re.search('plaster|sage|Floor|Oak|Tatami|cork|Surface43|Surface55|cabinet|walnut|garden|Box_M|planter|fridge', m.name, re.I)) or m.name == 'WINDOW'; p = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None); near = {l.from_node for l in p.inputs['Base Color'].links} if p else set(); near |= {l.from_node for n in list(near) for i_ in n.inputs for l in i_.links}
