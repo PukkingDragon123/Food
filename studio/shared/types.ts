@@ -35,7 +35,7 @@ export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 export type Doing = 'idle' | 'thinking' | 'writing' | 'researching' | 'coding' | 'testing' | 'tool' | 'waiting' | 'retrying' | 'compacting' | 'finished' | 'stopped' | 'error' | 'starting';
 export interface Live {
   convId: string; projectId: string; role: Role; doing: Doing; label: string; since: number; lastEvent: number; turnStart: number; turnCost: number; turnTokens: Tokens; tool?: string; model: string; effort: string;
-  why: string; stalled: boolean; mcp: { name: string; status: string }[]; todos: { text: string; status: string }[]; retry?: { attempt: number; max: number; at: number; error: string }; loops: string[]; queuedInput: number; changed: number; crew: Shift[];
+  why: string; stalled: boolean; mcp: { name: string; status: string }[]; todos: { text: string; status: string }[]; retry?: { attempt: number; max: number; at: number; error: string }; loops: string[]; queuedInput: number; changed: number; crew: Shift[]; /** The last lines of what he is writing right now, before the file is saved. */ typing?: string[];
 }
 export interface Ask {
   id: string; convId: string; projectId: string; kind: 'permission' | 'question' | 'visual'; tool: string; input: any; title: string; detail: string; suggestions?: any[]; ts: number; reason?: string; autoUnchecked?: boolean; by?: string;

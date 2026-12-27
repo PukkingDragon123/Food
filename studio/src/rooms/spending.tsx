@@ -6,7 +6,7 @@ import { Field, Ink, Menu, Meter, Quiet, Seg, Tag, Word, ago, cx, num, plural, u
 
 /** One enamel for each family of models, always the same one. Checked for color-blind readers on this paper. */
 const FAMS = [{ id: 'haiku', label: 'Haiku', color: '#bf7206' }, { id: 'sonnet', label: 'Sonnet', color: '#2f6fa8' }, { id: 'opus', label: 'Opus', color: '#4f8a46' }, { id: 'fable', label: 'Fable', color: '#a02f45' }, { id: 'other', label: 'Other', color: '#8a7560' }];
-const fam = (m: string) => FAMS.find((f) => m.includes(f.id)) || FAMS[4], WHY: Record<string, string> = { dev: 'Workbench', creative: 'Brainstorming', task: 'Tasks from the board', memory: 'Studying old conversations', reference: 'Studying references', brief: 'Project briefs' };
+const fam = (m: string) => FAMS.find((f) => m.includes(f.id)) || FAMS[4], WHY: Record<string, string> = { dev: 'Workbench', creative: 'Brainstorming', task: 'Tasks from the board', memory: 'Studying old conversations', make: 'Making your own things', reference: 'Studying references', brief: 'Project briefs' };
 const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const step = (max: number) => { const p = 10 ** Math.floor(Math.log10(max || 1)); return [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => max / s <= 4) || p * 10; };
 
