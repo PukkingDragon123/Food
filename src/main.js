@@ -73,7 +73,7 @@ async function boot() {
   engine.start();
   if (params.get('lab')) await runLab(game);
   if (params.get('play')) {
-    const life = new Life(game, { veil: fadeVeil }), ses = await life.ready();
+    const life = new Life(game, { veil: fadeVeil }), ses = await life.ready(); game.kit ||= ses.k.kit;
     loaderDone(); game.skyNews();
     if (params.get('play') === 'opening') { document.getElementById('veil').classList.add('on'); await opening(game, ses); return life.live(); }
     if (params.get('play') === 'sky') return openSky(game, game.kit);

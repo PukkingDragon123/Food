@@ -219,15 +219,15 @@ export async function phaseTartLine(s) {
   await arc(pin, { pos: T0.clone().add(new V3(-0.07, TIN.H + 0.008, 0)), quat: yaw(0) }, { dur: 0.8, height: 0.08, squash: 0 });
   const gd = s.ov.gesture('back-forth', { anchor: () => T0.clone().add(new V3(0, 0.03, 0)), size: 60 });
   h = s.hint('drag the pin across', '麺棒をころがす', () => T0.clone().add(new V3(0, 0.05, 0)), { offset: [20, -30] });
-  let reach = -0.07;
+  // the pin goes where the hand goes, both ways, and every bit of rolling counts: short strokes trim it just as well as one long one
+  let at = -0.07, was = null, rolled = 0, tick = 0;
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
-      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY + 0.008, 0)) : null;
-      if (p) reach = Math.max(reach, Math.min(0.075, tin.worldToLocal(p.clone()).x));
-      const want = T0.clone().add(new V3(reach, TIN.base + TIN.H + 0.017, 0));
-      pin.position.lerp(want, 1 - Math.exp(-dt * 14));
-      pin.rotation.x += dt * (p ? 6 : 0);
-      if (reach >= 0.07) { off(); res(); }
+      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY + 0.008, 0)) : null, x = p ? tin.worldToLocal(p.clone()).x : null;
+      if (x === null) was = null;
+      else { const d = was === null ? 0 : x - was; was = x; const to = THREE.MathUtils.clamp(at + d * 1.25, -0.075, 0.075), go = Math.abs(to - at); at = to; rolled += Math.max(go, Math.min(Math.abs(d), 0.01) * 0.5); tick += go; pin.rotation.x += (d * 1.25) / 0.017; if (tick > 0.045) { tick = 0; s.audio.play('butter_knife', { vol: 0.2, rate: 1.35 }); } }
+      pin.position.lerp(T0.clone().add(new V3(at, TIN.base + TIN.H + 0.017, 0)), 1 - Math.exp(-dt * 18));
+      if (rolled >= 0.2) { off(); res(); }
     });
   });
   gd.remove(); h.remove();

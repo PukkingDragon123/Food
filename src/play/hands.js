@@ -30,7 +30,7 @@ const HOLD = {
   Steady: { steady: 0.022 }, Treat: { treat: true, tool: 2 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
 // Hands come in for what takes a whole hand; everything finer is the tool itself, the pointer and its dial.
-const BIG = new Set(['Tray', 'Basket', 'RollingPin', 'Board', 'Treat', 'PlateRinka', 'GlassPlate', 'SquarePlate']);
+const BIG = new Set(['Tray', 'Basket', 'RollingPin', 'Board', 'PlateRinka', 'GlassPlate', 'SquarePlate']);
 const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36, -0.84], [0.62, -0.92], [0.24, -0.95]];
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 

@@ -45,7 +45,7 @@ function choreograph(T, fps) {
 
 export class Loader {
   constructor() {
-    this.root = $('#loader'); this.row = new CookieRow($('.ld-tray'), 12); this.p = 0; this.shown = true; this.anims = []; this.tip = (Math.random() * TIPS.length) | 0;
+    this.root = $('#loader'); this.line = 'Warming the oven…'; this.row = new CookieRow($('.ld-tray'), 12); this.p = 0; this.shown = true; this.anims = []; this.tip = (Math.random() * TIPS.length) | 0;
     // how many files a visit fetches is remembered, so the baking does not race ahead before everything has been asked for
     this.expect = +(localStorage.getItem('crumb.files') || 120);
     this.stage(); this.nextTip(true); this.ticker = setInterval(() => this.nextTip(), 6500);
@@ -75,21 +75,22 @@ export class Loader {
   }
 
   /** Files that arrived, out of files asked for. */
-  files(loaded, total) { this.total = total; this.set(Math.min(0.97, loaded / Math.max(total, this.expect))); }
+  files(loaded, total) { this.total = total; this.waiting = loaded < total; this.set(Math.min(0.97, loaded / Math.max(total, this.expect))); }
   set(p) {
-    if (p <= this.p) return; this.p = p; this.moved = performance.now(); if (!this.failed) this.root.classList.remove('stuck');
+    if (p <= this.p) return; this.p = p; this.moved = performance.now(); if (!this.failed && this.late) { this.late = false; this.root.classList.remove('stuck'); this.say(this.line); }
     const n = Math.round(p * 100); this.row.set(p); this.root.querySelector('.ld-n').textContent = `${n}%`; this.root.querySelector('.ld-log').setAttribute('aria-valuenow', n);
   }
-  say(text) { this.root.querySelector('.ld-say').textContent = text; }
+  say(text, keep = false) { if (keep) this.line = text; this.root.querySelector('.ld-say').textContent = text; }
 
-  show(text) { if (this.shown) return; this.shown = true; this.moved = performance.now(); this.root.classList.remove('done', 'gone'); this.p = 0; this.set(0.02); this.say(text); this.stage(); this.nextTip(true); }
+  show(text) { if (this.shown) return; this.shown = true; this.moved = performance.now(); this.root.classList.remove('done', 'gone'); this.p = 0; this.set(0.02); this.say(text, true); this.stage(); this.nextTip(true); }
   async done() {
     if (!this.shown) return; if (this.total) localStorage.setItem('crumb.files', this.total);
     this.set(1); this.shown = false; await new Promise((r) => setTimeout(r, 260)); this.root.classList.add('done');
     setTimeout(() => { if (this.shown) return; this.root.classList.add('gone'); for (const a of this.anims) a.cancel(); this.anims = []; }, 1200);
   }
 
-  slow() { this.root.classList.add('stuck'); this.say('This is taking a while. The connection may be slow.'); }
+  /** Thirty quiet seconds: either something has not arrived, or everything has and the machine is still setting it out. */
+  slow() { this.late = true; if (this.waiting) { this.root.classList.add('stuck'); this.say('This is taking a while. The connection may be slow.'); } else this.say('Everything is here. Setting the table…'); }
   fail(message) {
     this.failed = true; this.shown = true; this.root.classList.remove('done', 'gone'); this.root.classList.add('stuck', 'burnt'); this.say('Something burnt. The kitchen did not open.');
     this.root.querySelector('.ld-tip p').textContent = message; for (const a of this.anims) { a.pause(); a.currentTime = 4300; } this.root.querySelector('.ld-again').focus();

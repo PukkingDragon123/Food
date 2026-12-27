@@ -40,8 +40,8 @@ button { all: unset; cursor: none; }
 
 /* ---------------------------------------------------------------- pointer: a kuromoji sweet pick */
 #cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 90; transition: opacity .25s; }
-#cursor .paw { --s: calc(104px * var(--k, 1)); position: absolute; left: calc(var(--s) * -.166); top: calc(var(--s) * -.205); width: var(--s); height: var(--s); transform-origin: 16.6% 20.5%; transition: scale .22s var(--soft), opacity .2s; }
-#cursor .who { position: absolute; inset: 0; transform-origin: 16.6% 20.5%; filter: drop-shadow(2px 7px 5px rgba(24, 12, 5, .45)); will-change: transform; }
+#cursor .paw { --s: calc(104px * var(--k, 1)); position: absolute; left: calc(var(--s) * -.178); top: calc(var(--s) * -.200); width: var(--s); height: var(--s); transform-origin: 17.8% 20%; transition: scale .22s var(--soft), opacity .2s; }
+#cursor .who { position: absolute; inset: 0; transform-origin: 17.8% 20%; filter: drop-shadow(2px 7px 5px rgba(24, 12, 5, .45)); will-change: transform; }
 #cursor .who i { position: absolute; inset: 0; background: center / contain no-repeat; opacity: 0; } #cursor .who i.on { opacity: 1; }
 #cursor.hover .paw { scale: 1.1; } #cursor.grab .paw { scale: .94; }
 #cursor.tool .paw { scale: .62; }
@@ -88,7 +88,7 @@ button { all: unset; cursor: none; }
 
 /* ---------------------------------------------------------------- tags and guides in the world */
 .hint { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 50%; zoom: 1; }
-.hint .t { display: block; }
+.hint .t { display: block; padding-left: 7px; } .hint small { padding-left: 7px; }
 .hint.bare { padding: 0; filter: none; } .hint.bare::before, .hint.bare::after { display: none; }
 .spot, .bead, .guide { position: absolute; left: 0; top: 0; pointer-events: none; background: center / contain no-repeat; will-change: transform; transition: opacity .3s; }
 .spot { background-image: url('/assets/ui/spot.webp'); filter: drop-shadow(0 3px 3px rgba(24, 12, 5, .45)); }
@@ -132,7 +132,7 @@ button { all: unset; cursor: none; }
 .ice:hover, .ice:focus-visible { transform: perspective(700px) translateY(-3px) rotateX(5deg); filter: brightness(1.07) drop-shadow(0 11px 10px rgba(24, 12, 5, .42)); }
 .ice:hover::after, .ice:focus-visible::after { background-position: -40% 0; transition: background-position .75s var(--soft); }
 .ice:active { transform: perspective(700px) translateY(2px) scale(.985); filter: brightness(.94) drop-shadow(0 2px 2px rgba(24, 12, 5, .5)); transition-duration: .05s; }
-.backbtn { width: 116px; height: 70px; background: url('/assets/ui/back.webp') center / 134px no-repeat; pointer-events: auto; transition: transform .25s var(--soft), filter .25s; filter: var(--drop); }
+.backbtn { width: 84px; height: 84px; background: url('/assets/ui/back.webp') center / contain no-repeat; pointer-events: auto; transition: transform .25s var(--soft), filter .25s; filter: var(--drop); }
 .backbtn:hover { transform: translateX(-4px); filter: brightness(1.1) drop-shadow(0 7px 6px rgba(24, 12, 5, .42)); } .backbtn:active { transform: translateX(-2px) scale(.96); }
 
 /* ---------------------------------------------------------------- recipe tray */

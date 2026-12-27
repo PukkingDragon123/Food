@@ -116,7 +116,11 @@ export class Overlay {
   _hint(it, s, dt) {
     const vis = s.behind ? 0 : 1, w = (it.w ||= it.el.offsetWidth), hh = (it.hh ||= it.el.offsetHeight), near = s.x + it.offset[0], x = Math.max(12, Math.min(innerWidth - w - 14, near)), y0 = Math.max(near + w > innerWidth - 330 * this.k || near < 520 ? 178 * this.k : 60, Math.min(innerHeight - 50, s.y + it.offset[1])); let y = y0; for (const o of this.items) if (o.kind === 'note' && o.rect && x < o.rect[2] && x + w > o.rect[0] && y - 24 < o.rect[3] && y - 24 + hh > o.rect[1]) y = Math.min(innerHeight - hh - 8, o.rect[3] + 28);      // never on top of what is being said
     it.t0 += dt;
-    it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 24 + Math.sin(it.t * 2.1) * 2).toFixed(1)}px)`; it.el.style.opacity = vis;
+    // the pointer is somebody with a body: the words step out from under it, whichever way is shorter
+    const P = this.input?.px, b = 104 * this.k; let want = 0;
+    if (P && x < P.x + b * 0.82 && x + w > P.x - 10 && y - 24 < P.y + b * 0.76 && y - 24 + hh > P.y - 12) { const down = P.y + b * 0.76 - y + 24, up = y - 24 + hh - P.y + 12; want = (down <= up && y - 24 + down + hh < innerHeight - 8) || y - 24 - up < 60 * this.k ? down : -up; }
+    it.dodge = (it.dodge || 0) + (want - (it.dodge || 0)) * Math.min(1, dt * 11);
+    it.el.style.transform = `translate(${x.toFixed(1)}px, ${(y - 24 + it.dodge + Math.sin(it.t * 2.1) * 2).toFixed(1)}px)`; it.el.style.opacity = vis;
     if (it.spot) {
       const r = it.circle * 2.5 * (1 + Math.sin(it.t * 3) * 0.05) * Math.min(1, it.t0 * 4);
       it.spot.style.cssText = `width:${r}px;height:${r}px;opacity:${vis};transform:translate(${s.x - r / 2}px, ${s.y - r / 2}px) rotate(${(it.t * 22) % 360}deg)`;
