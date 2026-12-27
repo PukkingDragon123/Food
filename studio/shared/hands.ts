@@ -1,10 +1,12 @@
 /** What the hands may do. Decided here, in code, before anything is pressed: free, only with the owner's yes, or never. */
 export type How = 'every' | 'counts';
-export interface HandsPrefs { how: How; minutes: number; allow: string[]; deny: string[] }
-export const PREFS: HandsPrefs = { how: 'counts', minutes: 30, allow: ['robloxstudiobeta', 'blender'], deny: ['1password', 'bitwarden', 'keepass', 'keepassxc', 'lastpass', 'dashlane', 'enpass', 'nordpass', 'protonpass'] };
+/** eye: the pointer travels in an easy curve and letters come one after another, so that the owner can follow and step in. quick: the shortest way. */
+export type Pace = 'eye' | 'quick';
+export interface HandsPrefs { how: How; minutes: number; allow: string[]; deny: string[]; pace: Pace }
+export const PREFS: HandsPrefs = { how: 'counts', minutes: 30, pace: 'eye', allow: ['robloxstudiobeta', 'blender'], deny: ['1password', 'bitwarden', 'keepass', 'keepassxc', 'lastpass', 'dashlane', 'enpass', 'nordpass', 'protonpass'] };
 export interface Thing { role: string; name: string; value?: string; id?: string; help?: string; pw?: boolean; off?: boolean; on?: boolean; open?: boolean; focus?: boolean; x?: number; y?: number; w?: number; h?: number; d?: number; up?: { role: string; name: string; value?: string }[] }
 export interface Win { id: number; title: string; app: string; path: string; cls: string; pid: number; high?: boolean; min?: boolean; front?: boolean; owned?: boolean; x: number; y: number; w: number; h: number }
-export interface HandsState { ready: boolean; why: string; on: { convId: string; title: string; how: How; until: number; since: number; steps: number } | null; who: 'claude' | 'you' | 'nobody'; step: string; pic: string; mark: Mark | null; ended: string }
+export interface HandsState { ready: boolean; why: string; on: { convId: string; title: string; how: How; until: number; since: number; steps: number; held?: boolean } | null; /** The owner took the mouse in the middle of something: whose work it was, so that one press gives it back. */ back?: { convId: string; title: string; how: How; min: number } | null; who: 'claude' | 'you' | 'nobody'; step: string; pic: string; mark: Mark | null; ended: string }
 export interface Mark { x: number; y: number; w: number; h: number }
 export interface Verdict { go: 'free' | 'ask' | 'no'; why: string }
 const APP: Record<string, string> = { robloxstudiobeta: 'Roblox Studio', robloxplayerbeta: 'Roblox', msedge: 'Edge', chrome: 'Chrome', explorer: 'File Explorer', notepad: 'Notepad', blender: 'Blender', code: 'VS Code', applicationframehost: 'a Windows app' };

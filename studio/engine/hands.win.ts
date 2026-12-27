@@ -168,9 +168,12 @@ public static class Hands {
     INPUT i = new INPUT(); i.type = 0; i.u.m.dx = (int)(((long)(x - vx) * 65536 + vw - 1) / vw); i.u.m.dy = (int)(((long)(y - vy) * 65536 + vh - 1) / vh); i.u.m.flags = 0x1u | 0x8000u | 0x4000u; i.u.m.extra = Mark; lock (hand) { Check(); Send(i); }
   }
   /// The pointer travels, so that programs notice it arriving and the owner can follow it.
+  static volatile bool easy = false; static readonly Random luck = new Random();
   static void Glide(int x, int y) {
-    PT c; GetCursorPos(out c); double dx = x - c.X, dy = y - c.Y, far = Math.Sqrt(dx * dx + dy * dy); int n = far < 3 ? 1 : (int)Math.Min(18, 5 + far / 70);
-    for (int i = 1; i <= n; i++) { double t = (double)i / n, e = t * t * (3 - 2 * t); MoveTo((int)Math.Round(c.X + dx * e), (int)Math.Round(c.Y + dy * e)); if (i < n) Nap(9); }
+    PT c; GetCursorPos(out c); double dx = x - c.X, dy = y - c.Y, far = Math.Sqrt(dx * dx + dy * dy); int n = far < 3 ? 1 : easy ? (int)Math.Max(12, Math.Min(64, 10 + 9 * Math.Log(far / 20 + 1, 2))) : (int)Math.Min(18, 5 + far / 70);
+    // the easy way bends a little, starts and stops softly, and takes longer the further it goes
+    double bow = easy && far > 60 ? Math.Min(46, far * .07) * (luck.Next(2) == 0 ? -1 : 1) * (.6 + luck.NextDouble() * .4) : 0, px = far < 1 ? 0 : -dy / far, py = far < 1 ? 0 : dx / far;
+    for (int i = 1; i <= n; i++) { double t = (double)i / n, e = easy ? t * t * t * (10 - 15 * t + 6 * t * t) : t * t * (3 - 2 * t), b = bow * 4 * e * (1 - e); MoveTo((int)Math.Round(c.X + dx * e + px * b), (int)Math.Round(c.Y + dy * e + py * b)); if (i < n) Nap(easy ? 11 : 9); }
     Nap(12); GetCursorPos(out c); if (Math.Abs(c.X - x) + Math.Abs(c.Y - y) > 1) { Check(); SetCursorPos(x, y); Nap(12); }
   }
   static readonly Dictionary<string, ushort> names = MakeNames();
@@ -330,15 +333,15 @@ public static class Hands {
   }
   static object Drag(Bag a) {
     Awake(); int x = N(a, "x", 0), y = N(a, "y", 0), tx = N(a, "tx", 0), ty = N(a, "ty", 0); string s = S(a, "button"); int b = s == "right" ? 1 : s == "middle" ? 2 : 0; Glide(x, y); Same(G(a, "expect") as Bag, At(x, y) as Bag); double far = Math.Sqrt((double)(tx - x) * (tx - x) + (double)(ty - y) * (ty - y)); int n = (int)Math.Max(12, Math.Min(60, far / 14));
-    Mouse(b, false); try { Nap(120); for (int i = 1; i <= n; i++) { MoveTo(x + (tx - x) * i / n, y + (ty - y) * i / n); Nap(12); } Nap(160); } finally { try { Mouse(b, true); } catch (Plain) { } } return true;
+    Mouse(b, false); try { Nap(120); for (int i = 1; i <= n; i++) { double t = (double)i / n, e = easy ? t * t * (3 - 2 * t) : t; MoveTo((int)Math.Round(x + (tx - x) * e), (int)Math.Round(y + (ty - y) * e)); Nap(easy ? 15 : 12); } Nap(160); } finally { try { Mouse(b, true); } catch (Plain) { } } return true;
   }
   static object Scroll(Bag a) { Awake(); Glide(N(a, "x", 0), N(a, "y", 0)); int by = Math.Max(-60, Math.Min(60, N(a, "by", 3))), n = Math.Abs(by); bool side = Is(a, "side"); for (int i = 0; i < n; i++) { INPUT q = new INPUT(); q.type = 0; q.u.m.flags = side ? 0x1000u : 0x800u; q.u.m.data = unchecked((uint)((by > 0) == side ? 120 : -120)); q.u.m.extra = Mark; lock (hand) { Check(); Send(q); } Nap(26); } return true; }
   static object Type(Bag a) {
-    Awake(); string t = (S(a, "text") ?? "").Replace("\r\n", "\n").Replace('\r', '\n'); Same(G(a, "expect") as Bag, Focus() as Bag); IntPtr f = GetForegroundWindow(); int n = 0;
+    Awake(); string t = (S(a, "text") ?? "").Replace("\r\n", "\n").Replace('\r', '\n'); Same(G(a, "expect") as Bag, Focus() as Bag); IntPtr f = GetForegroundWindow(); int n = 0, beat = easy && t.Length > 0 && t.Length <= 260 ? Math.Min(52, 7000 / t.Length) : 0;
     foreach (char c in t) {
       if (GetForegroundWindow() != f) throw new Plain("Another window came to the front, so it stopped after " + n + " letters.", "moved");
       if (c == '\n' || c == '\t') { ushort k = c == '\n' ? (ushort)13 : (ushort)9; Key(k, false); Nap(14); Key(k, true); Nap(30); if (c == '\t') { Bag now = Focus() as Bag; Bag el = G(now, "el") as Bag; if (Is(el, "pw")) throw new Plain("The next field is for a password, so it stopped there.", "password"); } }
-      else { lock (hand) { Check(); Send(Letter(c, false)); Send(Letter(c, true)); } Nap(n % 16 == 15 ? 12 : 3); } n++;
+      else { lock (hand) { Check(); Send(Letter(c, false)); Send(Letter(c, true)); } Nap(beat > 0 ? (int)(beat * (.55 + luck.NextDouble() * .8) + (c == ' ' || c == ',' || c == '.' ? beat * .7 : 0)) : n % 16 == 15 ? 12 : 3); } n++;
     } return n;
   }
   static object Keep() {
@@ -371,7 +374,7 @@ public static class Hands {
       case "hello": { Bag b = new Bag(); b["screens"] = Screens(); b["elevated"] = elevated; b["windows"] = Environment.OSVersion.Version.ToString(); b["stops"] = stops; return b; }
       case "watch": Watch(Is(a, "on")); escOn = Is(a, "on") && Is(a, "esc"); if (!Is(a, "on")) armed = false; return true;
       // A stop that is still on its way to the studio must not be undone by the next start, so both count the stops.
-      case "arm": Watch(true); firm = Math.Max(20, N(a, "firm", 160)); countSent = Is(a, "sent"); winStart = -1000; moved = 0; typed = 0; typeStart = -5000; lock (turn) { if (N(a, "stops", -1) != stops) throw new Plain("Stopped.", "stopped"); halted = 0; escOn = true; armed = true; } return true;
+      case "arm": Watch(true); easy = Is(a, "easy"); firm = Math.Max(20, N(a, "firm", 160)); countSent = Is(a, "sent"); winStart = -1000; moved = 0; typed = 0; typeStart = -5000; lock (turn) { if (N(a, "stops", -1) != stops) throw new Plain("Stopped.", "stopped"); halted = 0; escOn = true; armed = true; } return true;
       case "rest": armed = false; escOn = !(G(a, "esc") is bool) || Is(a, "esc"); return true;
       case "human": return (int)Math.Min(1000000, clock.ElapsedMilliseconds - lastHuman);
       case "windows": return Windows(); case "screens": return Screens(); case "at": return At(N(a, "x", 0), N(a, "y", 0)); case "focus": return Focus(); case "secret": return Secret(H(a, "win")); case "outline": return Outline(H(a, "win"), Math.Min(1200, N(a, "max", 420)), Math.Min(8000, N(a, "ms", 2500)));

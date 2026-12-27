@@ -66,6 +66,9 @@ create index bin_p on bin(projectId, at);
 alter table history add column hidden integer default 0;
 create table submits(id text primary key, projectId text, convId text, taskId text default '', round integer default 1, at integer, state text, doc text default '{}', cost real default 0);
 create index submits_c on submits(convId, at); create index submits_t on submits(taskId, at);
+`, /* stacks of films; what a film is made of, so that no two are the same */ `
+create table stacks(id text primary key, projectId text, doc text, created integer); create index stacks_p on stacks(projectId, created);
+alter table videos add column print text;
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);

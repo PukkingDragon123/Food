@@ -55,10 +55,11 @@ export const LESSONS: Lesson[] = [
     { at: '.formats', title: 'Start from a shape that works', say: 'Taken from 54 Roblox and devlog videos, second by second.', todo: 'Choose one.', until: { see: '.cutroom .tl' }, maybe: 'Not now', pose: 'film' },
     { at: '.cutroom', title: 'Or let him cut', say: '"Cut it for me" watches your takes and cuts them to your voice and the music. Then you change what you like, on the same timeline.' },
     { at: '.cutroom .tl', title: 'It checks itself', say: 'Before it is saved, the film is checked for what makes people say "AI slop": worn-out words, captions that jump, shots that go nowhere.' } ] },
-  { id: 'stage', name: 'Kamishibai', about: 'Films go out by themselves', minutes: 2, room: 'stage', steps: [
+  { id: 'stage', name: 'Kamishibai', about: 'Films made and posted by themselves', minutes: 2, room: 'stage', steps: [
     { at: '.stageside .tin', title: 'A sweet a day', say: 'The kamishibai man sold sweets before he told his story. In this tin is one film idea a day, made from your own work. It costs nothing.', todo: 'Shake the tin.', until: { see: '.dropnote' }, maybe: 'Go on' },
     { at: '.stageside .sidebox', title: 'Link your accounts', say: 'One key from Buffer links TikTok, Instagram, YouTube and more. You make it on their page and paste it once. It stays locked on this computer.', maybe: 'Later' },
-    { at: '.stageroom .roomhead', title: 'Post a film', say: 'Choose a film and it writes a fitting text for every place. It waits in the line and goes out one a day, also every film you save, if you want.' } ] },
+    { at: '.stageroom .roomhead', title: 'Post a film', say: 'Choose a film and it writes a fitting text for every place. It waits in the line and goes out one a day, also every film you save, if you want.' },
+    { at: '.stagetabs .many', title: 'Many at once', say: 'He thinks up several films that are really different, shows you the price, makes the missing shots with Blender, Roblox Studio or your game, and cuts them on this computer.', todo: 'Open "Make many".', until: { see: '.think, .stacktable, .stageblank' } } ] },
   { id: 'tools', name: 'Tools', about: 'Blender, Roblox Studio and more', minutes: 1, room: 'tools', steps: [
     { at: '.shelves', title: 'His hands', say: 'Blender, Roblox Studio and other servers from your Claude apps show up here by themselves. A green lamp means it answers.' },
     { at: '.toolmain', title: 'Look inside', say: 'See what each one can do, what it did, and what went wrong. "Check" is free. You can add, change or switch off a server without touching a file.' } ] },

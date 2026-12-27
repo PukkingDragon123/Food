@@ -41,6 +41,8 @@ export const again = (bad: { n: number; text: string; slop: Slop[] }[]) => `Thes
 
 // ------------------------------------------------------------ films
 const pct = (x: number) => `${Math.round(x * 100)}%`, some = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`, ok_ = (l: number[]) => { const m = l.reduce((a, b) => a + b, 0) / l.length; return Math.sqrt(l.reduce((a, b) => a + (b - m) ** 2, 0) / l.length) / m; };
+/** Where a file came from tells whether somebody else made it. What lies in the owner's project is the owner's. */
+export const borrowed = (a: { origin?: string }) => a.origin === 'web' || a.origin === 'sketchfab';
 /** `stock` holds the files that came from a free library, so they were filmed by somebody else. */
 export function slopFilm(f: Film, stock: Set<string> = new Set(), okay: string[] = []): Slop[] {
   const out: Slop[] = [], L = length(f), S = inRow(f, 'main').sort((a, b) => a.at - b.at), add = (id: string, bit: string, why: string, weight: number, by: Slop['by'], x: Partial<Slop> = {}) => { if (!okay.includes(id)) out.push({ id, bit, why, weight, by, ...x }); }; if (!S.length || L < 4) return out;
