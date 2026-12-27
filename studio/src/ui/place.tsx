@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'; import 
 /** Every room of the studio is a spot in the flat: the photograph of it lies behind the panels, by day or by evening, and moves a little with the pointer.
  *  The cameras are in shared/places.json; the live flat on the home page flies to the same ones. */
 export type Spot = 'build' | 'muse' | 'board' | 'library' | 'create' | 'shop' | 'tools' | 'settings';
-const AT: Record<Room, Spot | ''> = { shop: '', bench: 'build', muse: 'muse', board: 'board', assets: 'library', refs: 'library', memory: 'library', book: 'library', create: 'create', playbook: 'create', sell: 'create', market: 'shop', spending: 'shop', tools: 'tools', settings: 'settings' };
+const AT: Record<Room, Spot | ''> = { shop: '', bench: 'build', muse: 'muse', board: 'board', assets: 'library', refs: 'library', memory: 'library', book: 'library', create: 'create', playbook: 'create', sell: 'create', desk: 'create', market: 'shop', crew: 'muse', spending: 'shop', tools: 'tools', settings: 'settings' };
 export const placeOf = (r: Room) => AT[r]; const src = (p: Spot, dark: boolean) => `/assets/places/${p}_${dark ? 'night' : 'day'}.webp`;
 /** Specks of dust in the light. They are drawn by the graphics card alone, so they cost next to nothing. */
 const Motes = () => <div className="motes" aria-hidden>{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ left: `${(i * 37 + 11) % 100}%`, top: `${(i * 53 + 17) % 100}%`, '--s': `${1.5 + (i % 4) * .7}px`, '--d': `${15 + (i % 7) * 4}s`, '--w': `${-(i * 5.3) % 30}s`, '--x': `${(i % 2 ? 1 : -1) * (30 + (i % 5) * 16)}px` } as CSSProperties} />)}</div>;

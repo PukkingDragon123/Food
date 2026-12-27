@@ -1,0 +1,20 @@
+import { app, dialog, shell, type BrowserWindow } from 'electron'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { NEVER } from '../shared/allowance';
+
+/** How the studio comes on: by hand or with Windows, in front or small, and with which files of yours beside it. */
+const MARK = '--at-login', SMALL = '--small', WIN = process.platform === 'win32', test = process.env.STUDIO_TEST === '1'; let asked = false;
+export const byLogin = process.argv.includes(MARK), small = byLogin && process.argv.includes(SMALL), started = (argv: string[]) => argv.includes(MARK);
+/** Installed, Windows runs the studio itself. From the folder it runs Electron with the built studio, the same two things the start script ends with. Windows keeps this as one line of text, so a folder needs quotes of its own. */
+const line = (s: boolean) => ({ path: process.execPath, args: [...(app.isPackaged ? [] : [`"${app.getAppPath()}"`]), MARK, ...(s ? [SMALL] : [])] });
+/** Windows itself is asked every time, because the entry can also be switched off in the Task Manager. */
+function login() { if (!WIN) return { can: false, on: false, small: false, blocked: false }; for (const s of [false, true]) { const r = app.getLoginItemSettings(line(s)); if (r.openAtLogin) return { can: true, on: true, small: s, blocked: r.executableWillLaunchAtLogin === false }; } return { can: true, on: false, small: false, blocked: false }; }
+type Call = (m: string, a?: any) => Promise<any>;
+async function run(files: { path: string; name: string }[]) { const bad: string[] = [], ok: string[] = []; for (const f of files) { if (!fs.existsSync(f.path)) { bad.push(`${f.name} is not where it was.`); continue; } if (NEVER.test(f.path)) { bad.push(`${f.name} is a program, so it was not started.`); continue; } const e = await shell.openPath(f.path); if (e) bad.push(`${f.name} did not open: ${e}`); else ok.push(f.path); if (files.length > 1) await new Promise((r) => setTimeout(r, 1200)); } return { ok, bad }; }
+/** Once for each time the computer was switched on, and only if you asked for it in Settings. */
+export async function begin(call: Call, send: (ev: string, p: any) => void) { if (test && !process.env.STUDIO_OPENS) return; const files = await call('_startdue', { bootAt: Date.now() - os.uptime() * 1000 }).catch(() => []); if (!files.length) return; const r = await run(files); if (r.ok.length) await call('_startdone', { files: r.ok }).catch(() => {}); send('opened', { n: r.ok.length, name: r.ok[0] && path.basename(r.ok[0]), bad: r.bad }); }
+export const doors = (win: () => BrowserWindow | null, call: Call): Record<string, (a: any) => any> => ({
+  /** Asked by the window when it first draws: a window that is only drawn again gets no second opening. */
+  start: () => { const first = !asked; asked = true; return { opening: first && (!test || process.env.STUDIO_OPENING === '1'), first, byLogin }; },
+  login, 'login.set': (a) => { if (!WIN) throw new Error('Only Windows can do this.'); app.setLoginItemSettings({ openAtLogin: !!a.on, enabled: true, ...line(!!a.small) }); return login(); },
+  'start.pick': async (a) => { const r = await dialog.showOpenDialog(win()!, { title: 'Which files should open with it?', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Places, scenes and pictures', extensions: ['rbxl', 'rbxlx', 'blend', 'psd', 'kra', 'aseprite', 'spp', 'fbx', 'glb', 'png', 'wav', 'mp3', 'flp', 'als', 'code-workspace', 'md', 'txt', 'docx', 'xlsx'] }, { name: 'Any file', extensions: ['*'] }] }); if (r.canceled) return null; const files = r.filePaths.filter((f) => !NEVER.test(f)); if (!files.length) throw new Error('Programs and shortcuts cannot be put here. Choose the file you work on, and Windows opens it with its own program.'); return call('_startadd', { id: a.id, files }); },
+  'start.open': async (a) => { const files = await call('_startfiles', { id: a.id }), r = await run(files); if (r.ok.length) await call('_startdone', { files: r.ok }); return { n: r.ok.length, bad: r.bad }; },
+});

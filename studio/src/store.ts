@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'; import type { Account, Ask, Conv, Idea, Item, Live, Project, Settings, Task } from '../shared/types'; import type { ShopState } from '../shared/shop';
 declare global { interface Window { studio: { call(m: string, a?: any): Promise<any>; host(m: string, a?: any): Promise<any>; on(f: (ev: string, p: any) => void): () => void; pathOf(f: File): string; platform: string } } }
-export type Room = 'shop' | 'bench' | 'muse' | 'board' | 'assets' | 'refs' | 'memory' | 'book' | 'create' | 'playbook' | 'sell' | 'market' | 'tools' | 'spending' | 'settings';
+export type Room = 'shop' | 'bench' | 'muse' | 'board' | 'assets' | 'refs' | 'memory' | 'book' | 'create' | 'playbook' | 'sell' | 'desk' | 'market' | 'crew' | 'tools' | 'spending' | 'settings';
 export interface Toast { id: number; tone: 'info' | 'good' | 'warn' | 'bad'; text: string; act?: { label: string; go: () => void } }
 export interface State {
   ready: boolean; engine: { up: boolean; again?: boolean; detail?: string }; settings: Settings; accounts: Account[]; key: any; auth: any; models: any[]; lenses: Record<string, string>; platform: string; projects: Project[]; pid: string; room: Room; convs: Record<string, Conv[]>; open: { dev: string; creative: string }; items: Record<string, Item[]>; more: Record<string, boolean>; lives: Record<string, Live>; asks: Ask[]; ideas: Record<string, Idea[]>; tasks: Record<string, { tasks: Task[]; on: boolean }>;

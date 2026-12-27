@@ -58,7 +58,9 @@ export class Accounts {
   /** until: a moment in time, or -1 when only a person can change it, as with a key that has no credit. */
   spent(k: string, until: number, text: string) { this.d.db.update('accounts', k, { limitAt: until || now() + 3600e3, limitText: text.slice(0, 200) }); this.d.emit('accounts', {}); }
   /** How full a plan's windows are, as Claude reports it along the way. */
-  meter(k: string, what: string, share: number, resets: number) { const a = this.row(k); if (!a) return; const pct = Math.round(share <= 1 ? share * 100 : share); if (a.used?.[what]?.pct === pct) return; this.d.db.update('accounts', k, { used: { ...a.used, [what]: { pct, resets } } }); this.d.emit('accounts', {}); }
+  meter(k: string, what: string, share: number, resets: number) { const a = this.row(k); if (!a) return; const pct = Math.round(share <= 1 ? share * 100 : share); const was = a.used?.[what]; if (was?.pct === pct && was.resets === resets && now() - (was.at || 0) < 60e3) return; this.d.db.update('accounts', k, { used: { ...a.used, [what]: { pct, resets, at: now() } } }); this.d.emit('accounts', {}); }
+  /** The whole answer of a plan that was asked; it takes the place of everything seen before. */
+  tell(k: string, used: Account['used']) { if (!this.row(k)) return; this.d.db.update('accounts', k, { used }); this.d.emit('accounts', {}); }
   fine(k: string) { const a = this.row(k); if (a?.limitAt) { this.d.db.update('accounts', k, { limitAt: 0, limitText: '' }); this.d.emit('accounts', {}); } }
   close() { for (const g of this.going.values()) g.child.kill(); this.going.clear(); }
 }

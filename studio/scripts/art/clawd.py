@@ -1,6 +1,6 @@
 """Sculpts the mascot: a plush critter after the user's own plush, with a kimono, an obi and a chef's hat.
 Everything is a field turned into a surface, so cloth sits on the body exactly. Writes art/clawd.glb. Needs: pip install bpy scikit-image scipy numpy."""
-import bpy, numpy as np, sys, os
+import bpy, numpy as np, sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import toque; from sew import shade, smooth
 from skimage.measure import marching_cubes
 from scipy.ndimage import gaussian_filter
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')); OUT = os.path.join(ROOT, 'art/clawd.glb')
@@ -45,9 +45,9 @@ covered(body)
 # ---- the kimono: a robe that wraps left over right, sleeves with pouches, two collars, an obi with its cord and a bow
 x, y = X[:, :, 0], Y[:, :, 0]; up = lambda a: a[:, :, None]
 def robe(o):
-    fl = .030 * ss(.42, .09, y); H = .284 + .034 * ss(.45, .09, y); rip = .0075 * np.sin(x * 30 + 1.1) * ss(.30, .09, y); return pillow(up(soft(rbox(x, y, 0, .43, .458 + 0 * y, .345, .11) - fl) - o), Z, up(H + rip) + o, .20)
+    fl = .030 * ss(.42, .09, y); H = .284 + .034 * ss(.45, .09, y); rip = .0085 * np.sin(x * 30 + 1.1) * ss(.30, .09, y) + .0060 * np.sin(x * 50 + 1.7 * np.sin(x * 7 + .5)) * (np.exp(-((y - .412) / .042) ** 2) + np.exp(-((y - .232) / .040) ** 2)) + .0030 * np.sin(x * 17 + y * 21 + 2 * np.sin(y * 9)); return pillow(up(soft(rbox(x, y, 0, .43, .458 + 0 * y, .345, .11) - fl) - o), Z, up(H + rip) + o, .20)
 def sleeve(o):
-    a = np.abs(x); d = rbox(a, y, .525, .485, .115, .285, .055); H = .088 + .112 * ss(.33, .47, y); return pillow(up(soft(d) - o), Z, up(H) + o, .10)
+    a = np.abs(x); d = rbox(a, y, .525, .485, .115, .285, .055); H = .088 + .112 * ss(.33, .47, y) + .0075 * np.sin(y * 40 + a * 26 + 1.4 * np.sin(a * 30)) * ss(.22, .40, y) + .0050 * np.sin(a * 52 + 1) * ss(.36, .22, y); return pillow(up(soft(d) - o), Z, up(H) + o, .10)
 RL, RT = .5217, .468; right = lambda X: RT + RL * X; left = lambda X: RT - RL * X       # the two edges of the neck, crossing in front like a letter y
 front = ss(-.10, .10, Z); neck = np.maximum(right(X), left(X)); neck = np.where(X < 0, left(X), right(X)); cut = .775 * (1 - front) + neck * front
 edge = np.where(Y > .36, (Y - RT) / RL, -.207 + (.36 - Y) * .12); lap = .010 * ss(-.004, .004, X - edge) * ss(-.02, .06, Z)
@@ -70,18 +70,14 @@ def rot(px, py, an): c, s = np.cos(an), np.sin(an); return (A - px) * c + (B - p
 def slab(px, py, an, hx, hy, cz, hz, r): u, v = rot(px, py, an); q = [np.abs(u) - hx + r, np.abs(v) - hy + r, np.abs(C - cz) - hz + r]; return np.minimum(np.maximum(np.maximum(q[0], q[1]), q[2]), 0) + np.sqrt(sum(np.maximum(k, 0) ** 2 for k in q)) - r
 b = smin(slab(-.135, .355, -.18, .125, .070, -.385, .050, .045), slab(.135, .355, .18, .125, .070, -.385, .050, .045), .02); b = np.minimum(b, np.minimum(slab(-.060, .215, .14, .050, .120, -.352, .018, .016), slab(.060, .215, -.14, .050, .120, -.352, .018, .016))); b = np.minimum(b, slab(0, .345, 0, .046, .066, -.415, .045, .030))
 bo = make('bow', *surf(b, ax2), 3200); rig(bo, False, False)
-# ---- the chef's hat, about its own foot: a band and a pleated cloud
-ax3, (A, B, C) = grid(-.42, .42, -.04, .52, -.42, .42); r, th = np.hypot(A, C), np.arctan2(C, A); R = .225
-bd = np.maximum(r - R - .010 * ss(0, .16, B), np.maximum(-B, B - .150))
-hb = make('toque_band', *surf(bd, ax3, blur=1.2), 2600)
-pl = 1 + .045 * np.cos(th * 9) * ss(.10, .24, B) * ss(.44, .30, B) + .03 * np.cos(th * 2 + .8); pf = (np.sqrt((r / (.335 * pl)) ** 2 + ((B - .270) / .165) ** 2) - 1) * .165; nk = np.maximum(r - R + .004 + .010 * np.cos(th * 9), np.maximum(.10 - B, B - .22)); pf = smin(pf, nk, .05)
-for i in range(6): t = i * np.pi / 3 + .3; pf = smin(pf, (np.sqrt(((A - .15 * np.cos(t)) / .165) ** 2 + ((C - .15 * np.sin(t)) / .165) ** 2 + ((B - .335) / .115) ** 2) - 1) * .115, .035)
-hp = make('toque_puff', *surf(pf, ax3, blur=1.2), 7000)
+# ---- how much light reaches each fold, and the hat
+shade([o for o in bpy.data.objects if o.type == 'MESH'], rays=28 if '--draft' in sys.argv else 72, far=.26)
+hat = toque.build('--draft' in sys.argv)
 for o in bpy.data.objects: o.select_set(True)
-bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_attributes=True, export_yup=False, export_materials='NONE', export_animations=False, export_texcoords=False); print(os.path.getsize(OUT))
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_attributes=True, export_yup=False, export_materials='NONE', export_animations=False, export_texcoords=True); print(os.path.getsize(OUT))
 if '--look' in sys.argv:
     import math; sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.use_denoising = True; sc.render.resolution_x = 760; sc.render.resolution_y = 860; W = bpy.data.worlds.new('w'); sc.world = W; W.use_nodes = True; W.node_tree.nodes['Background'].inputs[0].default_value = (.9, .85, .8, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .7
-    for n, c in dict(body=(.80, .13, .035), robe=(.035, .06, .17), sleeves=(.035, .06, .17), collar=(.02, .03, .09), collar_in=(.9, .88, .82), obi=(.85, .45, .10), cord=(.7, .08, .05), bow=(.85, .45, .10), toque_band=(.92, .9, .86), toque_puff=(.95, .93, .9)).items():
+    for n, c in dict(body=(.80, .13, .035), robe=(.035, .06, .17), sleeves=(.035, .06, .17), collar=(.02, .03, .09), collar_in=(.9, .88, .82), obi=(.85, .45, .10), cord=(.7, .08, .05), bow=(.85, .45, .10), toque_band=(.92, .9, .86), toque_puff=(.95, .93, .9), toque_thread=(.8, .7, .6), toque_mark=(.7, .12, .04)).items():
         m = bpy.data.materials.new(n); m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']; p.inputs['Base Color'].default_value = (*c, 1); p.inputs['Roughness'].default_value = .85; o = bpy.data.objects[n]; o.data.materials.append(m); o.rotation_euler = (0, 0, 0)
         if 'toque' in n: o.location = (0, .885, 0)
     L = bpy.data.lights.new('k', 'AREA'); L.energy = 90; L.size = 1.5; lo = bpy.data.objects.new('k', L); lo.location = (1.6, 2.2, 2.2); lo.rotation_euler = (math.radians(-42), math.radians(33), 0); bpy.context.collection.objects.link(lo)

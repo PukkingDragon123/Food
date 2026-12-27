@@ -1,5 +1,5 @@
 /* The studio is the flat: behind every room lies a photograph of the spot it happens at, the menu is a lit shelf, side panels are paper doors, and things stand, hang or stick where they would. Loaded last. */
-:root { --cub: min(92px, calc((100vh - 46px) / 9)); --rail: calc(var(--cub) * 1.024); --frame: url('/assets/frame.webp'); --night: rgba(20, 10, 5, .62); --cream2: #f6e6c6; }
+:root { --cub: min(92px, calc((100vh - 46px) / 10)); --rail: max(78px, calc(var(--cub) * 1.024)); --frame: url('/assets/frame.webp'); --night: rgba(20, 10, 5, .62); --cream2: #f6e6c6; }
 .app { grid-template-columns: var(--rail) minmax(0, 1fr); } .app > :not(.place) { z-index: 1; } .app > .stage { z-index: 1; } .app > .bar { z-index: 6; } .app > .plank { z-index: 5; } .app > .flaps { z-index: 5; }
 /* ------------------------------------------------------------ the photograph */
 .place { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #1a0d06; } .app:not(.placed):not(.first) > .place { display: none; }

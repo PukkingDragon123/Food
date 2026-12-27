@@ -1,0 +1,50 @@
+import path from 'node:path'; import type { DB } from './db'; import { now } from './db'; import type { MemoryStore } from './memory'; import { mend } from './craft'; import type { Agents } from './agent';
+const cut = (s: string, n: number) => { const t = (s || '').replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : t; };
+const GO = /^\W*(continue|go on|carry on|keep going|resume|ok(ay)?|yes|proceed)\b.{0,24}$/i, WHY = /\b(no|not|don'?t|do not|wrong|instead|stop|too|never|why|bad|worse|undo|revert|old|hate|ugly|lazy|waste|wasting|again|should|rather|only|first|before|back|less|more|without|broke|broken|mistake|forgot)\b|ไม่|อย่า|หยุด|ผิด/i;
+type Open = { at: number; key: string; ask: string; doing: string; kind: 'stop' | 'undo'; mem?: string };
+/** What went wrong here before, in one sentence each: kept when the owner stops, undoes, refuses or sends something back, and when an error keeps returning. Nobody is asked; it is only written down, and only sent along when a message is about the same thing. */
+export class Lessons {
+  private open = new Map<string, Open>();
+  constructor(private db: DB, private mem: MemoryStore, private agents: Agents, private emit: (c: string, p: any) => void) {}
+  /** Keeps one lesson. The same one again makes it surer, not longer. */
+  keep(o: { text: string; key: string; label: string; projectId: string | null; why?: string; quote?: string; sure?: number; as?: 'lesson' | 'solution' | 'rejected' }) {
+    const old = this.find(o.key); if (old) { this.mem.update(old.id, { text: o.text, detail: o.why || old.detail, confidence: Math.min(.95, Math.max(old.confidence, o.sure ?? .6) + .06), ...(old.status === 'disabled' ? {} : {}) }); this.emit('memories', {}); return this.mem.get(old.id)!; }
+    const r = this.mem.add({ text: cut(o.text, 340), category: o.as || 'lesson', projectId: o.projectId, status: 'inferred', confidence: o.sure ?? .6, detail: o.why || '', quote: cut(o.quote || '', 300), sourceKind: 'lesson', sourceRef: o.key, sourceLabel: o.label }); this.emit('memories', r.fresh ? { lesson: r.memory } : {}); return r.memory;
+  }
+  find(key: string) { return this.db.get<any>("select * from memories where sourceKind='lesson' and sourceRef=? limit 1", key); }
+  /** Later news about a lesson: it proved right, or it was taken back. Under a quarter sure, it is let go. */
+  weigh(key: string, by: number, note = '') { const m = this.find(key); if (!m || m.status === 'disabled') return; const c = Math.min(.95, m.confidence + by); if (c < .25) this.mem.remove([m.id]); else this.mem.update(m.id, { confidence: c, ...(note && !m.detail.includes(note) ? { detail: [m.detail, note].filter(Boolean).join('\n') } : {}) }); this.emit('memories', {}); }
+  /** Work that carried a lesson with it and was accepted says the lesson helped. */
+  helped(convId: string, by = .03) { const seen: string[] = this.db.get<any>('select injected from convs where id=?', convId)?.injected || []; if (!seen.length) return; for (const m of this.db.all(`select id, confidence from memories where category='lesson' and status='inferred' and id in (${seen.slice(-200).map(() => '?').join(',')})`, ...seen.slice(-200))) this.mem.update(m.id, { confidence: Math.max(.1, Math.min(.95, m.confidence + by)) }); }
+
+  private asked(convId: string) { return cut(this.db.get<any>("select data from items where convId=? and kind='user' order by seq desc limit 1", convId)?.data?.text || '', 90).replace(/^(Next task|Do this first): /, ''); }
+  private title(convId: string) { return this.db.get<any>('select title from convs where id=?', convId)?.title || 'a conversation'; }
+  /** A stop says nothing by itself. What is written next does. */
+  stopped(convId: string, doing: string) { this.open.set(convId, { at: now(), key: `stop:${convId}:${now()}`, ask: this.asked(convId), doing: cut(doing, 80), kind: 'stop' }); }
+  undone(convId: string, projectId: string, ask: string, key: string) {
+    const a = cut(ask.replace(/^Before: /, ''), 90); if (!a) return; const m = this.keep({ text: `Taken back: what was built for "${a}". Ask before building it the same way again.`, key: `undo:${key}`, label: convId ? this.title(convId) : 'A checkpoint you went back to', projectId, sure: .5, why: 'You went back to how the files were before it.' }); this.open.set(convId || `p:${projectId}`, { at: now(), key: `undo:${key}`, ask: a, doing: '', kind: 'undo', mem: m.id });
+  }
+  /** The words after a stop or an undo usually give the reason. "Continue" takes the question back. */
+  said(convId: string, projectId: string, text: string) {
+    const k = this.open.has(convId) ? convId : `p:${projectId}`, o = this.open.get(k); if (!o) return; this.open.delete(k); const t = text.trim(); if (now() - o.at > 45 * 6e4 || t.startsWith('/')) return; if (!t || GO.test(t)) { if (o.kind === 'undo') this.weigh(o.key, -.05); return; } if (t.length < 5 || !WHY.test(mend(t))) return;
+    const why = cut(t, 170); this.keep({ key: o.key, label: this.title(convId), projectId, quote: t, sure: .64, text: o.kind === 'stop' ? `Stopped${o.ask ? ` during "${o.ask}"` : ''}${o.doing ? `, while: ${o.doing}` : ''}. The reason given: "${why}"` : `Taken back: what was built for "${o.ask}". The reason given: "${why}"`, why: o.kind === 'stop' ? 'You stopped the work and wrote this next.' : 'You went back to how the files were, and wrote this next.' });
+  }
+  sentBack(t: { id: string; title: string; projectId: string }, note: string) { if (note.trim()) this.keep({ key: `task:${t.id}`, label: t.title, projectId: t.projectId, quote: note, sure: .66, text: `"${cut(t.title, 80)}" was sent back: "${cut(note, 190)}"`, why: 'You looked at the finished work and said what was missing.' }); }
+  accepted(t: { id: string; convId?: string | null }) { this.weigh(`task:${t.id}`, .06, 'Accepted once that was put right.'); if (t.convId) this.helped(t.convId); }
+  turnedDown(i: { id: string; title: string; body: string; projectId: string }) { this.keep({ key: `idea:${i.id}`, as: 'rejected', label: i.title, projectId: i.projectId, sure: .6, text: `The idea "${cut(i.title, 100)}" was turned down.`, why: cut(i.body, 300) }); }
+  broughtBack(id: string) { const m = this.find(`idea:${id}`); if (m && m.status !== 'confirmed') { this.mem.remove([m.id]); this.emit('memories', {}); } }
+  refused(a: { convId: string; projectId: string; tool: string; title: string }, message?: string) {
+    const what = cut(a.title || a.tool, 110), label = this.title(a.convId); if (message?.trim()) return void this.keep({ key: `no:${a.projectId}:${a.tool}:${cut(message, 60)}`, label, projectId: a.projectId, quote: message, sure: .66, text: `Said no to "${what}": "${cut(message, 170)}"`, why: 'You refused this step and said why.' });
+    const k = `no:${a.projectId}:${a.tool}`, n = this.db.kv<number>(k, 0) + 1; this.db.setKv(k, n); if (n >= 2) this.keep({ key: k, label, projectId: a.projectId, sure: .45, text: `Said no ${n} times to steps like "${what}". Explain why it is needed before asking for it.`, why: 'Refused without a reason, more than once.' });
+  }
+  offKey(q: { id: string; title: string; projectId: string }, note: string) { this.keep({ key: `quest:${q.id}`, label: q.title, projectId: q.projectId, quote: note, sure: .68, text: `"${cut(q.title, 80)}" was not right when played: "${cut(note, 190)}"`, why: 'Found by you in a playtest.' }); }
+  /** When work ends: errors that came back this time, and what was changed just before they went away. Read from the records of the work itself. */
+  worked(convId: string, projectId: string) {
+    const from = this.db.get<any>("select max(seq) s from items where convId=? and kind='user'", convId)?.s || 0, its = this.db.all<any>("select data from items where convId=? and kind='tool' and seq>? order by seq limit 600", convId, from).map((i) => i.data), sig = (d: any) => `${d.name}|${JSON.stringify(d.input?.command || d.input?.file_path || d.input || '').slice(0, 300)}`, bad = new Map<string, { n: number; at: number; out: string }>();
+    its.forEach((d, i) => { const k = sig(d); if (d.state === 'error') { const b = bad.get(k); bad.set(k, { n: (b?.n || 0) + 1, at: i, out: d.output || b?.out || '' }); return; } const b = bad.get(k); if (!b || d.state !== 'done') return; bad.delete(k); const line = said(b.out); if (b.n < 2 || !line) return;
+      const files = [...new Set(its.slice(b.at, i).filter((x) => /^(Edit|Write|MultiEdit)$/.test(x.name) && x.state === 'done' && x.path).map((x) => path.basename(x.path)))].slice(0, 4); if (!files.length) return; const text = `The error "${line}" went away after changing ${files.join(', ')}.`; this.keep({ key: `err:${line.replace(/\d+/g, '#').slice(0, 90)}`, as: 'solution', label: this.title(convId), projectId, sure: .6, text, why: `It came ${b.n} times in a row before that. Seen in the record of the work; nobody explained it.` }); });
+    for (const e of this.db.all<any>("select * from errors where projectId=? and seen>=3 and fix='' and lastAt>? order by lastAt desc limit 3", projectId, now() - 10 * 6e4)) { const line = said(e.sample), key = `err:${line.replace(/\d+/g, '#').slice(0, 90)}`; if (!line) continue; const old = this.find(key); if (old?.category === 'solution') { this.db.run('update errors set fix=? where sig=?', old.text, e.sig); continue; } this.keep({ key, label: this.title(convId), projectId, sure: Math.min(.8, .5 + e.seen * .03), text: `This error keeps coming back here, ${e.seen} times so far: "${line}". Find its cause before trying the same thing again.`, why: `Last seen ${new Date(e.lastAt).toISOString().slice(0, 10)}.` }); }
+  }
+}
+/** The one line of an error that says what it is. */
+export function said(out: string) { const l = (out || '').split('\n').map((x) => x.replace(/\u001b\[[\d;]*m/g, '').trim()).filter((x) => x.length > 6 && !/^(at |\^|~|-+$|=+$|npm (ERR|error)|Exit code|<\/?)/i.test(x)), hit = l.find((x) => /error|exception|cannot|failed|undefined|not found|expected|attempt to|invalid|unexpected/i.test(x)) || l[0]; return hit ? cut(hit.replace(/"/g, "'"), 150) : ''; }

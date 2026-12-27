@@ -3,11 +3,13 @@ import type { Limits, Settings, Tokens } from '../shared/types';
 
 export const DEFAULTS: Settings = {
   setup: false, account: 'env', limits: { message: 2, session: 10, project: 60, daily: 15, warnAt: 0.8, confirmOver: 1 }, credit: { amount: 0, resetDay: 1, setAt: 0, baseline: 0, label: '', account: 'env' },
-  background: false, sounds: 0.5, reduced: false, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [], light: 'auto', room: [], proof: true,
+  background: false, sounds: 0.5, reduced: false, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'balanced', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [], light: 'auto', room: [], proof: true, opening: 'stay', openProjects: false,
 };
 export class BudgetError extends Error { constructor(public scope: string, public spent: number, public limit: number) { super(`The ${scope} limit of $${limit.toFixed(2)} is reached ($${spent.toFixed(2)} used). Raise it in Spending to go on.`); this.name = 'BudgetError'; } }
 
 export class Budget {
+  /** The most one run of a repeated task may cost, by conversation. */
+  caps = new Map<string, number>();
   constructor(private db: DB, private settings: () => Settings) {}
   limits(projectId?: string | null): Limits { const p = projectId ? this.db.get('select limits from projects where id=?', projectId)?.limits : null; const o = { ...this.settings().limits }; for (const k in p || {}) if ((p as any)[k] != null) (o as any)[k] = (p as any)[k]; return o; }
   sum(where: string, ...a: any[]) { return (this.db.get(`select coalesce(sum(cost),0) c from usage where ${where}`, ...a) as any).c as number; }
@@ -22,12 +24,13 @@ export class Budget {
   /** While a turn runs: which line has been crossed, and which is close. `mine` is what this turn has cost so far and is already in the ledger. */
   crossed(convId: string, projectId: string, mine: number) {
     const l = this.limits(projectId), s = this.spent(convId, projectId); let near = '';
+    const cap = this.caps.get(convId); if (cap && mine >= cap) return { stop: 'repeated task', limit: cap, spent: mine };
     if (l.message > 0 && mine >= l.message) return { stop: 'message', limit: l.message, spent: mine };
     for (const k of ['session', 'project', 'daily'] as const) { if (l[k] > 0 && s[k] >= l[k]) return { stop: k, limit: l[k], spent: s[k] }; if (l[k] > 0 && s[k] >= l[k] * l.warnAt) near = k; }
     if (l.message > 0 && mine >= l.message * l.warnAt) near = 'message'; return near ? { near, limit: (l as any)[near], spent: near === 'message' ? mine : (s as any)[near] } : null;
   }
   /** What is left for one process to spend; handed to the SDK as a second, independent brake. */
-  room(convId: string, projectId: string) { const l = this.limits(projectId), s = this.spent(convId, projectId); const r = (['session', 'project', 'daily'] as const).filter((k) => l[k] > 0).map((k) => l[k] - s[k]); return r.length ? Math.max(0.01, Math.min(...r)) : undefined; }
+  room(convId: string, projectId: string) { const l = this.limits(projectId), s = this.spent(convId, projectId); const r = (['session', 'project', 'daily'] as const).filter((k) => l[k] > 0).map((k) => l[k] - s[k]), cap = this.caps.get(convId); if (cap) r.push(cap - s.session); return r.length ? Math.max(0.01, Math.min(...r)) : undefined; }
 
   /** One turn has one set of rows per model: estimates while it runs, replaced by what the SDK reports at the end. */
   record(o: { turn: string; convId: string | null; projectId: string | null; model: string; t: Tokens; cost: number; source: 'sdk' | 'estimate'; purpose: string; account?: string }) {

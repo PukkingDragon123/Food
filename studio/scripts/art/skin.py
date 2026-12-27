@@ -31,9 +31,9 @@ def paper(name, h, amount=1.0, seed=3):
             for dy in (-1, 0, 1): px, py = (X + dx).astype(int) % N, (Y + dy).astype(int) % N; e = np.exp(-((X + dx - (X + dx).astype(int)) ** 2 + dx * dx + dy * dy) / (w * w)); np.add.at(ink, (py, px), v * .5 * e * fade)
     for i in range(int(46 * amount)): x, y, s = r.integers(0, N), r.integers(0, N), r.uniform(.8, 1.9); yy, xx = np.ogrid[-4:5, -4:5]; m = np.exp(-(xx ** 2 + (yy * r.uniform(.6, 1.6)) ** 2) / s ** 2) * r.uniform(-.26, -.10); ink[np.ix_((np.arange(y - 4, y + 5)) % N, (np.arange(x - 4, x + 5)) % N)] += m
     gx = np.roll(ink, 1, 1) - np.roll(ink, -1, 1) + np.roll(ink, 1, 0) - np.roll(ink, -1, 0); t = 1 + base + ink * .8 + gx * .35; save(name, hexa(h)[None, None] * t[..., None] * (1 + (ink[..., None] < -.03) * np.array([0, -.02, -.07])), 86)
-# ---- a row of stitches as a nine-slice: corners 24, a middle of three stitches, everything three times as fine
+# ---- a row of stitches as a nine-slice: corners 24, a middle of one stitch, everything three times as fine
 def stitches(name, h, sh=.55):
-    q, K = 3, 3; N = 96 * q * K; P, ins, r = 16., 6.4, 8.; W = 96.; path = []
+    q, K = 3, 3; N = 64 * q * K; P, ins, r = 16., 6.4, 8.; W = 64.; path = []
     def corner(): 
         a = [(24., ins)]; s = 24 - ins - r; arc = r * math.pi / 2; tot = 2 * s + arc
         def at(t): 
@@ -43,13 +43,13 @@ def stitches(name, h, sh=.55):
         return tot, at
     tot, at = corner(); n = round(tot / P); cs = [at((i + .5) * tot / n) for i in range(n)]; pts = []
     for x, y, a in cs: pts += [(x, y, a), (W - x, y, math.pi - a), (x, W - y, -a), (W - x, W - y, a + math.pi)]
-    for i in range(3): c = 24 + P * (i + .5); pts += [(c, ins, 0), (c, W - ins, 0), (ins, c, math.pi / 2), (W - ins, c, math.pi / 2)]
+    for i in range(1): c = 24 + P * (i + .5); pts += [(c, ins, 0), (c, W - ins, 0), (ins, c, math.pi / 2), (W - ins, c, math.pi / 2)]
     yy, xx = np.mgrid[0:N, 0:N] / (q * K); col = np.zeros((N, N)); al = np.zeros((N, N)); hole = np.zeros((N, N)); hl, hw = 4.9, 1.45
     for x, y, a in pts:
         u = (xx - x) * math.cos(a) + (yy - y) * math.sin(a); v = -(xx - x) * math.sin(a) + (yy - y) * math.cos(a); w = hw * np.sqrt(np.clip(1 - (np.abs(u) / hl) ** 3.4, 0, 1)); m = np.abs(v) < w; vv = np.where(m, v / np.maximum(w, 1e-3), 0); nz = np.sqrt(1 - np.clip(vv, -1, 1) ** 2); nx, ny = -math.sin(a) * vv, math.cos(a) * vv; s = .62 + .40 * np.clip(nx * -.5 - ny * .62 + nz * .62, 0, 1.2); tw = .86 + .14 * np.sin((u * 1.25 + v * 1.5) * 3.4); end = .72 + .28 * np.clip((hl - np.abs(u)) / 1.7, 0, 1); col = np.where(m, s * tw * end, col); al = np.where(m, 1., al)
         for e in (-1, 1): hole += np.exp(-(((u - e * (hl + .5)) / 1.15) ** 2 + (v / 1.25) ** 2))
         hole += .5 * np.exp(-((u / (hl + .6)) ** 6 + ((v - .9) / 2.) ** 2))
-    hole = np.clip(hole, 0, 1) * sh; rgb = hexa(h)[None, None] * col[..., None] * 1.12; A = al + (1 - al) * hole; RGB = np.where(al[..., None] > 0, rgb, np.array([.09, .035, .015])); im = Image.fromarray((np.clip(np.dstack([RGB * A[..., None], A]), 0, 1) * 255).astype('uint8'), 'RGBA').resize((288, 288), Image.BOX); p = np.asarray(im, float) / 255; p[..., :3] = np.divide(p[..., :3], p[..., 3:], out=np.zeros_like(p[..., :3]), where=p[..., 3:] > .003); Image.fromarray((np.clip(p, 0, 1) * 255).astype('uint8'), 'RGBA').save(f'{OUT}/{name}.webp', quality=92, method=6); print(name)
+    hole = np.clip(hole, 0, 1) * sh; rgb = hexa(h)[None, None] * col[..., None] * 1.12; A = al + (1 - al) * hole; RGB = np.where(al[..., None] > 0, rgb, np.array([.09, .035, .015])); im = Image.fromarray((np.clip(np.dstack([RGB * A[..., None], A]), 0, 1) * 255).astype('uint8'), 'RGBA').resize((192, 192), Image.BOX); p = np.asarray(im, float) / 255; p[..., :3] = np.divide(p[..., :3], p[..., 3:], out=np.zeros_like(p[..., :3]), where=p[..., 3:] > .003); Image.fromarray((np.clip(p, 0, 1) * 255).astype('uint8'), 'RGBA').save(f'{OUT}/{name}.webp', quality=92, method=6); print(name)
 # ---- twine for the scroll bars, one twist high
 def twine(name, h, w=36, t=48):
     y, x = np.mgrid[0:t * 4, 0:w * 4] / 4.; v = (x - w / 2) / (w / 2 - 2); m = np.abs(v) < 1; nz = np.sqrt(np.clip(1 - v * v, 0, 1)); ph = (y / t + v * .42) * 2; f = ph - np.floor(ph); st = np.sin(f * math.pi) ** .6; fib = .93 + .07 * np.sin((y * 1.0 + x * 2.2) * 1.7); s = (.40 + .60 * st) * (.62 + .38 * nz) * fib; im = np.dstack([hexa(h)[None, None] * s[..., None], m * 1.]); Image.fromarray((np.clip(im, 0, 1) * 255).astype('uint8'), 'RGBA').resize((w, t), Image.LANCZOS).save(f'{OUT}/{name}.webp', quality=92, method=6); print(name)

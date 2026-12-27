@@ -42,5 +42,6 @@
   "cat": {"uid": "50b5d360717c442c971b3db0576606c4", "title": "Lucky cat maneki neko", "by": "Rice & Soy Sauce", "license": "CC Attribution"},
   "coins": {"uid": "5e661adf11f24a76bb9538b536002bb3", "title": "Pile of coins", "by": "Gnarly Potato", "license": "CC Attribution"},
   "pc": {"uid": "ea9faf1298d24497b916c27a4ea38636", "title": "Retro CRT Computer (1990s Desktop PC)", "by": "MadeByYeshe", "license": "CC Attribution"},
-  "goblets": {"uid": "07b46238d3d34842af48ad817f38f341", "title": "Antique Trophy Goblets", "by": "Mad_Lobster_Workshop", "license": "CC Attribution"}
+  "goblets": {"uid": "07b46238d3d34842af48ad817f38f341", "title": "Antique Trophy Goblets", "by": "Mad_Lobster_Workshop", "license": "CC Attribution"},
+  "yarn": {"uid": "92479d2e4c7f4ac389a4ea2338ff60ea", "title": "yarn_ball", "by": "lililaz", "license": "CC Attribution"}
 }

@@ -53,10 +53,14 @@ create table assets(id text primary key, projectId text, kind text, title text, 
 create index assets_f on assets(file);
 create table packs(id text primary key, projectId text, assets text default '[]', title text, body text default '', shop text default '', price text default '', dir text default '', sold text default '{}', created integer, updated integer);
 create table videos(id text primary key, projectId text, title text, doc text default '{}', thumb text default '', len real default 0, exported text default '', created integer, updated integer);
+`, /* 5: the crew */ `
+create table crew(id text primary key, slug text unique, name text, color integer, job text, about text, prompt text, brain text, effort text, hands text, projectId text default '', awake integer default 1, rank integer default 1, xp integer default 0, works integer default 0, good integer default 0, bad integer default 0, cost real default 0, tokens integer default 0, ms integer default 0, lessons text default '[]', knows text default '', source text default '', created integer, updated integer);
+create table crewruns(id text primary key, baby text, name text, color integer, rank integer, job text, convId text, projectId text, state text, since integer, end integer, steps integer, tokens integer, cost real, model text, out text default '', files text default '[]', verdict text default '');
+create index crewruns_b on crewruns(baby, since);
 `];
 
-const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold']);
-const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled']);
+const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);
+const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled', 'awake']);
 export const id = () => randomUUID();
 export const now = () => Date.now();
 export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

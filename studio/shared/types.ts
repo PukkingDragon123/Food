@@ -1,3 +1,4 @@
+import type { Shift } from './crew';
 /** Shapes that cross between the engine (Node) and the workshop windows (React). */
 export type Role = 'dev' | 'creative';
 export type Mode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'dontAsk' | 'bypassPermissions';
@@ -34,10 +35,10 @@ export interface Hunk { oldStart: number; newStart: number; lines: string[] }
 export type Doing = 'idle' | 'thinking' | 'writing' | 'researching' | 'coding' | 'testing' | 'tool' | 'waiting' | 'retrying' | 'compacting' | 'finished' | 'stopped' | 'error' | 'starting';
 export interface Live {
   convId: string; projectId: string; role: Role; doing: Doing; label: string; since: number; lastEvent: number; turnStart: number; turnCost: number; turnTokens: Tokens; tool?: string; model: string; effort: string;
-  why: string; stalled: boolean; mcp: { name: string; status: string }[]; todos: { text: string; status: string }[]; retry?: { attempt: number; max: number; at: number; error: string }; loops: string[]; queuedInput: number; changed: number;
+  why: string; stalled: boolean; mcp: { name: string; status: string }[]; todos: { text: string; status: string }[]; retry?: { attempt: number; max: number; at: number; error: string }; loops: string[]; queuedInput: number; changed: number; crew: Shift[];
 }
 export interface Ask {
-  id: string; convId: string; projectId: string; kind: 'permission' | 'question' | 'visual'; tool: string; input: any; title: string; detail: string; suggestions?: any[]; ts: number; reason?: string; autoUnchecked?: boolean;
+  id: string; convId: string; projectId: string; kind: 'permission' | 'question' | 'visual'; tool: string; input: any; title: string; detail: string; suggestions?: any[]; ts: number; reason?: string; autoUnchecked?: boolean; by?: string;
 }
 export interface Memory {
   id: string; projectId: string | null; category: MemCat; text: string; detail: string; status: 'confirmed' | 'inferred' | 'disabled'; confidence: number; sourceKind: string; sourceRef: string; sourceLabel: string; created: number; updated: number; uses: number; usedAt: number; quote: string;
@@ -54,10 +55,10 @@ export interface McpServer {
 }
 export interface HistoryRow { id: string; source: string; ext: string; projectId: string | null; title: string; path: string; cwd: string; created: number; updated: number; msgs: number; unfinished: string; halt: { at: number; until: number; text: string } | null; plan: { text: string; status: string }[]; touched: string[]; ctx: number; cloud: string }
 export interface CloudProject { id: string; name: string; about: string; docs: { name: string; file: string }[]; projectId: string | null; source: string; at: number; chats: number }
-export interface Account { id: string; name: string; kind: 'env' | 'login' | 'key'; ready: boolean; from: string; variable: string; tail: string; who: string; plan: string; note: string; ok: boolean | null; checked: number; limitAt: number; limitText: string; signing: { url: string } | null; own: boolean; used: Record<string, { pct: number; resets: number }> }
+export interface Account { id: string; name: string; kind: 'env' | 'login' | 'key'; ready: boolean; from: string; variable: string; tail: string; who: string; plan: string; note: string; ok: boolean | null; checked: number; limitAt: number; limitText: string; signing: { url: string } | null; own: boolean; used: Record<string, { pct: number; resets: number; at?: number; label?: string }> }
 export interface Checkpoint { id: string; projectId: string; convId: string | null; ts: number; label: string; commit: string; files: number }
 export interface Estimate { model: string; tier: Tier; effort: Effort; low: number; high: number; ctx: number; reasons: string[]; blocked?: string; warn?: string; plan?: boolean; switching?: string }
 export interface Settings {
   setup: boolean; account: string; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string; account: string };
-  background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[]; light: 'auto' | 'day' | 'night'; proof: boolean; room: string[];
+  background: boolean; sounds: number; reduced: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[]; light: 'auto' | 'day' | 'night'; proof: boolean; room: string[]; opening: 'stay' | 'brief' | 'off'; openProjects: boolean;
 }
