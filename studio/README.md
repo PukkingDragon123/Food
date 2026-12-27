@@ -23,6 +23,8 @@ To run it from this folder instead, double-click `Start Crumbcraft Studio.cmd`. 
 | Tools | Blender, Roblox Studio and other servers. Claude Duet has its own page here: switch a game on and Duet can work on it, also from your phone. That uses Anthropic's Remote Control and your Claude plan, never the API key, and the studio shows each step and keeps its own agents out of the files Duet is editing |
 | Shop | Mon, the studio's play money, comes from finished work and buys clothes for Clawd and things for the flat. It has nothing to do with real spending |
 
+**Sounds and songs.** Every sound is a recording, none is made by the computer. 58 cut sounds come with the studio, and 3,800 more from the USC film sound archive (CC0) are searched on your computer and fetched when used. Songs come from thousands of albums that small labels gave to the Internet Archive for free use, also in films that earn money; one is picked for each film by itself, and its maker is thanked under the post. Famous songs belong to their labels, so they never go into the file. For Reels, **Post it** offers Instagram's own songs and Instagram adds the one you choose. For TikTok and Shorts, Buffer reminds you on your phone and you add the song there.
+
 Downloading from Sketchfab needs a free account: paste its API token once under **Library, Assets, Sketchfab**. Every model keeps its maker and license in `CREDITS`, and only what you made yourself can go into a pack.
 
 New here? Type `tutorial` into the search (Ctrl and K): eleven short chapters with the real things, and a stamp for each.

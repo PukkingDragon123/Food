@@ -1,8 +1,10 @@
 import { net } from 'electron'; import { farOk } from '../shared/sources';
 /** Small pictures and sound samples from the places in shared/sources.ts and no others, never through a detour, and with nothing about you sent along. Without internet the answer is empty, and the card shows its own picture. */
 const seen = new Map<string, { type: string; body: ArrayBuffer }>(), none = () => new Response(null, { status: 204 }), SAFE = { 'cache-control': 'max-age=86400', 'x-content-type-options': 'nosniff' };
+/** The Internet Archive sends every file on to one of its own computers. That one step is looked at first, then taken. */
+const sent = new Map<string, string>(); const onward = (u: string) => new Promise<string>((done) => { const old = sent.get(u); if (old) return done(old); const r = net.request({ url: u, method: 'HEAD', redirect: 'manual', credentials: 'omit' }), end = (x: string) => { clearTimeout(t); try { r.abort(); } catch { /* it is over */ } if (sent.size > 500) sent.clear(); if (x) sent.set(u, x); done(x); }, t = setTimeout(() => end(''), 12e3); r.on('redirect', (_s, _m, to) => end(farOk(to) ? to : '')); r.on('response', () => end(u)); r.on('error', () => end('')); r.end(); });
 export async function far(u: string, range?: string | null) {
-  if (!farOk(u)) return new Response('Not shown', { status: 403 }); const h = seen.get(u); if (h) return new Response(h.body, { headers: { 'content-type': h.type, ...SAFE } });
+  if (!farOk(u)) return new Response('Not shown', { status: 403 }); const h = seen.get(u); if (h) return new Response(h.body, { headers: { 'content-type': h.type, ...SAFE } }); const stand = process.env.STUDIO_TEST === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.exec(process.env.STUDIO_SOUNDS || '')?.[0]; if (stand) u = u.replace(/^https:\//, stand); if (u.startsWith('https://archive.org/download/')) { u = await onward(u); if (!u) return none(); }
   try {
     const r = await net.fetch(u, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(range ? 600e3 : 20e3), headers: range ? { range } : {} }), type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), drop = async () => { await r.body?.cancel().catch(() => {}); return none(); }; if (!r.ok) return drop();
     // a sample is handed on as it comes in, so a long piece starts at once and can be skipped through
