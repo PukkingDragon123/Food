@@ -1,4 +1,5 @@
-import './style.css';
+import { Loader } from './ui/loader.js';
+const loader = new Loader();
 import * as THREE from 'three';
 import { PropKit } from './game/props.js';
 import { Engine } from './core/engine.js';
@@ -38,14 +39,13 @@ if (import.meta.env.DEV) {
   game.portrait = async (id, o) => (await import('./dev/portrait.js')).portrait(game, typeof id === 'string' ? await fetch(`/assets/dishes/${id}.dish`).then((r) => r.arrayBuffer()) : id, o);
 }
 
-const bar = document.querySelector('.loader-bar span');
-onProgress((p) => { bar.style.setProperty('--p', `${Math.round(p * 100)}%`); });
+onProgress((p, url, loaded, total) => loader.files(loaded, total)); game.loader = loader;
 
 // QA and dev entry points go straight into the apartment; everyone else starts at the café menu
 const DIRECT = ['play', 'station', 'cam', 'lab', 'nomenu'].some((k) => params.has(k));
 const PERCH = B(2.08, 1.27, 0.72), PERCH_YAW = Math.atan2(1.6 - 2.08, -(1.0 - 1.27));
 const liteLights = (scene) => { if (engine.lite) scene.traverse((o) => { if (o.isLight && !o.isDirectionalLight && !o.isHemisphereLight) o.visible = false; }); };
-const loaderDone = () => { document.getElementById('loader').classList.add('done'); window.__ready = true; };
+const loaderDone = () => { loader.done(); window.__ready = true; };
 const veil = document.createElement('div'); veil.id = 'veil'; document.getElementById('ui').appendChild(veil);
 const fadeVeil = (on, secs) => new Promise((res) => { veil.style.setProperty('--veil', `${secs}s`); veil.classList.toggle('on', on); setTimeout(res, secs * 1000); });
 
@@ -171,7 +171,7 @@ async function bootMenu(apt, hh) {
   menu.show({
     start: async (b) => {
       menu.busy(b, true);
-      await aptReady;
+      const slow = setTimeout(() => loader.show('Airing out the apartment…'), 450); await aptReady; clearTimeout(slow); await loader.done();
       audio.play('furin', { vol: 0.35 });
       game.leaving = true;
       menu.hide();
@@ -198,4 +198,4 @@ async function bootMenu(apt, hh) {
   });
 }
 
-boot().catch((e) => { console.error(e); document.querySelector('.loader-sub').textContent = 'Something burnt: ' + e.message; });
+boot().catch((e) => { console.error(e); loader.fail(e.message); });

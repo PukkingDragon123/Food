@@ -325,7 +325,7 @@ export async function phaseFill(s) {
     await arc(bowlObj, pose(0.55), { dur: 1.0, height: 0.1, squash: 0 });
     k.scene.attach(bowlObj);
     const h = s.hint('hold to pour', '押したまま流す', () => target.clone().add(new V3(0, 0.03, 0)), { offset: [30, -20] });
-    let level = c.level ?? bottom, tilt = 0.55, pouring = 0, lets = 0, was = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => target, art: 'i_lemon', max: 1, zones: [['good', 0.8, 1], ['best', 0.92, 1]], read: `${i + 1} / ${cups.length}` });
+    let level = c.level ?? bottom, want = level, tilt = 0.55, pouring = 0, lets = 0, was = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => target, art: 'i_lemon', max: 1, zones: [['good', 0.8, 1], ['best', 0.92, 1]], read: `${i + 1} / ${cups.length}` });
     const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
@@ -342,8 +342,9 @@ export async function phaseFill(s) {
           stream.scale.set(pouring, Math.max(0.005, lipW.y - surf), pouring);
           stream.userData.u.uT.value += dt;
         }
-        if (on && !c.vol.busy) {
-          level = Math.min(full, level + dt * 0.006 * 4);
+        if (on && pouring > 0.4) want = Math.min(full, want + dt * (full - bottom) / 1.7);       // on the clock; the batter follows
+        if (!c.vol.busy && want > level) {
+          level = want;
           const used = (i + (level - bottom) / (full - bottom)) / cups.length;      // what is in the cups has left the bowl
           s.bowl.vol.group.scale.y = 1 - 0.82 * used; s.bowl.grams = g0 * (1 - 0.92 * used);
           c.vol.ops([{ op: 'fill', level, grow: 0.0009, color: CAKE, k: 0.0006, men: 0.0011 * level / full }]);

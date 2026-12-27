@@ -927,17 +927,16 @@ export async function phaseWhip(s) {
         const dg = dt * 75 * pouring;
         g = Math.min(total, g + dg); dial.set(g, null, `${Math.round(g)} g<small>${total} g</small>`);
         if (fill) { fill.position.y = fill0 - (g / total) * 0.06; fill.visible = g < total * 0.97; }
-        if (!pend && (g - (s.state.creamIn || 0)) > 14) {
+        if (!pend && (g - (s.state.creamIn || 0)) > (g < total ? 9 : 0)) {
           pend = true;
           const add = g - (s.state.creamIn || 0); s.state.creamIn = g;
-          s.bowl.addLump('cream', add, [252, 249, 240], new V3(0.105 + (Math.random() - 0.5) * 0.01, 0, 0.105 + (Math.random() - 0.5) * 0.01), { density: 1.0, lump: 0.0002, k: 0.006, flat: 0.22 })
-            .then(() => s.bowl.ops([{ op: 'smooth', c: [0.105, 0.01, 0.105], r: 0.08, s: 0.5 }])).then(() => { pend = false; });
+          s.bowl.addLiquid('cream', add, [252, 249, 240], new V3(0.105, 0, 0.105), { r: 0.02, tan: 0.03 }).then(() => { pend = false; });
         }
       }
       if (g >= total && pouring < 0.05 && !pend) { off(); res(); }
     });
   });
-  lp.stop(0.2); h.remove(); dial.cheer('best'); dial.remove(700);
+  s.bowl.level(0.02, 5); lp.stop(0.2); h.remove(); dial.cheer('best'); dial.remove(700);
   stream.removeFromParent();
   await arc(jug, home, { dur: 0.9, height: 0.1, squash: 0.02 });
   k.scene.attach(jug);

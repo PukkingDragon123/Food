@@ -1,6 +1,7 @@
 // Persistent browser for testing: the page stays loaded between commands, so nothing is paid for twice.
 //   node tools/drive.cjs serve [w] [h] &            start it (port 5199)
 //   node tools/drive.cjs goto "?play=roll&lite"      load a page, wait for window.__ready
+//   node tools/drive.cjs save FILE "js giving base64"
 //   node tools/drive.cjs eval "js expression"        runs in the page, prints JSON
 //   node tools/drive.cjs shot out.png [settleFrames] hold the loop, step N frames of 1/60 s, take a picture (canvas + interface)
 //   node tools/drive.cjs move x y | down | up | click x y | wheel d | key k | wait ms | size w h | logs
@@ -29,6 +30,7 @@ if (cmd !== 'serve') {
   const base = process.env.DRIVE_BASE || 'http://127.0.0.1:5173/';
   const C = {
     async goto(q = '') { logs = []; C.held = /\bhold\b/.test(q); const t = Date.now(); await p.goto(base + q, { waitUntil: 'load', timeout: 280000 }); await p.waitForFunction(() => window.__ready === true, null, { timeout: 280000 }).catch(() => logs.push('TIMEOUT __ready')); return `ready ${((Date.now() - t) / 1000).toFixed(1)}s\n` + [...new Set(logs)].slice(0, 20).join('\n'); },
+    async save(file, js) { const r = await p.evaluate(js); require('fs').writeFileSync(file, Buffer.from(r, 'base64')); return file; },          // a page expression that gives base64, straight to a file
     async eval(js) { const r = await p.evaluate(js); return JSON.stringify(r)?.slice(0, 6000) ?? 'undefined'; },
     async shot(out, n = '4') {
       const ms = await p.evaluate(async (n) => {

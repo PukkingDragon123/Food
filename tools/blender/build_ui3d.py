@@ -267,39 +267,62 @@ def bakes(only=None):
             o = field(z, col, inside, span, mat('Baked', (1, 1, 1), 0.62 if b else 0.5, 0.22, (30, 0.45, 0.02), attr=True)); snap(f'bake_{name}_{i}', (0, -7.4, 10.4), 3.15, 480, look=(0, 0, 0.25)); clear([o])
     clear([g])
 
+DORA = os.path.join(U.SRC, '../dora') + '/'
+def dora_mat(face, big=1.0):
+    """his skin is a photographed one, the face is branded into it with a brush (tools/ui/dora.py)"""
+    m = mat('Dora', (1, 1, 1), 0.46, 0.18, radius=(0.10, 0.04, 0.015)); N, L = m.node_tree.nodes, m.node_tree.links; p = N['Principled BSDF']; new = lambda t, **k: (lambda n: [setattr(n, a, b) for a, b in k.items()] and n or n)(N.new(t))
+    def math_(op, a, b=None, c=None):
+        n = N.new('ShaderNodeMath'); n.operation = op
+        for i, v in enumerate((a, b, c)):
+            if v is None: continue
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: L.new(v, n.inputs[i])
+        return n.outputs[0]
+    def mix(f, a, b, blend='MIX'):
+        n = N.new('ShaderNodeMix'); n.data_type = 'RGBA'; n.blend_type = blend; f = f if not isinstance(f, (int, float)) else f
+        if isinstance(f, (int, float)): n.inputs[0].default_value = f
+        else: L.new(f, n.inputs[0])
+        for i, v in ((6, a), (7, b)):
+            if isinstance(v, tuple): n.inputs[i].default_value = (*v, 1)
+            else: L.new(v, n.inputs[i])
+        return n.outputs[2]
+    at = lambda k: (lambda n: (setattr(n, 'attribute_name', k), n)[1])(N.new('ShaderNodeAttribute')); col, msk = at('Col').outputs['Color'], N.new('ShaderNodeSeparateColor'); L.new(at('Mask').outputs['Color'], msk.inputs[0]); sk, bean = msk.outputs[0], msk.outputs[1]
+    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sp.inputs[0]); uv = N.new('ShaderNodeCombineXYZ'); L.new(math_('MULTIPLY_ADD', sp.outputs[0], 0.5, 0.5), uv.inputs[0]); L.new(math_('MULTIPLY_ADD', sp.outputs[2], 0.5, 0.5), uv.inputs[1])
+    uf = N.new('ShaderNodeCombineXYZ'); L.new(math_('MULTIPLY_ADD', sp.outputs[0], 0.5 / big, 0.5), uf.inputs[0]); L.new(math_('MULTIPLY_ADD', sp.outputs[2], 0.5 / big, 0.5 - 0.055 * (1 - 1 / big)), uf.inputs[1])
+    img = lambda f, u=uv: (lambda n: (setattr(n, 'image', bpy.data.images.load(DORA + f, check_existing=True)), setattr(n, 'extension', 'EXTEND'), setattr(n.image.colorspace_settings, 'name', 'Non-Color'), L.new(u.outputs[0], n.inputs[0]), n)[4])(N.new('ShaderNodeTexImage'))
+    skin = img('skin.png').outputs[0]; dbl = N.new('ShaderNodeVectorMath'); dbl.operation = 'SCALE'; dbl.inputs[3].default_value = 2.0; L.new(skin, dbl.inputs[0]); c = mix(sk, col, mix(1.0, col, dbl.outputs[0], 'MULTIPLY')); front = math_('LESS_THAN', sp.outputs[1], -0.1); ink = None
+    lum = N.new('ShaderNodeRGBToBW'); L.new(skin, lum.inputs[0]); h = math_('MULTIPLY', lum.outputs[0], math_('MULTIPLY', sk, 0.9))
+    if face:
+        fs = N.new('ShaderNodeSeparateColor'); L.new(img(f'face_{face}.png', uf).outputs[0], fs.inputs[0]); ink, line, blush = (math_('MULTIPLY', o, front) for o in fs.outputs[:3])
+        c = mix(math_('MULTIPLY', blush, 0.62), c, (0.90, 0.185, 0.150)); c = mix(ink, c, (0.0125, 0.0036, 0.0020)); c = mix(line, c, (0.82, 0.135, 0.120)); h = math_('ADD', h, math_('MULTIPLY', ink, 0.55))
+    n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 17; n.inputs['Detail'].default_value = 7; n.inputs['Roughness'].default_value = 0.62; L.new(tc.outputs['Object'], n.inputs['Vector']); h = math_('ADD', h, math_('MULTIPLY', n.outputs[0], math_('MULTIPLY_ADD', sk, -0.62, 0.70)))
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.62; b.inputs['Distance'].default_value = 0.026; L.new(h, b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); L.new(c, p.inputs['Base Color'])
+    ro = math_('ADD', math_('MULTIPLY_ADD', sk, -0.30, 0.74), math_('MULTIPLY', bean, -0.42)); L.new(ro if ink is None else math_('MULTIPLY', ro, math_('MULTIPLY_ADD', ink, 0.10, 1.0)), p.inputs['Roughness']); ct = math_('MULTIPLY_ADD', sk, 0.26, math_('MULTIPLY', bean, 0.4)); L.new(ct if ink is None else math_('MULTIPLY', ct, math_('SUBTRACT', 1.0, ink)), p.inputs['Coat Weight']); L.new(math_('MULTIPLY', math_('SUBTRACT', 1.0, ink), 0.18), p.inputs['Subsurface Weight']) if ink is not None else None; p.inputs['Coat Roughness'].default_value = 0.30; return m
+
+def dora(pose, face, big=1.0):
+    d = np.load(DORA + f'pose_{pose}.npz'); o = grid_mesh('Dora', d['P'], d['F'], d['C']); a = o.data.attributes.new('Mask', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[d['M'], np.ones(len(d['M']))].astype(np.float32).ravel()); o.data.materials.append(dora_mat(face, big)); return o
+
+def turn(o, yaw=0, lean=0, roll=0, at=(0, 0, 0), sq=1.0):
+    R = math.radians; o.rotation_euler = (Matrix.Rotation(R(yaw), 3, 'Z') @ Matrix.Rotation(R(lean), 3, 'X') @ Matrix.Rotation(R(roll), 3, 'Y')).to_euler(); o.location = at; o.scale = (2 - sq, 1, sq); bpy.context.view_layer.update()
+
+SHOTS = os.environ.get('SHOTS', '').split(',') if os.environ.get('SHOTS') else None
 def pointer():
-    """the pointer: a palm-sized dorayaki who shows you what they mean, one small arm out, and says the rest with the face"""
-    rig(6); INK = mat('Ink', (0.035, 0.016, 0.012), 0.16, coat=0.6); SHINE = mat('Shine', (1, 1, 1), 0.2); BLUSH = mat('Blush', (0.93, 0.30, 0.22), 0.7, 0.3); TONGUE = mat('Tongue', (0.86, 0.22, 0.20), 0.35, 0.3); ANKO = mat('Anko', (0.075, 0.018, 0.016), 0.34, 0.1, (9, 0.9, 0.05), coat=0.25); CAKE = mat('CakeSkin', (1, 1, 1), 0.60, 0.22, (30, 0.40, 0.02), attr=True)
-    SHINE.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, 1, 1, 1); SHINE.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.8
-    def pan(y, flip):
-        o, D = sphere(7); r = np.hypot(D[:, 0], D[:, 2]); h = D[:, 1] * flip; f = fbm(D, 2.4, 2.0 + y, 6); f2 = fbm(D, 9, 5.0, 4); Q = D * [1.0, 0.36, 0.93]; Q[:, 1] = np.where(h < 0, Q[:, 1] * 0.45, Q[:, 1]); Q *= (1 + 0.012 * f)[:, None]; Q[:, 1] += y
-        k = np.clip((h - 0.30 + 0.05 * f) / 0.13, 0, 1); k = k * k * (3 - 2 * k); f3 = fbm(D, 21, 7.0, 2); pore = np.clip((f3 - 0.30) * 5, 0, 1) * k; Q[:, 1] -= pore * 0.010 * flip; toast = np.array([0.56, 0.215, 0.050]) * (1 + 0.34 * f[:, None] + 0.12 * f2[:, None]) * (1 - 0.30 * pore[:, None]); rim = np.array([0.88, 0.58, 0.215]) * (1 + 0.06 * f[:, None]); ring = np.exp(-((h - 0.42) / 0.05) ** 2)[:, None]; return paint(o, Q, (rim * (1 - k[:, None]) + toast * k[:, None]) * (1 - 0.26 * ring), CAKE)
-    front = pan(-0.17, -1); back = pan(0.27, 1); o, D = sphere(6); f = fbm(D, 4, 3.0, 5); paint(o, D * [0.985, 0.20, 0.915] * (1 + 0.035 * f)[:, None] + [0, 0.05, 0], np.ones((len(D), 3)), ANKO); body = [front, back, o]
-    def tube(pts, r0, r1, m, res=0.1):
-        c = bpy.data.curves.new('c', 'CURVE'); c.dimensions = '3D'; c.bevel_depth = 1; c.bevel_resolution = 8; c.use_fill_caps = True; sp = c.splines.new('NURBS'); sp.points.add(len(pts) - 1); sp.order_u = min(4, len(pts)); sp.use_endpoint_u = True; sp.resolution_u = 14
-        for i, p in enumerate(pts): sp.points[i].co = (*p, 1); sp.points[i].radius = r0 + (r1 - r0) * i / (len(pts) - 1)
-        q = bpy.data.objects.new('t', c); sc.collection.objects.link(q); c.materials.append(m); out = [q]
-        for p, r in ((pts[0], r0), (pts[-1], r1)): bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=r * 1.0, location=p); b = bpy.context.object; bpy.ops.object.shade_smooth(); b.data.materials.append(m); out.append(b)
-        return out
-    mitt = lambda pts, a, b: tube(pts, a, b, MITT)
-    LIMB = mat('Limb', (0.86, 0.55, 0.20), 0.58, 0.25, (26, 0.3, 0.02)); MITT = mat('Mitt', (0.60, 0.25, 0.062), 0.60, 0.2, (24, 0.4, 0.02)); body += tube([(-0.72, -0.04, 0.34), (-0.98, -0.10, 0.62), (-1.08, -0.14, 0.86), (-1.17, -0.18, 1.08)], 0.140, 0.112, LIMB); body += mitt([(-1.15, -0.17, 1.06), (-1.23, -0.20, 1.25), (-1.35, -0.24, 1.47)], 0.158, 0.108) + mitt([(-1.15, -0.24, 1.10), (-1.03, -0.28, 1.21)], 0.090, 0.074) + mitt([(1.07, -0.14, -0.30), (1.10, -0.22, -0.46)], 0.140, 0.150) + mitt([(-0.38, -0.05, -1.03), (-0.385, -0.18, -1.10)], 0.150, 0.160) + mitt([(0.38, -0.05, -1.03), (0.385, -0.18, -1.10)], 0.150, 0.160); body += tube([(0.86, -0.04, -0.12), (1.06, -0.12, -0.26), (1.10, -0.22, -0.46)], 0.135, 0.125, LIMB)
-    for sx in (-0.34, 0.34): body += tube([(sx, 0, -0.80), (sx * 1.05, -0.03, -1.02), (sx * 1.12, -0.16, -1.10)], 0.14, 0.145, LIMB)
-    fy = lambda x, z: -0.17 - 0.36 * math.sqrt(max(0.02, 1 - x * x - (z / 0.93) ** 2)) + 0.012
-    def ball(x, z, rx, rz, m, d=0.035, lift=0.0, rot=0): bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1, location=(x, fy(x, z) - lift, z)); b = bpy.context.object; b.scale = (rx, d, rz); b.rotation_euler = (0, rot, 0); bpy.ops.object.shade_smooth(); b.data.materials.append(m); return b
-    def line(pts, r=0.030): return tube([(x, fy(x, z) - 0.012, z) for x, z in pts], r, r, INK)
-    arcp = lambda cx, cz, rx, rz, a0, a1, n=9: [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / (n - 1))), cz + rz * math.sin(math.radians(a0 + (a1 - a0) * i / (n - 1)))) for i in range(n)]
-    def eye(x, rx=0.095, rz=0.125, z=0.12): return [ball(x, z, rx, rz, INK, 0.045), ball(x - rx * 0.30, z + rz * 0.36, rx * 0.34, rz * 0.30, SHINE, 0.02, 0.040), ball(x + rx * 0.30, z - rz * 0.38, rx * 0.16, rz * 0.14, SHINE, 0.015, 0.040)]
-    def cheeks(k=1.0): return [ball(sx * 0.55, -0.12, 0.125 * k, 0.075 * k, BLUSH, 0.016) for sx in (-1, 1)]
-    F = {'happy': lambda: eye(-0.33) + eye(0.33) + line(arcp(-0.075, -0.10, 0.075, 0.075, 180, 360), 0.024) + line(arcp(0.075, -0.10, 0.075, 0.075, 180, 360), 0.024) + cheeks(),
-         'excited': lambda: line(arcp(-0.34, 0.06, 0.125, 0.15, 170, 10), 0.036) + line(arcp(0.34, 0.06, 0.125, 0.15, 170, 10), 0.036) + [ball(0, -0.19, 0.155, 0.150, INK, 0.030), ball(0, -0.255, 0.095, 0.070, TONGUE, 0.020, 0.022)] + cheeks(1.15),
-         'focused': lambda: eye(-0.32, 0.085, 0.105, 0.09) + eye(0.32, 0.085, 0.105, 0.09) + line([(-0.47, 0.32), (-0.33, 0.30), (-0.20, 0.25)], 0.030) + line([(0.47, 0.32), (0.33, 0.30), (0.20, 0.25)], 0.030) + line([(-0.07, -0.17), (0, -0.155), (0.07, -0.17)], 0.024) + cheeks(0.9),
-         'confused': lambda: eye(-0.33, 0.115, 0.145) + eye(0.33, 0.075, 0.090) + line([(0.20, 0.33), (0.33, 0.39), (0.46, 0.35)], 0.028) + line([(-0.15, -0.19), (-0.08, -0.14), (0.0, -0.20), (0.08, -0.14), (0.15, -0.19)], 0.024) + cheeks(0.9),
-         'sleepy': lambda: line(arcp(-0.34, 0.13, 0.125, 0.10, 190, 350), 0.032) + line(arcp(0.34, 0.13, 0.125, 0.10, 190, 350), 0.032) + [ball(0.02, -0.17, 0.055, 0.065, INK, 0.025)] + cheeks(1.1),
-         'surprised': lambda: eye(-0.34, 0.130, 0.165, 0.13) + eye(0.34, 0.130, 0.165, 0.13) + [ball(0, -0.20, 0.070, 0.095, INK, 0.03)] + cheeks()}
-    for n, mk in F.items():
-        if (o := os.environ.get('FACE')) and n not in o.split(','): continue
-        q = mk(); snap('p_' + n, (4.6, -11, 2.6), 3.2, 420, look=(-0.05, 0, 0.16)); clear(q)
-    from bpy_extras.object_utils import world_to_camera_view as wv; print('TIP', [round(v, 4) for v in wv(sc, sc.camera, Vector((-1.38, -0.25, 1.53)))], flush=True); clear(body)
+    """the pointer: a palm-sized dorayaki, one nub of an arm up to show you what they mean, and the rest said with the face"""
+    from bpy_extras.object_utils import world_to_camera_view
+    rig(6)
+    for f in ('happy', 'excited', 'focused', 'confused', 'sleepy', 'surprised'):
+        if SHOTS and f not in SHOTS: continue
+        o = dora('point', f, 1.14); turn(o, -20, 0, -5); snap('p_' + f, (0, -12, 1.5), 3.05, 512, look=(-0.10, 0, 0.0)); P = np.array([world_to_camera_view(sc, sc.camera, o.matrix_world @ v.co)[:2] for v in o.data.vertices if v.co.x < -0.8 and v.co.z > 0.7]); q = P[np.argmin(P[:, 0] - P[:, 1])]; print('HOT', f, q[0], 1 - q[1], flush=True); clear([o])
+
+def chase():
+    """the loading screen: one runs after the other, who rolls away like a wheel and finds it very funny"""
+    rig(6); S = math.sin
+    def shot(name, pose, face, **k):
+        if SHOTS and name not in SHOTS: return
+        o = dora(pose, face, 1.26 if face != 'giggle' else 1.16); turn(o, **k); snap(name, (0, -12, 1.6), 3.3 if name[1] == 'u' else 2.6, 288 if name[1] == 'u' else 224, look=(0, 0, 0.02)); clear([o])
+    for i in range(10): a = 2 * math.pi * i / 10; shot(f'run_{i:02d}', f'run{i}', 'eager', yaw=36, lean=9 + 3 * S(2 * a), roll=7 * math.cos(a), at=(0, 0, 0.02 + 0.15 * abs(S(a + 0.4))), sq=1 + 0.055 * S(2 * a + 0.6))
+    shot('run_10', 'trip', 'surprised', yaw=38, lean=30, roll=6, at=(0, 0, 0.2)); shot('run_11', 'sit', 'dizzy', yaw=32, lean=-12, roll=-5, at=(0, 0, -0.19), sq=0.95)
+    for i in range(16): shot(f'roll_{i:02d}', 'roll', 'giggle', yaw=26, roll=360 * i / 16)
 
 for k in want:
     if k in globals() and callable(globals()[k if k != 'egg' else 'eggs']): globals()[k if k != 'egg' else 'eggs']()

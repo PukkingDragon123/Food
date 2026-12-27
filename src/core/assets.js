@@ -9,7 +9,7 @@ const tex = new THREE.TextureLoader(manager);
 const cache = new Map();
 
 export function onProgress(fn) {
-  manager.onProgress = (url, loaded, total) => fn(loaded / Math.max(1, total), url);
+  manager.onProgress = (url, loaded, total) => fn(loaded / Math.max(1, total), url, loaded, total);
 }
 
 export function loadGLTF(url) {

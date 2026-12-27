@@ -4,6 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Crumbcraft</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="preload" as="image" href="/assets/ui/log.webp">
+  <link rel="preload" as="image" href="/assets/ui/ck_bear_raw.webp">
+  <link rel="preload" as="image" href="/assets/ui/run.webp">
+  <link rel="preload" as="image" href="/assets/ui/roll.webp">
+  <link rel="preload" as="image" href="/assets/ui/room.webp">
   <link rel="icon" type="image/png" href="/icon.png">
 </head>
 <body>
@@ -14,11 +20,19 @@
     <div id="cursor"></div>
   </div>
   <div id="loader">
-    <div class="loader-inner">
-      <div class="loader-title" role="img" aria-label="Crumbcraft"></div>
-      <div class="loader-sub">Warming the oven…</div>
-      <div class="loader-bar"><span></span></div>
+    <div class="ld-room"></div>
+    <div class="ld-sign" role="img" aria-label="Crumbcraft"></div>
+    <div class="ld-log" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="ld-tray"></div>
+      <div class="ld-lane">
+        <div class="ld-roll-sh ld-sh"></div><div class="ld-run-sh ld-sh"></div>
+        <div class="ld-puff"></div><div class="ld-puff"></div><div class="ld-puff"></div><div class="ld-puff"></div>
+        <div class="ld-roll ld-spr"><i></i></div><div class="ld-run ld-spr"><i></i></div>
+      </div>
     </div>
+    <div class="ld-line"><span class="ld-say">Warming the oven…</span> <span class="ld-n">0%</span></div>
+    <button class="ld-again" type="button">Try again</button>
+    <div class="ld-tip"><span class="pic"></span><p></p></div>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

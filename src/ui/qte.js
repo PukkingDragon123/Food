@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { url } from './icons.js';
+import { CookieRow } from './row.js';
 
 /**
  * Timing games played on a kitchen timer. They never replace the real thing: the dial only decides how hard the egg
@@ -93,15 +94,15 @@ export class SkillDial extends Dial {
 /** A long brass bar along the bottom with the work itself at its left end; beads count pieces, a number counts a streak. */
 export class Meter {
   constructor(ov, { frames = null, icon = null, beads = 0, cap = '' }) {
-    this.ov = ov; this.n = beads; this.root = el('meter off' + (beads ? ' count' : ''), ov.hud, `<div class="bowl${icon ? ' one' : ''}">${(frames || [icon]).map((f, i) => `<i style="background-image:url(${url(f)});opacity:${i ? 0 : 1}"></i>`).join('')}</div><div class="bar">${beads ? `<div class="beads">${'<b></b>'.repeat(beads)}</div>` : '<span></span>'}<div class="combo"></div></div>`);
-    this.fr = [...this.root.querySelectorAll('.bowl i')]; this.barEl = this.root.querySelector('.bar'); this.comboEl = this.root.querySelector('.combo'); this.pic = this.root.querySelector('.bowl'); if (cap) { this.capEl = el('cap tag dark', this.root, cap); }
+    this.ov = ov; this.n = beads; this.root = el('meter off' + (beads ? ' count' : ''), ov.hud, `<div class="bowl${icon ? ' one' : ''}">${(frames || [icon]).map((f, i) => `<i style="background-image:url(${url(f)});opacity:${i ? 0 : 1}"></i>`).join('')}</div><div class="bar"><div class="combo"></div></div>`);
+    this.fr = [...this.root.querySelectorAll('.bowl i')]; this.barEl = this.root.querySelector('.bar'); this.row = new CookieRow(this.barEl, beads || 8); this.comboEl = this.root.querySelector('.combo'); this.pic = this.root.querySelector('.bowl'); if (cap) { this.capEl = el('cap tag dark', this.root, cap); }
     requestAnimationFrame(() => this.root.classList.remove('off')); this.set(0); (ov.gauges ||= new Set()).add(this);
   }
   set(p, cap = null) {
-    p = THREE.MathUtils.clamp(p, 0, 1); this.p = p; if (!this.n) this.barEl.style.setProperty('--p', (5 + p * 91) + '%'); const f = p * (this.fr.length - 1); this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); });
+    p = THREE.MathUtils.clamp(p, 0, 1); this.p = p; if (!this.n) this.row.set(p); const f = p * (this.fr.length - 1); this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); });
     if (cap != null && cap !== this._cap) { this._cap = cap; (this.capEl ||= el('cap tag dark', this.root)).innerHTML = cap; }
   }
-  count(k) { this.root.querySelectorAll('.beads b').forEach((b, i) => b.classList.toggle('on', i < k)); this.bump(); }
+  count(k) { this.row.els.forEach((_, i) => this.row.bake(i, i < k ? 1 : 0)); this.bump(); }
   bump() { this.pic.classList.remove('hit'); void this.pic.offsetWidth; this.pic.classList.add('hit'); }
   combo(n) { this.comboEl.textContent = n > 1 ? 'x' + n : ''; this.comboEl.classList.remove('hit'); void this.comboEl.offsetWidth; if (n > 1) this.comboEl.classList.add('hit'); }
   solid() { return [this.root]; }
@@ -115,9 +116,9 @@ export class WhiskRing {
     ov.ring = this; (ov.gauges ||= new Set()).add(this); this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
     this.dial.pinEl.remove(); this.heart = el('pin3', ov.world); ov.world.prepend(this.heart); ov.world.prepend(this.dial.root);
     if (bowl) {
-      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url(frames + '_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"><span></span></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
+      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url(frames + '_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
       requestAnimationFrame(() => this.meter.classList.remove('off')); if (!wsk) this.meter.querySelector('.wsk').style.display = 'none';
-      this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.comboEl = this.meter.querySelector('.combo');
+      this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.row = new CookieRow(this.barEl, 8); this.comboEl = this.meter.querySelector('.combo');
     }
   }
   /** tip: world position of the whisk; returns how much the work is worth this frame (1 = just stirring, up to 1.9 in rhythm) */
@@ -134,7 +135,7 @@ export class WhiskRing {
     const deg = (x) => x * 180 / Math.PI; this.dial.setZones([{ kind: 'best', a: deg(this.a) - w / 2, w }]); const rr = R_MID * this.mpp, hp = this.ov.project(new THREE.Vector3(this.c.x + Math.sin(me) * rr, this.c.y + this.y, this.c.z - Math.cos(me) * rr)); this.heart.style.transform = `translate(${hp.x.toFixed(1)}px, ${hp.y.toFixed(1)}px) scale(${ok ? 1.12 + Math.sin(this.a * 6) * 0.06 : 0.86})`; this.heart.classList.toggle('lost', !ok);
     this.dial.lay(new THREE.Vector3(this.c.x, this.c.y + this.y, this.c.z), this.mpp, this.engine.camera);
     if (this.meter) {
-      const f = p * 3; this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); this.barEl.style.setProperty('--p', (5 + p * 91) + '%');
+      const f = p * 3; this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); this.row.set(p);
       this.wsk.style.transform = `translate(${Math.sin(me) * 20}px, ${-Math.cos(me) * 16}px) rotate(${Math.sin(me) * 9}deg)`;
     }
     return 1 + 0.9 * this.sync;

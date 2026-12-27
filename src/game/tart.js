@@ -185,31 +185,30 @@ export async function phaseTartLine(s) {
   h = s.hint('drag round the rim', 'ふちをなぞる', () => T0.clone().add(new V3(0.05, 0.03, 0)), { offset: [20, -20] });
   const bins = new Float32Array(32);
   const rimY = T0.y + TIN.base + TIN.H;
-  let last = null, pend = false; let meter = new Meter(s.ov, { icon: 'i_tin' });
+  // the finger's angle runs on without a break; the pastry follows it in short arcs as fast as it can
+  let last = null, run = 0, sunk = 0, pend = false; let meter = new Meter(s.ov, { icon: 'i_tin' });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
-      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY, 0)) : null;
-      if (!p) { last = null; loop.set(0, 0.1); return; }
-      const lp = tin.worldToLocal(p.clone());
-      if (Math.hypot(lp.x, lp.z) > 0.075) { last = null; return; }
-      const a = Math.atan2(lp.z, lp.x);            // the worker's angle round the tin
-      loop.set(0.25, 0.05);
-      if (last !== null && !pend) {
-        let da = Math.atan2(Math.sin(a - last), Math.cos(a - last));
-        if (Math.abs(da) > 0.02) {
-          da = Math.max(-0.5, Math.min(0.5, da));
-          pend = true;
-          c.vol.ops([shellOp({ flap: 0.007, a0: last, a1: last + da, t: 0.55, soft: 0.3 })]).then(() => { pend = false; });
+      const p = s.input.down ? s.input.planeHit(new V3(0, 1, 0), new V3(0, rimY, 0)) : null, lp = p && tin.worldToLocal(p.clone()), r = lp ? Math.hypot(lp.x, lp.z) : 1;
+      if (r > 0.085 || r < 0.012) { last = null; loop.set(0, 0.1); } else {
+        const a = Math.atan2(lp.z, lp.x);            // the worker's angle round the tin
+        loop.set(0.25, 0.05);
+        if (last === null) { run = sunk = a; } else {
+          const da = Math.atan2(Math.sin(a - last), Math.cos(a - last)); run += da;
           for (let b = 0; b < 32; b++) {
-            const ba = (b / 32) * Math.PI * 2 - Math.PI;
-            const dd = Math.atan2(Math.sin(ba - (last + da / 2)), Math.cos(ba - (last + da / 2)));
-            if (Math.abs(dd) < Math.abs(da) / 2 + 0.12) bins[b] = Math.min(2, bins[b] + 1);
+            const ba = (b / 32) * Math.PI * 2, dd = Math.atan2(Math.sin(ba - (last + da / 2)), Math.cos(ba - (last + da / 2))), w = Math.abs(da) / 2 + 0.12;
+            if (Math.abs(da) > 0.004 && Math.abs(dd) < w) bins[b] = Math.min(2, bins[b] + Math.min(1, Math.abs(da) / 0.24));
           }
-          last = a; meter.set(bins.reduce((x, y) => x + Math.min(1.5, y), 0) / 48);
-          if (bins.every((x) => x >= 1.5)) { off(); res(); }
+          meter.set(bins.reduce((x, y) => x + Math.min(1.5, y), 0) / 48);
         }
-      } else if (last === null) last = a;
+        last = a;
+      }
+      if (!pend && Math.abs(run - sunk) > 0.05) {
+        const to = sunk + Math.max(-1.6, Math.min(1.6, run - sunk)); pend = true;
+        c.vol.ops([shellOp({ flap: 0.007, a0: Math.min(sunk, to), a1: Math.max(sunk, to), t: 0.42, soft: 0.3 })]).then(() => { pend = false; }); sunk = to;
+      }
+      if (!pend && bins.every((x) => x >= 1.5)) { off(); res(); }
     });
   });
   loop.stop(0.2); meter.set(1); meter.bump(); meter.remove(300);

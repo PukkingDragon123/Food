@@ -239,7 +239,7 @@ export async function phasePour(s) {
   k.scene.attach(bowlObj);
   h = s.hint('hold to pour', '押したまま流す', () => cellW(order[0]).add(new V3(0, 0.03, 0)), { offset: [30, -20] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let n = 0, tilt = 0.55, pouring = 0, glide = null; const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
+  let n = 0, tilt = 0.55, pouring = 0, glide = null, want = 0;       // want runs on the clock, the batter follows const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
   const g0 = s.bowl.grams;
   const tgt = cellW(order[0]);
   await new Promise((res) => {
@@ -259,14 +259,15 @@ export async function phasePour(s) {
         stream.scale.set(pouring, Math.max(0.005, lipW.y - surf), pouring);
         stream.userData.u.uT.value += dt;
       }
-      if (on && !c.vol.busy && pouring > 0.4) {
-        c.level[ci] = Math.min(full, c.level[ci] + dt * 0.012);
+      if (on && pouring > 0.4) want = Math.min(full, want + dt * full / 1.1);
+      if (n < order.length && !c.vol.busy && want > (c.level[ci] || 0)) {
+        c.level[ci] = want;
         const used = c.level.reduce((x, y) => x + (y || 0), 0) / (full * 7);      // what leaves the bowl is gone from it: a smear stays behind
         s.bowl.vol.group.scale.y = 1 - 0.84 * used; s.bowl.grams = g0 * (1 - 0.93 * used);
         c.vol.ops([batterOp(s, M, c.level[ci], [ci], { men: 0.0012 * Math.min(1, c.level[ci] / full) })]);
         if (c.level[ci] >= full) {
           s.audio.play('squeeze', { vol: 0.2, rate: 0.8 + n * 0.05 });
-          n++; meter.count(n);
+          n++; want = 0; meter.count(n);
           if (n >= order.length) { /* all seven */ } else glide = cellW(order[n]);
         }
       }

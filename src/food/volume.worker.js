@@ -1029,6 +1029,15 @@ const OPS = {
       }
       return d;
     };
+    // on its way in: the same sheet, sagging deeper and squarer until it lies along the tin, never thinner than itself
+    const T2 = T * 0.5, sheet = (rho, rr, p) => { const q = Math.min(1, rho / rr), a = (1 - q * q) * (1 - q * q * 0.3), b = 1 - Math.pow(q, 2 + 16 * p * p), m = Math.min(1, p * 2.5), s = 0.42 + (1 - T2 / H - 0.42) * Math.min(1, p * 1.2); return H - H * s * (a + (b - a) * m); };
+    const going = (x, y, z, p) => {
+      const dx = x - cx, dz = z - cz, rho = Math.hypot(dx, dz), th = Math.atan2(dz, dx), yy = y - cy, rr = rIn(1, th) - T2 * p;
+      let hy, sl = 0; if (rho < rr) { hy = sheet(rho, rr, p); sl = (sheet(Math.min(rr, rho + 0.0004), rr, p) - sheet(Math.max(0, rho - 0.0004), rr, p)) / 0.0008; } else hy = H + T2 - Math.min(0.004, (rho - rr) * 0.25);
+      const d = Math.max(Math.abs(yy - hy) / Math.hypot(1, sl) - T2, rho - (rt + ragged(th))), k = clamp((p - 0.7) / 0.3, 0, 1); if (!k) return d;
+      return smin(d + k * T * 1.2, target(x, y, z) + (1 - k) * T * 1.2, 0.0008);
+    };
+    if (o.drape || !v.press) v.press = new Float32Array(96).fill(o.drape ? 0 : 1);
     const t = o.t ?? 1, soft = o.soft ?? 0.4;
     const a0 = o.a0 ?? -Math.PI, a1 = o.a1 ?? Math.PI, full = o.a0 == null;
     const angD = (th) => {               // angular distance from the sector [a0, a1]
@@ -1037,6 +1046,17 @@ const OPS = {
       const m = (a0 + a1) / 2, half = Math.abs(a1 - a0) / 2;
       return Math.max(0, Math.abs(wrap(th - m)) - half);
     };
+    if (!full && !o.drape) {
+      const P = v.press, at = (th) => { const f = (th / (Math.PI * 2) + 1) * 96 % 96, i = f | 0; return P[i] + (P[(i + 1) % 96] - P[i]) * (f - i); };
+      for (let i = 0; i < 96; i++) P[i] = Math.min(1, P[i] + t * (1 - clamp(angD(i / 96 * Math.PI * 2) / soft, 0, 1)));
+      v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
+        const th = Math.atan2(z - cz, x - cx); if (angD(th) > soft + 0.1) return;
+        const p = at(th), nd = Math.min((p >= 0.999 ? target(x, y, z) : going(x, y, z, p)) + vnoise(x * 600, y * 600 + sd, z * 600) * 0.00006, v.band);
+        if (o.color && nd < h * 1.5 && v.d[n] >= 0) for (let c = 0; c < 3; c++) v.col[n * 3 + c] = o.color[c];
+        v.d[n] = Math.max(-v.band, nd);
+      });
+      return;
+    }
     v.each(0, 0, 0, X, Y, Z, (n, x, y, z) => {
       const w = o.drape ? 1 : t * (1 - clamp(angD(Math.atan2(z - cz, x - cx)) / soft, 0, 1));
       if (w <= 0) return;

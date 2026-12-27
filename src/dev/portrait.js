@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { thaw, bareDish } from '../food/frozen.js';
 
 /** Dev: photograph a finished dish on nothing, for its recipe biscuit. Returns linear RGBA half-float pixels as base64. */
-export async function portrait(game, data, { w = 960, h = 720, tilt = 0.72, turn = 0.35, fov = 20, pad = 1.04, bare = true } = {}) {
-  const r = game.engine.renderer, sc = new THREE.Scene(), d = await thaw(data, game.kit); d.rotation.y = turn; sc.add(d); if (bare) bareDish(d); d.updateMatrixWorld(true); d.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+export async function portrait(game, data, { w = 960, h = 720, tilt = 0.72, turn = 0.35, fov = 20, pad = 1.04, bare = true, only = null, bake = null } = {}) {
+  const r = game.engine.renderer, sc = new THREE.Scene(), d = await thaw(data, game.kit || game.session.k.kit); d.rotation.y = turn; sc.add(d); if (bare) bareDish(d);
+  // one piece by itself, straight, and as far into its bake as asked
+  if (only !== null) { const all = []; d.traverse((o) => { if (o.isMesh && o.geometry.attributes.aExt) all.push(o); }); d.traverse((o) => { if (o.isMesh) o.visible = o === all[only]; }); const o = all[only]; if (!o) return null; o.matrix.decompose(o.position, o.quaternion, o.scale); o.quaternion.identity(); o.position.set(0, 0, 0); if (bake !== null) o.material.userData.uniforms.uBake.value *= bake; }
+  d.updateMatrixWorld(true); d.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
   const sky = new THREE.Scene(); sky.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }', fragmentShader: 'varying vec3 d; void main(){ vec3 n = normalize(d); float s = pow(max(dot(n, normalize(vec3(-.6,.6,.35))),0.), 12.); gl_FragColor = vec4(mix(vec3(.62,.48,.38), vec3(.72,.82,1.), smoothstep(-.3,.6,n.y)) * .8 + s * vec3(3.2,2.7,2.), 1.); }' })));
   const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(sky, 0.03).texture; sc.environmentIntensity = 0.75;
   const box = new THREE.Box3(); d.traverseVisible((o) => { if (o.isMesh) box.expandByObject(o, true); }); const c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2;

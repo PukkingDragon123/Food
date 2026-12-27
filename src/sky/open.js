@@ -1,3 +1,4 @@
+import { CookieRow } from '../ui/row.js';
 import * as THREE from 'three';
 import { Heaven } from './heaven.js';
 import { SKILLS, stateOf } from './skills.js';
@@ -21,7 +22,7 @@ export async function openSky(game, kit) {
   const label = () => sky.nodes.forEach((n, i) => { tags[i].innerHTML = (n.state === 'done' ? `<img src="${url('star')}" alt="">` : '') + (n.state === 'ready' ? `<img src="${url('heart')}" alt="">Pop me!` : n.k.name); tags[i].classList.toggle('dim', n.state === 'locked'); }); label();
   const show = (n) => {
     info.classList.toggle('off', !n); if (!n) return; const [a, b] = n.k.need(profile.data), par = SKILLS.find((s) => s.id === n.k.parent);
-    info.firstElementChild.innerHTML = `<h3>${n.k.name}<small>${n.k.jp}</small></h3><p>${n.state === 'locked' ? `Pop “${par.name}” first.` : n.k.line}${n.k.perk ? `<br>${n.k.perk}.` : ''}</p><div class="row"><div class="bar"><span style="--p:${Math.max(4, a / b * 100)}%"></span></div>${a} / ${b}<span style="color:var(--berry)">${n.state === 'done' ? 'Popped' : '+' + n.k.yen + ' yen'}</span></div>`;
+    info.firstElementChild.innerHTML = `<h3>${n.k.name}<small>${n.k.jp}</small></h3><p>${n.state === 'locked' ? `Pop “${par.name}” first.` : n.k.line}${n.k.perk ? `<br>${n.k.perk}.` : ''}</p><div class="row"><div class="bar"></div>${a} / ${b}<span style="color:var(--berry)">${n.state === 'done' ? 'Popped' : '+' + n.k.yen + ' yen'}</span></div>`; new CookieRow(info.querySelector('.bar'), 6).set(Math.min(1, a / b));
   };
   const tick = engine.add(() => { sky.nodes.forEach((n, i) => { const p = ov.project(new THREE.Vector3(n.root.position.x, n.root.position.y - 1.42 * n.root.scale.x, 0), sky.cam); tags[i].style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, 0)`; tags[i].style.opacity = Math.max(0, Math.min(1, (p.y - 118 * ov.k) / 40)) * (n.state === 'locked' ? 0.75 : 1); }); });
   let drag = null, moved = 0; const clampW = () => { sky.want.x = THREE.MathUtils.clamp(sky.want.x, -8, 8); sky.want.y = THREE.MathUtils.clamp(sky.want.y, 0.5, 11.6); };

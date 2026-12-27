@@ -91,6 +91,8 @@ export class Overlay {
   clearHints() { for (const it of [...this.items]) if (it.kind !== 'note') this._remove(it); }
 
   update(dt) {
+    const lab = this.input?.labelEl, says = lab?.classList.contains('on') && lab.firstChild?.textContent;      // a hint already says it: the pointer need not
+    lab?.classList.toggle('echo', !!says && [...this.items].some((i) => i.kind === 'hint' && i.el.firstChild?.textContent === says));
     for (const it of [...this.items]) {
       it.t += dt;
       const a = it.anchor ? at(it.anchor) : null, s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2, behind: false };
