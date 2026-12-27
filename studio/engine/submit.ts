@@ -92,7 +92,7 @@ export class Submits {
   /** Back to the builder with exactly what was found, in the same conversation, so nothing is read twice. */
   async back(k: string, note = '') {
     const r = this.row(k); if (!/passed|short/.test(r.state)) throw new Error('This check is closed already.'); const text = backText(r.doc, note); if (!text) throw new Error('Say what is missing, because the check itself found nothing.'); const t = r.taskId ? this.d.db.get<Task>('select * from tasks where id=?', r.taskId) : null;
-    if (t) await this.d.back(t, text); else await this.d.agents.send(r.convId, { text }); r.state = 'back'; r.doc.note = note.trim(); this.keep(r); if (note.trim() && this.d.settings().learn === 'local') this.d.mem.hear(note, { projectId: r.projectId, kind: 'studio', ref: r.id, label: r.doc.title }); return r;
+    if (t) await this.d.back(t, text); else await this.d.agents.send(r.convId, { text, quiet: true }); r.state = 'back'; r.doc.note = note.trim(); this.keep(r); if (note.trim() && this.d.settings().learn === 'local') this.d.mem.hear(note, { projectId: r.projectId, kind: 'studio', ref: r.id, label: r.doc.title }); return r;
   }
   /** Done. A checkpoint keeps this state; a commit holds only the files of this work, never what else lies about. */
   async accept(k: string, o: { commit?: string } = {}) {

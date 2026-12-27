@@ -1,0 +1,18 @@
+import { test, before, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+// @ts-ignore
+import { mockApi, play } from './api.mjs'; import { Studio } from '../engine/studio';
+/** Real programs, started by Claude Code from inside the studio, must run, answer and come to an end on this system. */
+const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'crumb-shell-'))), home = path.join(root, 'home'), A = path.join(root, 'STONE'), api = mockApi(), WIN = process.platform === 'win32'; let s: Studio, a = ''; process.env.CLAUDE_CONFIG_DIR = path.join(home, '.claude'); process.env.HOME = home; process.env.USERPROFILE = home;
+const keep = WIN ? Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|systemdrive|windir|comspec|temp|tmp|programfiles.*|programdata|commonprogram.*|os|processor_.*|number_of_processors|username)$/i.test(k))) : { PATH: process.env.PATH }, call = async (m: string, x: any = {}) => s.api[m](x);
+before(async () => {
+  const base = await api.listen(); fs.mkdirSync(home, { recursive: true }); fs.mkdirSync(A, { recursive: true }); fs.writeFileSync(path.join(A, 'game.js'), "setTimeout(() => console.log('the game ran'), 700);\n");
+  const env: any = { ...keep, HOME: home, ...(WIN ? { USERPROFILE: home, APPDATA: path.join(home, 'AppData/Roaming'), LOCALAPPDATA: path.join(home, 'AppData/Local') } : {}), CLAUDE_CONFIG_DIR: path.join(home, '.claude'), ANTHROPIC_API_KEY: 'sk-ant-good-0000000000000000', ANTHROPIC_BASE_URL: base, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', TERM: 'dumb', LANG: 'C.UTF-8' };
+  s = new Studio({ data: path.join(root, 'data'), env, emit: () => {} }); await call('boot'); a = (await call('project.add', { path: A })).id; await call('project.set', { id: a, mode: 'acceptEdits', rules: { allow: ['Bash', 'PowerShell'], deny: [] } }); await call('settings.set', { proof: false });
+});
+after(async () => { await s?.close(); api.close(); fs.rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 }); });
+const run = async (command: string, tool = 'Bash') => {
+  const c = await call('conv.new', { projectId: a, role: 'dev', title: command.slice(0, 30) }), t = Date.now(); await call('conv.send', { id: c.id, text: `Run it. ${play([{ tool, input: { command, description: 'Run it' } }], [{ text: 'Done.' }])}` }); let it: any;
+  while (Date.now() - t < 25000) { const l = s.agents.items(c.id); it = l.find((i: any) => i.kind === 'tool'); if (l.at(-1)?.kind === 'result' && !s.agents.runners.get(c.id)?.turn) break; await new Promise((r) => setTimeout(r, 40)); } const over = !s.agents.runners.get(c.id)?.turn; if (!over) await call('conv.stop', { id: c.id }); const o = { over, state: it?.data.state, ms: Date.now() - t, output: String(it?.data.output || '').slice(0, 300), note: s.agents.items(c.id).filter((i: any) => i.kind === 'notice').map((i: any) => i.data.text).join(' ') }; console.error(`${tool} ${command}: ${JSON.stringify(o)}`); return o;
+};
+for (const [command, want] of [['node game.js', 'the game ran'], ['git --version', 'git version'], ['npm --version', '.'], ['sleep 1 && echo rested', 'rested']]) test(`${command} runs and comes to an end`, async () => { const r = await run(command); assert.ok(r.over, 'it never ended'); assert.equal(r.state, 'done', r.output + r.note); assert.ok(r.output.includes(want), r.output); });
+if (WIN) for (const command of ['cmd //c echo hello', 'ping -n 2 127.0.0.1', 'where.exe git', 'tasklist.exe //FI "PID eq 4"']) test(`Windows: ${command}`, async () => { const r = await run(command); assert.ok(r.over, 'it never ended'); });

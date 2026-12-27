@@ -25,7 +25,7 @@ jobs:
         with: { node-version: 24, cache: npm, cache-dependency-path: studio/package-lock.json }
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-      - run: npm test -- submit --test-reporter=spec # first the part that is being looked at
+      - run: npm test -- shell --test-reporter=spec # first the part that is being looked at
       - run: npm test -- --test-reporter=spec
   installer:
     name: Installer
