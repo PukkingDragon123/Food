@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 import { DB } from '../engine/db'; import { Budget, DEFAULTS } from '../engine/budget'; import { Projects } from '../engine/projects'; import { Films } from '../engine/films'; import { Assets } from '../engine/assets'; import { Desk } from '../engine/desk'; import { Routines } from '../engine/routines'; import { shape } from '../engine/measure';
 import { between, moment, next, nextMonth, perMonth, wall } from '../shared/when'; import { OUTLETS, PLACES, READ, checkListing, checkPost, keeps, letters, okLink, suggest, sums, type Listing, type Post } from '../shared/desk'; import { RECIPES } from '../shared/routines';
 const B = 'Europe/Berlin', NY = 'America/New_York', BK = 'Asia/Bangkok', at = (s: string) => Date.parse(s), iso = (t: number) => new Date(t).toISOString().slice(0, 16), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'desk-'));
-test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+test.after(() => { try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 }); } catch { /* a database may still be open on Windows */ } });
 
 test('nine o\'clock stays nine o\'clock on the wall, in every place and through summer time', () => {
   const r = { kind: 'daily' as const, at: '09:00' }; assert.equal(iso(next(r, at('2026-03-28T10:00Z'), 0, B)), '2026-03-29T07:00'); assert.equal(iso(next(r, at('2026-03-27T10:00Z'), 0, B)), '2026-03-28T08:00'); assert.equal(iso(next(r, at('2026-10-24T12:00Z'), 0, B)), '2026-10-25T08:00'); assert.equal(iso(next(r, at('2026-12-27T03:00Z'), 0, BK)), '2026-12-28T02:00'); assert.equal(iso(next(r, at('2026-12-27T01:59Z'), 0, BK)), '2026-12-27T02:00');
