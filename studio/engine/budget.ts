@@ -12,6 +12,8 @@ export class Budget {
   caps = new Map<string, number>();
   /** The big job a conversation is working for, if any. It has a purse of its own, so the ordinary limits neither stop it nor are used up by it. */
   jobs: (convId: string | null) => { id: string; name: string; purse: number; spent: number; most: number; mine: number } | null = () => null;
+  /** Told whenever something was written down, so what is left can be seen going down while work is still running. */
+  heard: () => void = () => {};
   constructor(private db: DB, private settings: () => Settings) {}
   limits(projectId?: string | null): Limits { const p = projectId ? this.db.get('select limits from projects where id=?', projectId)?.limits : null; const o = { ...this.settings().limits }; for (const k in p || {}) if ((p as any)[k] != null) (o as any)[k] = (p as any)[k]; return o; }
   sum(where: string, ...a: any[]) { return (this.db.get(`select coalesce(sum(cost),0) c from usage where ${where}`, ...a) as any).c as number; }
@@ -39,7 +41,7 @@ export class Budget {
   record(o: { turn: string; convId: string | null; projectId: string | null; model: string; t: Tokens; cost: number; source: 'sdk' | 'estimate'; purpose: string; account?: string; job?: string }) {
     this.db.run('delete from usage where turn=? and model=? and source=?', o.turn, o.model, 'estimate');
     if (!o.cost && !o.t.output && !o.t.input && !o.t.read) return;
-    this.db.insert('usage', { ts: now(), day: day(), convId: o.convId, projectId: o.projectId, turn: o.turn, model: o.model, input: o.t.input, output: o.t.output, read: o.t.read, write: o.t.write, cost: o.cost, source: o.source, purpose: o.purpose, account: o.account || '', job: o.job || '' });
+    this.db.insert('usage', { ts: now(), day: day(), convId: o.convId, projectId: o.projectId, turn: o.turn, model: o.model, input: o.t.input, output: o.t.output, read: o.t.read, write: o.t.write, cost: o.cost, source: o.source, purpose: o.purpose, account: o.account || '', job: o.job || '' }); this.heard();
   }
   settle(turn: string) { this.db.run("delete from usage where turn=? and source='estimate'", turn); }
 

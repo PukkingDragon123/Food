@@ -292,5 +292,41 @@
   "title": "Wood Door Old 3D Scan",
   "by": "grafi",
   "license": "CC Attribution"
+ },
+ "key_iron": {
+  "uid": "dcf61f79745b47778ad10aa28199df50",
+  "title": "Old Key",
+  "by": "Meerschaum Digital",
+  "license": "CC Attribution"
+ },
+ "key_brass": {
+  "uid": "64a026bc4c4c4e1b865193d8f85ae586",
+  "title": "Antique Key",
+  "by": "Yokarra",
+  "license": "CC Attribution"
+ },
+ "key_fancy": {
+  "uid": "99ee9ff58fd14cb19309da81d0b098c9",
+  "title": "Key",
+  "by": "Gektark",
+  "license": "CC Attribution"
+ },
+ "wallet": {
+  "uid": "357824b417a944f68bff50af3358cb2d",
+  "title": "Realistic Leather Wallet",
+  "by": "amanpatel9725",
+  "license": "CC Attribution"
+ },
+ "jar": {
+  "uid": "14fd74b0b4b34128816c30657fc8da09",
+  "title": "Glass jar",
+  "by": "pranavchavan0937",
+  "license": "CC Attribution"
+ },
+ "change": {
+  "uid": "71a3526b3403419f97717865afb27a41",
+  "title": "Fantasy Designed Coins - (Gold, Silver, Copper)",
+  "by": "Kigha",
+  "license": "CC Attribution"
  }
 }

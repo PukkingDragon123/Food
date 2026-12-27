@@ -1,4 +1,4 @@
-import { Tabs } from './tabs'; import { useEffect, useRef, useState } from 'react'; import { S, call, enter, go, heard, openProject, project, set, use, type Room } from '../store'; import { Ink, Menu, cx, pic, plural, usd } from './kit'; import { sound } from './sound';
+import { Tabs } from './tabs'; import { useEffect, useRef, useState } from 'react'; import { S, call, enter, go, heard, openProject, project, set, use, type Room } from '../store'; import { Ink, Menu, cx, pic, plural, usd } from './kit'; import { sound } from './sound'; import { Wallet } from './purse';
 export interface RoomInfo { id: Room; label: string; icon: string; about: string; group?: string; needs?: boolean }
 /** Every place in the studio. The first ones hang on the rail; Ctrl and a number goes there. */
 export const ROOMS: RoomInfo[] = [
@@ -18,7 +18,7 @@ export function Bar() {
   const logo = use((s) => s.logo), p = use((s) => project(s)), ps = use((s) => s.projects), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', setup = use((s) => s.settings.setup);
   return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="Home" onClick={() => visit('shop')}><img src={logo || '/assets/logo.webp'} alt="Home" draggable={false} /></button>
     {setup && <Tabs />}
-    {setup && <><button type="button" className="finder" title="Find anything (Ctrl+K)" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button><Purse /><Till /></>}</header>;
+    {setup && <><button type="button" className="finder" title="Find anything (Ctrl+K)" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button><Purse /><Wallet /></>}</header>;
 }
 /** The rail: every place hangs on the brass rod as a small wooden tile with the thing itself on it. */
 export function Rail() {
@@ -32,7 +32,6 @@ function Purse() {
   return <button type="button" className={cx('purse3', room === 'market' && 'on')} title={`${s.rank}, rank ${s.level}. ${s.need - s.into} mon to the next rank. Mon are the studio's own play money.`} onClick={() => visit('market')}><img src={pic('mon')} alt="" /><span><b>{v}</b><small>Rank {s.level}</small><i className="rankbar"><em style={{ width: `${(s.into / s.need) * 100}%` }} /></i></span>{fly.map((f) => <u key={f.id}>+{f.n}</u>)}</button>;
 }
 export function useCount(to: number) { const [v, setV] = useState(to), at = useRef(to); useEffect(() => { const from = at.current; if (from === to) return; if (document.documentElement.classList.contains('still')) { at.current = to; setV(to); return; } const t0 = performance.now(); let r = 0; const f = (t: number) => { const k = Math.min(1, (t - t0) / 700), n = Math.round(from + (to - from) * (1 - (1 - k) ** 3)); at.current = n; setV(n); if (k < 1) r = requestAnimationFrame(f); }; r = requestAnimationFrame(f); return () => cancelAnimationFrame(r); }, [to]); return v; }
-function Till() { const today = use((s) => s.today), daily = use((s) => s.settings.limits.daily), warn = use((s) => s.settings.limits.warnAt), room = use((s) => s.room), near = daily > 0 && today / daily >= warn; return <button type="button" className={cx('till3', near && 'near', room === 'spending' && 'on')} title={`Real money spent on Claude today${daily ? `, of your ${usd(daily)} limit` : ''}`} onClick={() => visit('spending')}><img src={pic('spending')} alt="" /><span><b>{usd(today)}</b><small>{daily ? `of ${usd(daily)}` : 'today'}</small></span></button>; }
 /** Rooms that share a tile stand side by side. */
 export function Strip() { const room = use((s) => s.room), pid = use((s) => s.pid), g = roomOf(room)?.group; if (!g) return null; return <nav className="flaps" aria-label={g === 'library' ? 'Library' : 'Create'}>{ROOMS.filter((r) => r.group === g).map((r) => <button type="button" key={r.id} className={cx(room === r.id && 'on')} aria-current={room === r.id} title={r.about} disabled={!pid && r.needs} onClick={() => visit(r.id)}><img src={pic(r.icon)} alt="" draggable={false} /><b>{r.label}</b></button>)}</nav>; }
 export const claimGoal = (id: string) => go(async () => { const s = await call('shop.claim', { id }); set({ shop: s }); }); void plural;

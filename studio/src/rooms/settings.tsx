@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { S, call, enter, go, host, set, setSettings, toast, use, useLoad } from '../store';
 import { modelName } from './chat'; import { Startup } from '../ui/startup'; import { HandsSettings } from '../ui/hands';
-import { Accounts, importChats } from '../ui/accounts';
+import { importChats } from '../ui/accounts'; import { Rack } from '../ui/purse';
 import { Field, Ink, Menu, Plate, Quiet, Round, Seg, Tag, Toggle, Word, ago, bytes, cx, plural, ui } from '../ui/kit';
 import { sound } from '../ui/sound';
 
@@ -10,7 +10,7 @@ const Sec = ({ title, children, note }: { title: string; children: any; note?: s
 
 function Claude() {
   const s = use((x) => x.settings), auth = use((x) => x.auth), models = use((x) => x.models), [busy, setBusy] = useState(false), check = async () => { setBusy(true); const a = await go(() => call('auth')); if (a) { set({ auth: a, key: a.key, models: await call('models') }); sound(a.ok ? 'done' : 'bad'); } setBusy(false); };
-  const a = use((x) => x.accounts.find((y) => y.id === x.settings.account)); return <div className="spread"><div><Sec title="Who pays"><Accounts /><p className="fine">This is the account for everything, unless a project or a conversation has its own. Running out never moves work to another one: the studio asks you.</p></Sec>
+  const a = use((x) => x.accounts.find((y) => y.id === x.settings.account)); return <div className="spread"><div><Sec title="Who pays"><Rack /><p className="fine">This is the account for everything, unless a project or a conversation has its own. Running out never moves work to another one: the studio asks you.</p></Sec>
       <Sec title="Connection"><div className={cx('notice', auth?.ok ? 'good' : 'bad')}><Ink n={auth?.ok ? 'check' : 'close'} s={16} /><div><p>{auth?.text || 'Not checked yet.'}</p><small>{[a?.name, auth?.at ? `checked ${ago(auth.at)}` : ''].filter(Boolean).join(', ')}</small></div></div>{!auth?.ok && auth?.fix === 'key' && <ol className="how"><li>Copy your key from the Console.</li><li>Open a terminal and run <code>setx ANTHROPIC_API_KEY "your key"</code></li><li>Press "Check again" here.</li></ol>}<div className="row"><Plate small busy={busy} onClick={check}>{busy ? 'Asking' : 'Check again'}</Plate><Quiet icon="link" onClick={() => host('link', { url: 'https://platform.claude.com/settings/keys' })}>Keys in the Console</Quiet></div><p className="fine">Checking is free. Included Ultra or Max API credit is used only with a key from the organization you linked it to.</p></Sec></div>
     <div><Sec title="Small jobs"><p className="fine">Reading old conversations and other routine work goes to this model.</p><Menu className="tag" width={280} value={s.utility} options={models.filter((m) => m.tier === 'light' || m.tier === 'standard').map((m) => ({ id: m.id, label: m.name, sub: m.price && `$${m.price.in} in, $${m.price.out} out per million` }))} onPick={(k) => setSettings({ utility: k })}><span>{modelName(s.utility)}</span><Ink n="down" s={11} /></Menu></Sec>
       <Sec title="How it works"><Toggle on={s.proof !== false} onChange={(v) => setSettings({ proof: v })} label="Check its own work before saying done" hint="If files changed and nothing was run or looked at since, Claude is asked once to check. It costs a little more and catches a lot." /></Sec>

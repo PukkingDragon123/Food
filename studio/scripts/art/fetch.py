@@ -12,4 +12,5 @@ def one(k):
             time.sleep(min(180, int(e.headers.get('Retry-After') or 30 * (n + 1))))   # it asked for a pause, so it gets one
     return 'FAILED still busy'
 for k in M: print(k, one(k), flush=True)
-open(os.path.join(HERE, '../../art/CREDITS_sketchfab.tsv'), 'w').write('used for\ttitle\tmaker\tlicense\turl\n' + ''.join(f"{k}\t{v['title']}\t{v['by']}\t{v['license']}\thttps://sketchfab.com/3d-models/{v['uid']}\n" for k, v in M.items()))
+C = os.path.join(HERE, '../../art/CREDITS_sketchfab.tsv'); rest = ''.join(l for l in open(C) if l.startswith(('world:', 'magic door'))) if os.path.exists(C) else ''
+open(C, 'w').write('used for\ttitle\tmaker\tlicense\turl\n' + ''.join(f"{k}\t{v['title']}\t{v['by']}\t{v['license']}\thttps://sketchfab.com/3d-models/{v['uid']}\n" for k, v in M.items()) + rest)
