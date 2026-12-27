@@ -37,3 +37,5 @@ assets_src/sky/*.png
 
 # built by tools/blender/build_diver*.py and build_sea.py
 assets_src/diver/
+assets_src/messy/
+assets_src/creatures/

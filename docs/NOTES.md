@@ -29,7 +29,7 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 ## The market's back walls (src/market/walls.js, bees.js)
 - `tools/blender/market_walls.py` (run through `build_market.py -- walls shot DIR eggs flour fruit | walls bake`, ~5 min at SPP 96) builds what hangs behind the keepers: Kuma's honeycomb, Usu's moon screen, Saru's jungle. Then `node tools/pack_market.mjs walls` -> `walls.glb`. The street itself: `-- bake` (~20 min) and `node tools/pack_market.mjs`.
 - Surfaces are named `Mk_*`; `MADE` in street.js holds the shaders of Wax, Honey, Gold, Silk, Leaf; `_moon()` draws the hare pounding rice. Shop meshes are `Zone_<keeper>__Mk_*`, so a shop you do not face is not drawn.
-- Bees: `tools/blender/build_bee.py`; 56, instanced; goals are comb cells (extras `cells`), pot rims, honey jars, Kuma's hat; one visits you every 15-28 s (`visit`). Drops fall from extras `drips`.
+- Bees: a real one (CC0 scan) straightened and striped by `python3 tools/make_bee.py` + `node tools/pack_glb.mjs --float public/assets/models/bee_body.glb`; pail and drops from `tools/blender/build_bee.py`; fur only drawn within 2 m; 56, instanced; goals are comb cells (extras `cells`), pot rims, honey jars, Kuma's hat; one visits you every 15-28 s (`visit`). Drops fall from extras `drips`.
 - Keepers' fur: `detail(d)` halves the layers beyond 3.4 m and quarters them beyond 6.5 m.
 
 ## The market's sky (src/market/sky.js)
@@ -49,6 +49,6 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 
 ### Nagi (second customer)
 - `src/story/guests.js` decides who may knock (one at a time, longest ago first; `?play=knight`, `?play=octopus` = right away). `visits.js` = what every visit has in common, data per guest (`L`), hooks: `_body _wire voice _live _outside _hello _shoes _closer _away _out _lifts _eat pay`. `nagi.js` = his.
-- Body: `src/story/diver.js extends Knight` (knight.js takes `size wide sole palm rest hinge`, hooks `_dress sitFoot lap lapHand _more`). Helmet = tank group on the head bone; the octopus is bent in the shader through `_MOVE` (fin, along arm, which arm, height).
-- Suit: `blender -b --factory-startup --python tools/blender/build_diver.py`, then `build_diver2.py`, then `node tools/unrotate.mjs public/assets/models/diver.glb`, then `node tools/pack_glb.mjs ...`. Octopus: `python3 tools/make_octopus.py`.
+- Body: `src/story/diver.js extends Knight` (knight.js takes `size wide sole palm rest hinge`, hooks `_dress sitFoot lap lapHand _more`). Helmet = tank group on the head bone.
+- Suit: `blender -b --factory-startup --python tools/blender/build_diver.py`, then `build_diver2.py`, then `node tools/unrotate.mjs public/assets/models/diver.glb`, then `node tools/pack_glb.mjs ...`. Octopus (a real one, CC0 scan): `tools/fetch_sketchfab.py`, `tools/blender/scan_creatures.py -- octopus 38000 2048`, `make_octopus.py path`, `tools/blender/scan_octopus.py`, `make_octopus.py`, `node tools/pack_glb.mjs --float public/assets/models/octopus.glb`; `src/story/octopus.js` bends one scanned arm eight ways (curve in a small float texture), web between them on the CPU, beak = `mouth`.
 - Sea behind the door: `build_sea.py -- 3072 36` + `python3 tools/make_sea.py` -> doorstep/sea.webp. Water in the doorway bends the picture (`WATER` in nagi.js).

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { loadGLTF } from '../core/assets.js';
+import { loadGLTF, loadTex } from '../core/assets.js';
 
 /**
  * Kuma's bees. Each one knows where it is going: a cell in the comb, the rim of a pot, a jar on the counter, the top of
  * his hat; it lands, walks about, washes, and goes on. A few carry pails. Now and then one comes to see who you are.
- * tools/blender/build_bee.py; they fly +X up the street's own coordinates (metres, Y up), forward is -Z of the model.
+ * tools/make_bee.py (what they carry: tools/blender/build_bee.py); they fly +X up the street's own coordinates (metres, Y up), forward is -Z of the model.
  */
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4, rand = (a, b) => a + Math.random() * (b - a), damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), UP = new V3(0, 1, 0), pick = (l) => l[Math.floor(Math.random() * l.length)];
 const N = 56, A = new V3(), B = new V3(), C = new V3(), Q = new Q4(), P = new Q4(), M = new M4(), ONE = new V3(1, 1, 1), X = new V3(1, 0, 0), Z = new V3(0, 0, 1);
@@ -12,25 +12,33 @@ const N = 56, A = new V3(), B = new V3(), C = new V3(), Q = new Q4(), P = new Q4
 /** the turn that puts `up` up and `fwd` (-Z) as near to where it wants to look as that allows */
 const frame = (out, fwd, up) => { B.copy(up).normalize(); A.copy(fwd).addScaledVector(B, -fwd.dot(B)); if (A.lengthSq() < 1e-6) A.set(B.y, -B.x, B.z); A.normalize(); C.crossVectors(A, B); return out.setFromRotationMatrix(M.makeBasis(C, B, A.negate())); };
 
+/** A real bee's fur and skin (tools/make_bee.py). _paint: a colour of its own over the photograph, whose light and dark stay. */
+export function beeSkin() {
+  const pic = (n, srgb = true) => { const t = loadTex(`/assets/bee/${n}.webp`, { srgb }); t.flipY = false; return t; }, warm = (sh, k = 1) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n { float r_ = 1. - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * (vec3(.17, .12, .075) + vec3(.75, .46, .22) * r_ * r_ * r_ * ${k.toFixed(2)}); }`); };
+  const body = new THREE.MeshStandardMaterial({ map: pic('body_c'), normalMap: pic('body_n', false), roughness: 0.62, metalness: 0, envMapIntensity: 0.9 });
+  body.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 _paint; varying vec4 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPaint = vec4(pow(_paint.rgb, vec3(2.2)), pow(_paint.a, 2.2));'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec4 vPaint;').replace('#include <map_fragment>', '#include <map_fragment>\n { float l_ = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, vPaint.rgb * clamp(.62 + l_ * 5.5, .5, 1.5), vPaint.a); }'); warm(sh, 0.6); }; body.customProgramCacheKey = () => 'beebody';
+  const bits = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, envMapIntensity: 0.8, side: THREE.DoubleSide }); bits.onBeforeCompile = (sh) => warm(sh, 1); bits.customProgramCacheKey = () => 'beebits';
+  const felt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.9 }); felt.onBeforeCompile = (sh) => warm(sh, 0.8); felt.customProgramCacheKey = () => 'beefelt';
+  // a wing is a window: mostly you see what is behind it, and a little of every colour when it turns
+  const wing = new THREE.MeshStandardMaterial({ map: pic('wing'), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.42, metalness: 0, envMapIntensity: 0.45 });
+  wing.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float c_ = abs(dot(normal, normalize(vViewPosition))); vec3 f_ = .5 + .5 * cos(6.2832 * (c_ * 1.6 + vMapUv.x * .9 + vMapUv.y * 1.4 + vec3(0., .33, .67))); totalEmissiveRadiance += diffuseColor.rgb * .20 + f_ * vec3(.075, .06, .07) * (1. - c_ * .6) * diffuseColor.r; diffuseColor.a = clamp(diffuseColor.a + (1. - c_) * .12 * step(.01, diffuseColor.a), 0., 1.); }'); }; wing.customProgramCacheKey = () => 'beewing';
+  return { body, bits, felt, wing };
+}
+
 export class Bees {
   /** cells: places on the comb [x, y, z]; rims: over the pots; keeper: whose hat it is */
   constructor(scene, { cells, rims, jars, keeper, room }) { Object.assign(this, { scene, cells, rims, jars, keeper, room }); this.list = []; this.t = 0; this.next = 7; this.guest = null; }
 
   async load() {
-    const g = await loadGLTF('/assets/models/bee.glb'), geo = {}; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; }); this.geo = geo;
-    const felt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.9 });
-    // felt catches light at its edge, and is never quite black
-    felt.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float r_ = 1. - abs(dot(normal, normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * (vec3(.32, .225, .145) + vec3(.55, .36, .20) * r_ * r_ * r_); }'); }; felt.customProgramCacheKey = () => 'beefelt';
-    const wing = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vUv; varying float vD; void main() { vUv = uv; vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.); vD = -p.z; gl_Position = projectionMatrix * p; }',
-      fragmentShader: 'varying vec2 vUv; varying float vD; void main() { float a = abs(vUv.x - .5) * 2., v = smoothstep(.10, .02, abs(fract(vUv.y * 3.4 - a * .8) - .5) * .5) * .5 + smoothstep(.12, .0, abs(a - .18)) * .5 + smoothstep(.86, .98, a) * .8; gl_FragColor = vec4(mix(vec3(1., .84, .58), vec3(.52, .30, .13), v * .7), .34 + .34 * v); }' });
-    const inst = (name, m) => { const o = new THREE.InstancedMesh(geo[name], m, N); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.raycast = () => {}; o.name = name; this.scene.add(o); return o; };
-    this.body = inst('Bee', felt); this.wings = [inst('Bee_WingL', wing), inst('Bee_WingR', wing)]; this.pail = inst('Bee_Pail', felt); this.pail.count = 0; this.felt = felt; this.wing = wing;
-    this.shoulder = [new V3(-0.30, 0.74, -0.02), new V3(0.30, 0.74, -0.02)];
+    const [g, real] = await Promise.all([loadGLTF('/assets/models/bee.glb'), loadGLTF('/assets/models/bee_body.glb')]), geo = {}; for (const q of [g, real]) { q.scene.updateMatrixWorld(true); q.scene.traverse((o) => { if (o.isMesh) geo[o.name] = o.geometry; }); } this.geo = geo;
+    const M = beeSkin(), inst = (name, m) => { const o = new THREE.InstancedMesh(geo[name], m, N); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.raycast = () => {}; o.name = name; this.scene.add(o); return o; };
+    this.body = inst('Body', M.body); this.bits = inst('Bits', M.bits); this.fur = inst('Fur', M.bits); this.wings = [inst('WingL', M.wing), inst('WingR', M.wing)]; this.pail = inst('Bee_Pail', M.felt); this.pail.count = 0; for (const w of this.wings) w.renderOrder = 4;
+    this.shoulder = [new V3(-0.36, 0.33, -0.40), new V3(0.36, 0.33, -0.40)];
     // the top of his hat, and a few places on its slope
     this.hat = []; const G = []; this.keeper.root.traverse((o) => { if (o.isMesh && o.geometry.attributes.position && /Cloth|Hat|Kasa/i.test(o.name)) G.push(o.geometry); }); let top = null;
     for (const q of G) { const p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i++) { if (!top || p.getY(i) > top.p.y) top = { p: new V3().fromBufferAttribute(p, i), n: new V3(0, 1, 0) }; } if (top) for (let i = 0, k = 0; i < p.count && k < 40; i += 7) if (p.getY(i) > top.p.y - 0.13 && n.getY(i) > 0.5) { this.hat.push({ p: new V3().fromBufferAttribute(p, i), n: new V3().fromBufferAttribute(n, i) }); k++; } }
     if (top) this.hat.unshift(top);
-    const carry = 6; for (let i = 0; i < N; i++) { const b = { i, pos: this._somewhere(new V3()), vel: new V3(), q: new Q4(), face: new V3(rand(-1, 1), 0, rand(-1, 1)).normalize(), size: rand(0.0155, 0.0215), phase: Math.random() * 9, seed: Math.random() * 100, load: i < carry, bank: 0, beat: 1 }; this.list.push(b); this._go(b); if (i >= carry && Math.random() < 0.55 && b.goal.sit) { this._at(b, b.pos); this._sit(b); } }
+    const carry = 6; for (let i = 0; i < N; i++) { const b = { i, pos: this._somewhere(new V3()), vel: new V3(), q: new Q4(), face: new V3(rand(-1, 1), 0, rand(-1, 1)).normalize(), size: rand(0.0160, 0.0200), phase: Math.random() * 9, seed: Math.random() * 100, load: i < carry, bank: 0, beat: 1 }; this.list.push(b); this._go(b); if (i >= carry && Math.random() < 0.55 && b.goal.sit) { this._at(b, b.pos); this._sit(b); } }
     this.pail.count = carry; this.update(0.016, new V3(0, -9, 0), false); return this;
   }
 
@@ -61,6 +69,7 @@ export class Bees {
   update(dt, eye, here, cam) {
     this.t += dt; const t = this.t, hx = this.keeper.root.position; dt = Math.min(dt, 0.05);
     if (here && cam) { this.next -= dt; if (this.next < 0) { this.next = rand(15, 28); if (Math.hypot(eye.x - hx.x, eye.z - hx.z) < 2.9) this.visit(cam); } }
+    this.eye = eye; this.hairy = 0;                                              // one cannot see hairs from across the street
     for (const b of this.list) {
       const g = b.goal, s = b.seed, at = this._at(b, new V3());
       if (g.you) { const f = g.you.getWorldDirection(new V3()), r = new V3().crossVectors(f, UP).normalize(); at.copy(g.you.position).addScaledVector(f, 0.56).addScaledVector(r, g.side); at.y += 0.015; }
@@ -68,7 +77,7 @@ export class Bees {
         // walking about on it: a few steps, a stop, a turn
         b.stepT -= dt; if (b.stepT < 0) { b.step = b.step ? 0 : 1; b.stepT = b.step ? rand(0.3, 1.1) : rand(0.5, 2.4); b.turn = rand(-2.2, 2.2); }
         if (b.step) { P.setFromAxisAngle(g.n, b.turn * dt); b.face.applyQuaternion(P); B.copy(b.face).addScaledVector(g.n, -b.face.dot(g.n)).normalize(); b.walk.addScaledVector(B, 0.024 * dt); if (b.walk.length() > (g.hat ? 0.012 : 0.034)) { b.walk.setLength(g.hat ? 0.012 : 0.034); b.face.addScaledVector(b.walk, -9 * dt); } }
-        b.pos.copy(at).add(b.walk).addScaledVector(g.n, b.size * 1.0); frame(Q, b.face, g.n); b.q.slerp(Q, 1 - Math.exp(-9 * dt)); b.beat = damp(b.beat, 0, 9, dt); b.wait -= dt; if (b.wait < 0) { b.vel.copy(g.n).multiplyScalar(0.28); this._go(b); }
+        b.pos.copy(at).add(b.walk).addScaledVector(g.n, b.size * 0.72); frame(Q, b.face, g.n); b.q.slerp(Q, 1 - Math.exp(-9 * dt)); b.beat = damp(b.beat, 0, 9, dt); b.wait -= dt; if (b.wait < 0) { b.vel.copy(g.n).multiplyScalar(0.28); this._go(b); }
       } else {
         const goal = A.copy(at); let d = goal.distanceTo(b.pos); if (g.sit) { if (d > 0.13) goal.addScaledVector(g.n, 0.12); } else goal.addScaledVector(g.n, g.off || 0);
         const want = new V3().subVectors(goal, b.pos); d = want.length(); const fast = (g.you ? 0.75 : 0.5 + 0.35 * Math.sin(s)) * (b.load ? 0.7 : 1), sp = Math.min(fast, d * (g.sit && d < 0.13 ? 2.4 : 2.9) + 0.03); want.multiplyScalar(sp / Math.max(d, 1e-4));
@@ -84,13 +93,13 @@ export class Bees {
       }
       b.phase += dt * (150 + 20 * Math.sin(s)); this._draw(b);
     }
-    for (const m of [this.body, ...this.wings, this.pail]) m.instanceMatrix.needsUpdate = true;
+    this.fur.count = this.hairy; for (const m of [this.body, this.bits, this.fur, ...this.wings, this.pail]) m.instanceMatrix.needsUpdate = true;
   }
 
   _draw(b) {
-    const S = B.setScalar(b.size), p = b.pos; this.body.setMatrixAt(b.i, M.compose(p, b.q, S)); const root = M.clone(), k = b.beat, fl = Math.sin(b.phase) * 1.0 * k + 0.12 + 0.10 * (1 - k);
-    for (const s of [0, 1]) { const e = s ? 1 : -1; Q.setFromAxisAngle(UP, e * (-0.05 - 1.02 * (1 - k))); P.setFromAxisAngle(Z, e * fl); Q.multiply(P); this.wings[s].setMatrixAt(b.i, M.compose(this.shoulder[s], Q, ONE).premultiply(root)); }
+    const S = B.setScalar(b.size), p = b.pos; this.body.setMatrixAt(b.i, M.compose(p, b.q, S)); this.bits.setMatrixAt(b.i, M); if (p.distanceToSquared(this.eye || p) < 4) this.fur.setMatrixAt(this.hairy++, M); const root = M.clone(), k = b.beat, fl = Math.sin(b.phase) * 1.0 * k + 0.12 + 0.10 * (1 - k);
+    for (const s of [0, 1]) { const e = s ? 1 : -1; Q.setFromAxisAngle(UP, e * (-0.05 - 1.24 * (1 - k))); P.setFromAxisAngle(Z, e * fl); Q.multiply(P); this.wings[s].setMatrixAt(b.i, M.compose(this.shoulder[s], Q, ONE).premultiply(root)); }
     if (b.load) { const t = this.t + b.seed; P.setFromEuler(new THREE.Euler(b.vel.z * 0.9 + Math.sin(t * 3.1) * 0.10, b.seed, -b.vel.x * 0.9 + Math.cos(t * 2.7) * 0.10)); A.copy(p); A.y -= b.size * 0.95; this.pail.setMatrixAt(b.i, M.compose(A, P, S.setScalar(b.size * 1.5))); }
   }
-  show(on) { for (const m of [this.body, ...this.wings, this.pail]) m.visible = on; }
+  show(on) { for (const m of [this.body, this.bits, this.fur, ...this.wings, this.pail]) m.visible = on; }
 }

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { loadGLTF } from '../core/assets.js';
+import { Octopus } from './octopus.js';
 import { Knight, V3, Q4, clamp, lerp, S, damp, wrap, Y, q, eul, turn } from './knight.js';
 
 /**
  * Nagi, who is about as big as a rice ball and lives in a helmet full of sea. The suit does the walking.
  * It was made by tools/blender/build_diver.py and walks like Sir Osric does (same bones, other joints); what is new here is
  * how it sits down (all at once), the window in front that swings open while the water stays where it is, the hose that
- * trails behind it, and the small person at the wheel (tools/make_octopus.py), who is bent and breathed in the shader.
+ * trails behind it, and the small person at the wheel (octopus.js).
  */
-const INK = 0x2a1409, N = 10, noop = () => {};
+const N = 10, noop = () => {};
 const GLSL = /* glsl */`float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
 float caust(vec2 p, float t){ float a = vn(p + vec2(t*.31, t*.17)), b = vn(p*1.7 - vec2(t*.23, t*.29)); return pow(1. - abs(a + b - 1.), 7.); }`;
@@ -31,25 +31,15 @@ export class Diver extends Knight {
   }
 
   async load() {
-    const [g] = await Promise.all([loadGLTF('/assets/models/octopus.glb')]); await super.load(); const { u } = this, tank = this.tank = new THREE.Group(); tank.name = 'Tank'; tank.position.set(0, 0.171, 0); this.B.head.add(tank); const quiet = (m, order = 0) => { m.raycast = noop; m.frustumCulled = false; m.userData.cloth = true; m.renderOrder = order; return m; };
+    await super.load(); const { u } = this, tank = this.tank = new THREE.Group(); tank.name = 'Tank'; tank.position.set(0, 0.171, 0); this.B.head.add(tank); const quiet = (m, order = 0) => { m.raycast = noop; m.frustumCulled = false; m.userData.cloth = true; m.renderOrder = order; return m; };
     // the sea he brought along: light from the top window, deep at the back
-    const sea = quiet(new THREE.Mesh(new THREE.SphereGeometry(0.1745, 40, 28), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u, vertexShader: 'varying vec3 vP; void main(){ vP = position / .1745; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `uniform float uT, uGlow; varying vec3 vP; ${GLSL}
+    const sea = quiet(new THREE.Mesh(new THREE.SphereGeometry(0.1680, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: u, vertexShader: 'varying vec3 vP; void main(){ vP = position / .168; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `uniform float uT, uGlow; varying vec3 vP; ${GLSL}
       void main(){ vec3 d = normalize(vP); float up = d.y * .5 + .5; vec3 c = mix(vec3(.008,.050,.062), vec3(.045,.235,.240), smoothstep(.05, .80, up)); c = mix(c, vec3(.32,.66,.60), smoothstep(.80, 1., up) * .8); vec2 q = vec2(atan(d.x, d.z) * 2.2, d.y * 3.4); c += vec3(.10,.26,.23) * caust(q * 1.5, uT) * smoothstep(-.7, .6, d.y) * .8; float ray = pow(max(0., vn(vec2(d.x * 7. + d.z * 3., uT * .22)) - .35), 2.) * smoothstep(-.6, .9, d.y); c += vec3(.12,.27,.24) * ray; gl_FragColor = vec4(c * uGlow, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }))); sea.castShadow = false; tank.add(sea);
     // ---- him
-    const octo = this.octo = new THREE.Group(), mesh = this.skin = quiet(g.scene.getObjectByProperty('isMesh', true)); mesh.castShadow = mesh.receiveShadow = false; mesh.position.set(0, 0, 0); mesh.removeFromParent(); const m = mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.40, envMapIntensity: 0.9 });
-    m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 _move; uniform float uT, uFlap, uPulse, uHug; varying float vThin; varying vec3 vO;').replace('#include <begin_vertex>', `vec3 transformed = position; vThin = color.a; vO = position;
-        { float fin = _move.x, arm = _move.y, w = _move.z * 6.2832, high = _move.w, a2 = arm * arm; float f = sin(uT * 5.2 + 1.2) * (.35 + .65 * uFlap) + .25 * sin(uT * 1.7); transformed.y += fin * fin * .020 * f; transformed.x -= sign(position.x) * fin * fin * .006 * f * f; transformed.z -= fin * .010 * cos(uT * 5.2 + 1.2) * uFlap;
-          float k = 1. - uPulse * a2 * .42 - uHug * a2 * .20; transformed.xz *= k; transformed.y -= uPulse * a2 * .020 + uHug * a2 * .030; float wave = sin(uT * 1.9 + w * 2. + arm * 2.4); transformed.y += a2 * .0055 * wave * (1. - .6 * uHug); transformed.xz += normalize(position.xz + 1e-5) * a2 * .0035 * cos(uT * 1.5 + w * 3.);
-          float br = .022 * sin(uT * 1.5) * high; transformed.xz *= 1. + br; }`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n uniform float uT; varying float vThin; varying vec3 vO; ${GLSL}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        { float c = caust(vO.xz * 34. + vO.y * 12., uT) * smoothstep(-.2, .7, normal.y); totalEmissiveRadiance += diffuseColor.rgb * (.20 + .26 * vThin + .30 * smoothstep(-.02, .06, vO.y)) * vec3(.86, 1., .98) + diffuseColor.rgb * c * vec3(.55, .80, .72); }`);
-    };
-    octo.add(mesh); tank.add(octo); const ink = new THREE.MeshStandardMaterial({ color: INK, roughness: 0.62, envMapIntensity: 0.35 }), dot = new THREE.SphereGeometry(1, 20, 14), arc = new THREE.TorusGeometry(0.0054, 0.0013, 8, 18, Math.PI); this.dots = []; this.arcs = [];
-    for (const g_ of [1, -1]) { const p = [g_ * 0.0165, 0.0105, 0.0462], e = quiet(new THREE.Mesh(dot, ink)), h = quiet(new THREE.Mesh(arc, ink)); e.position.set(...p); e.rotation.y = g_ * 0.34; e.scale.set(0.0047, 0.0058, 0.0018); h.position.set(p[0], p[1] - 0.002, p[2] + 0.0004); h.rotation.y = g_ * 0.34; h.visible = false; octo.add(e, h); this.dots.push(e); this.arcs.push(h); }
+    this.octo = await new Octopus(u).load(); tank.add(this.octo);
     // ---- air: it comes in with the hose and leaves by the top
     const rim = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec3 vN, vV; void main(){ vec4 p = modelViewMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(mat3(modelViewMatrix * instanceMatrix) * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }', fragmentShader: 'varying vec3 vN, vV; void main(){ float f = 1. - abs(dot(normalize(vN), normalize(vV))); float s = pow(max(0., dot(normalize(vN), normalize(vec3(-.4,.7,.6)))), 30.); gl_FragColor = vec4(vec3(.80,1.,.97) * (.25 + f) + s, clamp(pow(f, 2.2) * .85 + s + .05, 0., 1.)); \n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }' });
     this.air = quiet(new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 10), rim, 18), 3); this.air.castShadow = false; this.beads = Array.from({ length: 18 }, (_, i) => ({ p: new V3(0, 1, 0), r: 0, t: Math.random() * 9, on: false })); tank.add(this.air);
@@ -79,10 +69,12 @@ export class Diver extends Knight {
     const { u, t, o } = this; u.uT.value = t; this.wet = damp(this.wet, this.wetTo, 0.7, dt); u.uWet.value = this.wet; this.poke = damp(this.poke, 0, 2.6, dt); u.uRip.value = this.poke; this.film.visible = this.visor > 0.02;
     if (this.meal) { this.inside = damp(this.inside, this.insideTo, this.insideTo ? 3.0 : 6, dt); } else this.inside = 0; this.hug = damp(this.hug, this.hugTo, 4, dt); u.uHug.value = this.hug;
     // ---- him: he floats, he kicks when he wants to be somewhere, he looks out of whichever window is nearest
-    this.swim = (this.swim || 0) + dt; const yaw = clamp(this.eyes.yaw * 1.5, -1.45, 1.45), happy = this.pleased, talk = this.talk ? 0.6 + 0.4 * Math.sin(t * 17) : 0, goal = new V3(Math.sin(yaw) * 0.052, -0.016 + 0.006 * Math.sin(t * 0.9) + 0.016 * happy * Math.abs(Math.sin(t * 3.4)), 0.024 + Math.cos(yaw) * 0.034 + (this.near || 0) * 0.012); if (this.hug > 0.02) goal.lerp(new V3(0, -0.008 + 0.006 * Math.sin(t * 8) * Math.min(1, this.munch), 0.030), this.hug); goal.x += this.sway * -0.35; goal.y -= 0.018 * this.jolt; goal.z -= 0.05 * this.v * 0.3;
+    this.swim = (this.swim || 0) + dt; const yaw = clamp(this.eyes.yaw * 1.5, -1.45, 1.45), happy = this.pleased, talk = this.talk ? 0.6 + 0.4 * Math.sin(t * 17) : 0, goal = new V3(Math.sin(yaw) * 0.046, -0.036 + 0.006 * Math.sin(t * 0.9) + 0.016 * happy * Math.abs(Math.sin(t * 3.4)), 0.024 + Math.cos(yaw) * 0.034 + (this.near || 0) * 0.012); if (this.hug > 0.02) goal.lerp(new V3(0, -0.030 + 0.006 * Math.sin(t * 8) * Math.min(1, this.munch), 0.030), this.hug); goal.x += this.sway * -0.35; goal.y -= 0.018 * this.jolt; goal.z -= 0.05 * this.v * 0.3;
     const pull = goal.sub(o.p), far = pull.length(); o.v.addScaledVector(pull, 26 * dt).multiplyScalar(Math.exp(-3.8 * dt)); o.p.addScaledVector(o.v, dt); if (far > 0.022 && this.swim > 0.55) { this.swim = 0; } const kick = this.swim < 0.5 ? Math.sin(this.swim / 0.5 * Math.PI) : 0; this.pulse = damp(this.pulse, Math.max(kick * 0.75, 0.10 + 0.08 * Math.sin(t * 1.5)) * (1 - this.hug), 14, dt); u.uPulse.value = this.pulse; this.flap = damp(this.flap, Math.max(kick, happy * 0.9, this.stride * 0.55, talk * 0.5), 6, dt); u.uFlap.value = this.flap;
-    o.yaw += wrap(yaw - o.yaw) * (1 - Math.exp(-5 * dt)); o.pitch = damp(o.pitch, this.eyes.pitch * 0.9 + 0.25 * this.hug, 5, dt); o.roll = damp(o.roll, -o.v.x * 1.8 + 0.12 * happy * Math.sin(t * 3.4), 6, dt); const sq = 0.10 * kick + 0.05 * talk - 0.05 * this.jolt + 0.05 * Math.sin(t * 9) * Math.min(1, this.munch); this.octo.position.copy(o.p); this.octo.rotation.set(o.pitch, o.yaw, o.roll, 'YXZ'); this.octo.scale.set(1 - sq * 0.5, 1 + sq, 1 - sq * 0.5).multiplyScalar(1.12);
-    o.next -= dt; if (o.next < 0) { o.blink = 1; o.next = 1.6 + Math.random() * 4.5; } o.blink = Math.max(0, o.blink - dt / 0.17); const open = 1 - Math.sin(Math.min(1, o.blink) * Math.PI) * 0.92, smile = happy > 0.62; this.dots.forEach((e) => { e.visible = !smile; e.scale.y = 0.0058 * open; }); this.arcs.forEach((e) => { e.visible = smile; });
+    o.yaw += wrap(yaw - o.yaw) * (1 - Math.exp(-5 * dt)); o.pitch = damp(o.pitch, this.eyes.pitch * 0.9 + 0.25 * this.hug, 5, dt); o.roll = damp(o.roll, -o.v.x * 1.8 + 0.12 * happy * Math.sin(t * 3.4), 6, dt); const sq = 0.10 * kick + 0.05 * talk - 0.05 * this.jolt + 0.05 * Math.sin(t * 9) * Math.min(1, this.munch); this.octo.position.copy(o.p); this.octo.rotation.set(o.pitch, o.yaw, o.roll, 'YXZ'); this.octo.scale.set(1 - sq * 0.5, 1 + sq, 1 - sq * 0.5).multiplyScalar(1.06);
+    o.next -= dt; if (o.next < 0) { o.blink = 1; o.next = 1.6 + Math.random() * 4.5; } o.blink = Math.max(0, o.blink - dt / 0.17);
+    if (this.meal && this.hug > 0.01) { const q_ = this._prey ||= Object.assign(new V3(), { r: 0.04 }); this.meal.obj.getWorldPosition(q_); this.tank.worldToLocal(q_); q_.r = this.meal.r * this.meal.obj.scale.x / (this.meal.s0 ||= this.meal.obj.scale.x) * 0.9; this.octo.prey = q_; } else if (this.hug < 0.01) this.octo.prey = null;
+    this.octo.update(dt, { pulse: clamp(this.pulse, 0, 1), hug: this.hug, talk: this.talk, munch: Math.min(1, this.munch), happy, blink: o.blink });
     // ---- air and crumbs
     const M = this._m ||= new THREE.Matrix4(), zero = this._0 ||= new THREE.Matrix4().makeScale(0, 0, 0), Q = this._q ||= new Q4(), sc = this._s ||= new V3(), rate = 0.35 + 2.6 * (this.talk ? 1 : 0) + 1.6 * kick;
     this.beads.forEach((b, i) => { if (!b.on) { b.t -= dt * rate; if (b.t < 0) { const mouth = this.talk && i % 2; b.on = true; b.r = 0.0013 + 0.0030 * Math.random() ** 2; b.p.set(mouth ? o.p.x + (Math.random() - 0.5) * 0.02 : (Math.random() - 0.5) * 0.17, mouth ? o.p.y - 0.01 : -0.13, mouth ? o.p.z + 0.055 : (Math.random() - 0.5) * 0.12 - 0.02); b.w = Math.random() * 9; } this.air.setMatrixAt(i, zero); return; } b.p.y += dt * (0.055 + b.r * 14); b.p.x += Math.sin(t * 7 + b.w) * dt * 0.018; const lim = Math.sqrt(Math.max(0, 0.166 ** 2 - b.p.x ** 2 - b.p.z ** 2)); if (b.p.y > lim) { b.on = false; b.t = 0.6 + Math.random() * 7; } const w = 1 + 0.12 * Math.sin(t * 20 + b.w); this.air.setMatrixAt(i, M.compose(b.p, Q.identity(), sc.set(b.r * w, b.r / w, b.r * w))); }); this.air.instanceMatrix.needsUpdate = true;
