@@ -120,8 +120,7 @@ async function turnOut(s) {
   const { k, bowl } = s;
   const v = makeSheet(s);
   const info = s.state.doughInfo || (await bowl.vol.info());
-  const { V: Vm } = doughVolume(s);
-  const V = Math.min(info.volume > 2e-5 ? info.volume : Vm, Vm);
+  const { V } = doughVolume(s);            // by weight: what the bowl's sculpture measures has lost a little to its walls
   const r = Math.cbrt((V * 3) / (4 * Math.PI) / 0.78);
   const color = info.color && info.color[0] ? info.color.map((c) => Math.round(c)) : [240, 222, 182];
   s.state.dough = { V, color };

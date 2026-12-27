@@ -117,9 +117,15 @@ export class Bowl {
       ...(o.flow ? [{ op: 'avalanche', bowl: BOWL, wet: true, tan: o.flow, passes: 6, rate: 0.12 }, { op: 'contain', ...BOWL }] : [])]);
   }
 
+  /** What is in the bowl stays in the bowl: strokes against the wall must not eat it. */
+  _keep(V) { return V ? [{ op: 'conserve', V }, { op: 'contain', ...BOWL }, { op: 'conserve', V }, { op: 'contain', ...BOWL }] : []; }
+  /** the room these grams take once they are mixed, m3 */
+  mass() { return this.grams / 1.15 * 1e-6; }
+  async volume() { return (await this.vol.info())?.volume || 0; }
+
   /** All of it comes together a little, wherever the tool is: `part` of the whole job (0..1), so when the work is done it is mixed, on any machine. */
-  blend(part, { toward, flourKeep = 0.9 } = {}) {
-    return this.ops([{ op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }]);
+  blend(part, { toward, flourKeep = 0.9, V = 0 } = {}) {
+    return this.ops([{ op: 'smudge', c: [HALF, 0.016, HALF], r: 0.105, delta: [0, 0, 0], mix: 1 - Math.exp(-4.6 * part), flourKeep: Math.exp(-(1.25 - flourKeep) * 7 * part), toward, towardK: toward ? 1 - Math.exp(-1.8 * part) : 0, bowl: BOWL }, ...this._keep(V)]);
   }
 
   /** Batter left alone finds its level: slowly, a few visible steps. */
@@ -129,9 +135,9 @@ export class Bowl {
 
   /** Bring the dough together: pull toward the middle, smooth, then one round ball. */
   async gather() {
-    const c = [HALF, 0.02, HALF];
+    const c = [HALF, 0.02, HALF], V = this.mass();
     for (let i = 0; i < 3; i++) await this.ops([{ op: 'pinch', c, r: 0.09, amt: 0.12 }, { op: 'smooth', c, r: 0.09, s: 0.4 }, { op: 'contain', ...BOWL }]);
-    const info = await this.vol.info();
+    await this.ops(this._keep(V)); const info = await this.vol.info();
     await this.ops([{ op: 'regather', c: [HALF, 0, HALF] }, { op: 'contain', ...BOWL }]);
     return info;
   }

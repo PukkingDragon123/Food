@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * The only "screen" in the game is a sheet of paper you hold up: the recipe before you cook it, the same recipe with its ticks
  * while you do, and the slip you get when the dish is finished. It is a real sheet in the room, lit by the room.
  */
-const W = 1080, H = 1480, INK = '#2f2b33', PENCIL = '#7d7568', RED = '#b8392b';
+const W = 1080, H = 1480, INK = '#15121b', PENCIL = '#4d453a', RED = '#a01c12';
 const FONT = (s) => `600 ${s}px Hand, "Klee One", cursive`;
 const pics = new Map(), load = (src) => { if (!pics.has(src)) pics.set(src, new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; })); return pics.get(src); };
 const rnd = (seed) => { let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; };
@@ -14,7 +14,7 @@ function write(ctx, text, x, y, { size = 40, color = INK, align = 'left', seed =
   ctx.font = FONT(size); if (fit) while (ctx.measureText(text).width > fit && size > 18) ctx.font = FONT(--size);
   const r = rnd(seed), sp = ctx.measureText(' ').width, words = text.split(' '), w = words.map((t) => ctx.measureText(t).width), total = w.reduce((a, b) => a + b, 0) + sp * (words.length - 1);
   let X = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x; ctx.fillStyle = color; ctx.textBaseline = 'alphabetic';
-  words.forEach((t, i) => { ctx.save(); ctx.translate(X, y + (r() - 0.5) * size * 0.07); ctx.rotate((r() - 0.5) * 0.016); ctx.globalAlpha *= 0.86 + r() * 0.14; ctx.fillText(t, 0, 0); ctx.restore(); X += w[i] + sp; });
+  words.forEach((t, i) => { ctx.save(); ctx.translate(X, y + (r() - 0.5) * size * 0.07); ctx.rotate((r() - 0.5) * 0.016); ctx.globalAlpha *= 0.9 + r() * 0.1; ctx.fillText(t, 0, 0); ctx.strokeStyle = color; ctx.lineWidth = size * 0.036; ctx.lineJoin = 'round'; ctx.strokeText(t, 0, 0); ctx.restore(); X += w[i] + sp; });
   return total;
 }
 /** A pen line through some points, thicker where the hand slows down. */
@@ -45,10 +45,10 @@ async function drawRecipe(ctx, { id, R, at = null }) {
   write(ctx, R.name, 575, 150, { size: 62, fit: 440, seed: 11 }); pen(ctx, [[578, 176], [760, 171], [1000, 178]], { color: RED, width: 3.4 });
   const step = Math.min(56, 330 / R.items.length);
   R.items.forEach(([, en, q], i) => { const y = 236 + i * step; write(ctx, en, 580, y, { size: 35, seed: 20 + i, fit: 300 }); write(ctx, q, 1014, y, { size: 33, color: PENCIL, align: 'right', seed: 40 + i }); });
-  const top = 648, gap = Math.min(94, (at == null ? 600 : 740) / R.steps.length);
+  const top = 668, gap = Math.min(at == null ? 106 : 122, (at == null ? 640 : 760) / R.steps.length);
   R.steps.forEach(([, en], i) => {
     const y = top + i * gap, done = at != null && i + 1 < at, now = at === i + 1; ctx.globalAlpha = done ? 0.5 : 1;
-    write(ctx, `${i + 1}.`, 78, y, { size: 42, color: RED, seed: 60 + i }); write(ctx, en, 146, y, { size: 42, seed: 70 + i, fit: 860 }); ctx.globalAlpha = 1;
+    write(ctx, `${i + 1}.`, 78, y, { size: 42, color: RED, seed: 60 + i }); write(ctx, en, 146, y, { size: 44, seed: 70 + i, fit: 860 }); ctx.globalAlpha = 1;
     if (done) pen(ctx, tick(52, y - 8, 40), { color: RED, width: 6, seed: i }); if (now) pen(ctx, [[146, y + 17], [420, y + 13], [Math.min(980, 160 + en.length * 21), y + 18]], { color: RED, width: 4, seed: i });
   });
 }
@@ -74,7 +74,7 @@ export class Sheet {
     // the sheet itself: a little curl from being held, one corner lifting
     const h = 0.148, w = h * W / H, geo = new THREE.PlaneGeometry(w, h, 24, 32), p = geo.attributes.position, z0 = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w * 2, v = p.getY(i) / h * 2; z0[i] = -0.0035 * u * u - 0.0016 * v * v + 0.006 * Math.max(0, u + v - 1.25) ** 2 + 0.004 * Math.max(0, -u - v - 1.3) ** 2; p.setZ(i, z0[i]); } geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.30 }), mesh = new THREE.Mesh(geo, mat), rig = new THREE.Group(); mesh.frustumCulled = false; rig.add(mesh);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide, emissiveMap: tex, color: 0xcfc6b6, emissive: 0xffffff, emissiveIntensity: 0.13 }), mesh = new THREE.Mesh(geo, mat), rig = new THREE.Group(); mesh.frustumCulled = false; rig.add(mesh);
     if (!cam.parent) (window.game?.apartment.scene || engine.scene).add(cam); cam.add(rig);
     const coc = engine.dof?.cocMaterial, was = coc && [coc.focusDistance, coc.focusRange, engine.dof.bokehScale];
     const veil = document.createElement('div'); veil.className = 'hold'; ov.hud.appendChild(veil); ov._ui(veil); const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), P = { x: 0, y: 0 }; let on = null;
@@ -91,7 +91,7 @@ export class Sheet {
       const D = 0.25, th = Math.tan(cam.fov * Math.PI / 360), s = Math.min(2 * D * th * 0.93 / h, 2 * D * th * cam.aspect * 0.9 / w); rig.scale.setScalar(s);        // it fills the height of the view whatever the lens
       rx += (-P.y * 0.07 - rx) * Math.min(1, dt * 6); ry += (P.x * 0.09 - ry) * Math.min(1, dt * 6); const e = 1 - k;
       rig.position.set(e * 0.03, -e * h * s * 1.25 + Math.sin(t * 1.1) * 0.0004, -D); rig.rotation.set(rx - e * 0.75, ry + e * 0.25, e * -0.16 + Math.sin(t * 0.8) * 0.003);
-      if (coc) { coc.focusDistance = THREE.MathUtils.lerp(was[0], D, k); coc.focusRange = THREE.MathUtils.lerp(was[1], 0.05, k); engine.dof.bokehScale = THREE.MathUtils.lerp(was[2], 2.2, k); }
+      if (coc) { coc.focusDistance = THREE.MathUtils.lerp(was[0], D, k); coc.focusRange = THREE.MathUtils.lerp(was[1], 0.16, k); engine.dof.bokehScale = THREE.MathUtils.lerp(was[2], 2.2, k); }
       let dirty = false; for (const m of marks) { const n = m.k + (m.to - m.k) * (1 - Math.exp(-dt * 9)); if (Math.abs(n - m.k) > 0.002) { m.k = n; dirty = true; } } if (dirty) draw();
       if (want === 0 && k < 0.02) { engine.late.delete(frame); removeEventListener('keydown', key, true); rig.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); if (coc) [coc.focusDistance, coc.focusRange, engine.dof.bokehScale] = was; this.open = null; }
     };

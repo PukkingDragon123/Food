@@ -211,7 +211,7 @@ async function scatterKohaku(s, plate, auto = false) {
 function viewfinder() {
   const el = document.createElement('div');
   el.className = 'viewfinder';
-  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="vf-info"></span><div class="vf-keys"><span class="t"><b>drag</b> frame<i></i><b>wheel</b> zoom<i></i><b>click</b> focus<i></i><b>L</b> lamp</span><small>構図・ズーム・ピント・ライト</small></div><button class="shutter" aria-label="Take the picture"><i></i></button>';
+  el.innerHTML = '<i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="vf-info"></span><div class="vf-keys">drag to frame &nbsp;·&nbsp; wheel to zoom &nbsp;·&nbsp; click to focus &nbsp;·&nbsp; L for the lamp</div><button class="shutter" aria-label="Take the picture"><i></i></button>';
   document.body.classList.add('shooting');
   document.getElementById('hud').appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));

@@ -17,7 +17,7 @@ export class EggDial extends Skill {
   get z() { return [['best', 0.40 - this.perk, 0.66 + this.perk]]; }
   read() { const v = this.v, [, a, b] = this.z[0]; return v < 0.10 ? (this.tries ? 'good' : 'soft') : v > 0.88 ? 'hard' : v >= a && v <= b ? 'best' : 'good'; }
   flick(speed) { this.v = THREE.MathUtils.clamp(speed / 1.95, 0, 1); }
-  show(how) { if (how === 'soft') this.tries++; this.ov.feel(how); }
+  show(how) { if (how === 'soft') this.tries++; this.v = 0; this.ov.feel(how); }
   open() {}
 }
 
