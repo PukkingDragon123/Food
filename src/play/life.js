@@ -9,7 +9,7 @@ import { Room } from './room.js';
 import { Hands } from './hands.js';
 import { Landlord } from '../story/landlord.js';
 import { Orders, drawNote } from '../story/orders.js';
-import { Visits } from '../story/visits.js';
+import { Guests } from '../story/guests.js';
 import { Stock } from '../market/goods.js';
 import { CupboardDoor } from '../market/door.js';
 
@@ -24,7 +24,7 @@ export class Life {
     const { game } = this; await layoutOf(game).catch((e) => console.error(e));
     game.apartment.scene.add(game.engine.camera);                       // hands and baskets hang from the view
     if (!game.landlord) { game.landlord = new Landlord(game); await game.landlord.load(); } game.orders ||= new Orders(game); await game.orders.refresh();
-    game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); if (!game.hands) await new Hands(game).load(); await this.stage(); game.walker.scan(); game.stock ||= new Stock(game); game.door ||= new CupboardDoor(game); game.visits ||= new Visits(game); return this.ses;
+    game.walker ||= new Walker(game); game.room ||= new Room(game, game.walker); if (!game.hands) await new Hands(game).load(); await this.stage(); game.walker.scan(); game.stock ||= new Stock(game); game.door ||= new CupboardDoor(game); game.visits ||= new Guests(game); return this.ses;
   }
 
   /** A fresh kitchen: every packet back on its shelf. */

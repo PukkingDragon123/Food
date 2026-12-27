@@ -46,3 +46,9 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - `walker.route(a, b, {also})` finds a way for other people; `walker.folk` are people you bump into.
 - Behind the front door is his moor (`tools/make_doorstep.py` -> doorstep/moor.webp), a GroundedSkybox whose shader only draws what is seen through the doorway.
 - Body: `tools/make_knight.py` then `node tools/pack_glb.mjs public/assets/models/knight.glb` (source: CREDITS_sketchfab.tsv). All movement is procedural in knight.js. Sounds: `tools/add_sfx.py`.
+
+### Nagi (second customer)
+- `src/story/guests.js` decides who may knock (one at a time, longest ago first; `?play=knight`, `?play=octopus` = right away). `visits.js` = what every visit has in common, data per guest (`L`), hooks: `_body _wire voice _live _outside _hello _shoes _closer _away _out _lifts _eat pay`. `nagi.js` = his.
+- Body: `src/story/diver.js extends Knight` (knight.js takes `size wide sole palm rest hinge`, hooks `_dress sitFoot lap lapHand _more`). Helmet = tank group on the head bone; the octopus is bent in the shader through `_MOVE` (fin, along arm, which arm, height).
+- Suit: `blender -b --factory-startup --python tools/blender/build_diver.py`, then `build_diver2.py`, then `node tools/unrotate.mjs public/assets/models/diver.glb`, then `node tools/pack_glb.mjs ...`. Octopus: `python3 tools/make_octopus.py`.
+- Sea behind the door: `build_sea.py -- 3072 36` + `python3 tools/make_sea.py` -> doorstep/sea.webp. Water in the doorway bends the picture (`WATER` in nagi.js).

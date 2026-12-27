@@ -447,8 +447,8 @@ export async function phaseEat(s) {
   await s.rig.goTo(new THREE.Vector3(P.c.x, P.y + d * 0.74, P.c.z + d * 0.86), new THREE.Vector3(P.c.x, P.y + 0.008, P.c.z + 0.006), { fov: 36, duration: 1.3 });
   eng.focus(d * 1.13, 0.3, 0);
   // eat it yourself, or bring it to the one who asked
-  const lord = s.game.landlord, guest = s.game.visits?.waiting && s.game.visits, who = lord && await new Promise((res) => {
-    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', ask('Sir Osric', guest.wish.want)], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
+  const lord = s.game.landlord, guest = s.game.visits?.waiting, who = lord && await new Promise((res) => {
+    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', ask(guest.L.name, guest.wish.want)], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
     all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
   }), served = who === 'guest' ? await guest.serve(s) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
   if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');

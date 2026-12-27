@@ -431,5 +431,39 @@
   "clang_1.mp3",
   "clang_2.mp3",
   "clang_3.mp3"
+ ],
+ "squelch": [
+  "squelch_0.mp3",
+  "squelch_1.mp3",
+  "squelch_2.mp3",
+  "squelch_3.mp3",
+  "squelch_4.mp3",
+  "squelch_5.mp3",
+  "squelch_6.mp3"
+ ],
+ "blub": [
+  "blub_0.mp3",
+  "blub_1.mp3",
+  "blub_2.mp3",
+  "blub_3.mp3",
+  "blub_4.mp3",
+  "blub_5.mp3",
+  "blub_6.mp3",
+  "blub_7.mp3"
+ ],
+ "splash": [
+  "splash_0.mp3",
+  "splash_1.mp3",
+  "splash_2.mp3",
+  "splash_3.mp3",
+  "splash_4.mp3"
+ ],
+ "pearl": [
+  "pearl_0.mp3",
+  "pearl_1.mp3",
+  "pearl_2.mp3"
+ ],
+ "sea": [
+  "sea_0.mp3"
  ]
 }

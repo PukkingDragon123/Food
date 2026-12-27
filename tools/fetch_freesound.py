@@ -3,7 +3,7 @@ usage: python3 -I fetch_freesound.py <outdir> <spec.tsv>   (spec: key<TAB>query<
 Writes <outdir>/<key>/<id>.mp3 and appends to <outdir>/CREDITS_freesound.tsv
 """
 import html, os, re, sys, time, urllib.parse, urllib.request
-UA = {'User-Agent': 'CrumbcraftAssetFetcher/1.0'}
+UA = {'User-Agent': 'asset-fetcher/1.0'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
         return r.read()
