@@ -56,7 +56,7 @@ class Baby {
   }
 }
 export class Brood {
-  group = new THREE.Group(); home = new THREE.Vector3(); size = .21; private kids = new Map<string, Baby>(); private spots: THREE.Vector3[] = []; private playing = false; private ball: THREE.Group | null = null; private bv = new THREE.Vector3(); private gone = false; private asked = false;
+  group = new THREE.Group(); home = new THREE.Vector3(); size = .29; private kids = new Map<string, Baby>(); private spots: THREE.Vector3[] = []; private playing = false; private ball: THREE.Group | null = null; private bv = new THREE.Vector3(); private gone = false; private asked = false;
   constructor(parent: THREE.Object3D) { parent.add(this.group); }
   /** Who is there now, in order; each keeps to its own spot. Newcomers step out from behind the big one. */
   set(list: Little[], spots?: THREE.Vector3[]) {

@@ -1,4 +1,4 @@
-"""The curtain the studio opens with: a linen noren on a wooden pole, in indigo and undyed, so a crest can be left white in it. python3 scripts/art/noren.py <folder with rough_linen_*.jpg and oak_veneer_01_*.jpg from Poly Haven> [share of full size]"""
+"""The curtain the studio opens with: a linen noren of three widths on a wooden pole, the middle one twice as wide so words can lie on whole cloth, in indigo and undyed, so a crest can be left white in it. python3 scripts/art/noren.py <folder with rough_linen_*.jpg and oak_veneer_01_*.jpg from Poly Haven> [share of full size]"""
 import bpy, sys, os, math, random
 from mathutils import noise, Vector
 A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]; T = os.path.abspath(A[0]); K = float(A[1]) if len(A) > 1 else 1; OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../art/opening')); RAW = A[2] if len(A) > 2 else OUT; os.makedirs(OUT, exist_ok=True); os.makedirs(RAW, exist_ok=True)
@@ -23,7 +23,7 @@ def mesh(name, vs, fs, uv, edge, m):
 def fold(x, t, k):  # hanging cloth: held at the loops, freer the further it falls
     n = lambda f, s: noise.noise(Vector((x * f + k * 7.3, t * s, k * 3.1))); a = .035 + .40 * t ** .85; return a * (.62 * math.sin(x * 2.35 + k * 1.7 + n(.35, .7) * 2.6) + .34 * math.sin(x * 4.6 + k * 2.9 + n(.5, .9) * 3.2) + .5 * n(.55, .5)) + .012 * n(4, 9)
 def panel(x0, x1, k, m, top):  # one width of cloth, sewn to its neighbour above `top` and open below
-    nx, nz = 170, 330; vs, uv, ed, fs = [], [], [], []
+    nx, nz = 170 if x1 - x0 < 6 else 340, 330; vs, uv, ed, fs = [], [], [], []
     for j in range(nz + 1):
         t = j / nz; z = TOP - (TOP - HEM) * t
         for i in range(nx + 1):
@@ -42,7 +42,7 @@ def loop(x, m):
     return mesh('loop', vs, fs, uv, ed, m)
 def render(f): sc.render.filepath = os.path.join(RAW, f + '.png'); bpy.ops.render.render(write_still=True)
 indigo, plain = cloth('indigo', '33486f', 'e9dcc0'), cloth('plain', 'f0e4cb', 'b9a27c'); half = W / 2; things = []; B = .035
-for k, (a, b) in enumerate([(-half - .1, -4.8 - B), (-4.8 + B, -.055), (.055, 4.8 - B), (4.8 + B, half + .1)]): things.append(panel(a, b, k + 1, indigo, 1.5))
+for k, (a, b) in enumerate([(-half - .1, -4.8 - B), (-4.8 + B, 4.8 - B), (4.8 + B, half + .1)]): things.append(panel(a, b, k + 1, indigo, 1.5))
 for i in range(16): things.append(loop(-9 + i * 1.2, indigo))
 rod = bpy.data.materials.new('rod'); rod.use_nodes = True; nt = rod.node_tree; p = nt.nodes['Principled BSDF']; d = img(nt, 'oak_veneer_01_Diffuse.jpg', .3); h = nt.nodes.new('ShaderNodeVectorMath'); h.operation = 'MULTIPLY'; h.inputs[1].default_value = (.50, .36, .25); nt.links.new(d.outputs[0], h.inputs[0]); nt.links.new(h.outputs[0], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .9; p.inputs['Specular IOR Level'].default_value = .15; nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(img(nt, 'oak_veneer_01_nor_gl.jpg', .3, True).outputs[0], nm.inputs[1]); nt.links.new(nm.outputs[0], p.inputs['Normal'])
 vs, uv, fs = [], [], []; n = 40; S = 60
@@ -58,3 +58,6 @@ for name, m in (('indigo', indigo), ('plain', plain)):
     if name in only:
         for o in things: o.data.materials[0] = m
         render(name)
+if 'indigo' in only:
+    from PIL import Image; im = Image.open(os.path.join(RAW, 'indigo.png')); q = im.width // 4
+    for f, a, b in (('left', 0, q), ('middle', q, q * 3), ('right', q * 3, q * 4)): im.crop((a, 0, b, im.height)).save(os.path.join(OUT, f + '.webp'), quality=88, method=6)
