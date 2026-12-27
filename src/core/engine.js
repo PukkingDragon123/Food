@@ -24,6 +24,7 @@ export class Engine {
     this.lite = qp.has('lite');     // ?lite: functional tests on a software rasteriser (no AO/brush/AA, lazy shadows)
     // resolution scale: starts at the screen's density (capped) and adapts to the GPU at runtime
     this.maxQuality = qp.has('q') ? +qp.get('q') : this.lite ? 0.3 : qp.has('fast') ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.pinned = qp.has('q') || qp.has('fast') || qp.has('msaa');      // tests choose their own picture
     this.quality = this.maxQuality;
     this.maxDt = +qp.get('dt') || 1 / 20;    // ?dt=0.4: let tests on a slow renderer skip through animations
     this.adaptive = !this.lite && !qp.has('fast') && !qp.has('fixed');

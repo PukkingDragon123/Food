@@ -20,6 +20,9 @@ export class Audio {
     try { this.manifest = await (await fetch('/assets/sfx/manifest.json')).json(); } catch { this.manifest = {}; }
   }
 
+  /** Louder or softer by kind, 1 is how it was mixed. */
+  levels(l) { this.level = { ...this.level, ...l }; for (const k in l) if (this.buses?.[k]) this.buses[k].gain.setTargetAtTime(this.stock[k] * l[k], this.ctx.currentTime, 0.08); }
+
   unlock() {
     if (!this.ctx) {
       const C = window.AudioContext || window.webkitAudioContext;
@@ -31,7 +34,7 @@ export class Audio {
       this.master.connect(this.lp); this.lp.connect(this.comp); this.comp.connect(c.destination);
       this.buses = {};
       for (const [k, v] of Object.entries({ sfx: 1, amb: 0.55, music: 0.32, voice: 0.8 })) {
-        const g = c.createGain(); g.gain.value = v; g.connect(this.master); this.buses[k] = g;
+        const g = c.createGain(); g.gain.value = v * (this.level?.[k] ?? 1); g.connect(this.master); this.buses[k] = g; (this.stock ||= {})[k] = v;
       }
       // tiny room reverb for close foley (generated impulse: small kitchen)
       this.verb = c.createConvolver();

@@ -13,7 +13,7 @@ export class CameraRig {
     this.fov = 42;
     this.move = null;
     this.parallax = 1;
-    this.breath = 1;
+    this.breath = 1; this.sway = 1;          // 0: a still camera, for those it makes ill
     this.shakeAmt = 0;
     this.t = 0;
     this._lp = new THREE.Vector2();
@@ -47,7 +47,7 @@ export class CameraRig {
 
   goToStation(st, opts) { return this.goTo(st.pos, st.target, { fov: st.fov, ...opts }); }
 
-  shake(a = 0.01) { this.shakeAmt = Math.max(this.shakeAmt, a); }
+  shake(a = 0.01) { a *= this.sway; this.shakeAmt = Math.max(this.shakeAmt, a); }
 
   update(dt) {
     this.t += dt;
@@ -64,7 +64,7 @@ export class CameraRig {
       if (m.k >= 1) { this.move = null; m.onDone(); }
     }
     // handheld breathing
-    const b = this.breath;
+    const b = this.breath * this.sway;
     const t = this.t;
     const off = new THREE.Vector3(
       Math.sin(t * 0.61) * 0.0035 + Math.sin(t * 1.37 + 1.3) * 0.0012,
@@ -78,7 +78,7 @@ export class CameraRig {
     const dist = dir.length();
     const right = new THREE.Vector3().crossVectors(dir, this.cam.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir).normalize();
-    const par = this.parallax * dist * 0.035;
+    const par = this.parallax * dist * 0.035 * this.sway;
     const tgt = this.target.clone().addScaledVector(right, this._lp.x * par).addScaledVector(up, this._lp.y * par * 0.6);
     // shake
     if (this.shakeAmt > 1e-5) {

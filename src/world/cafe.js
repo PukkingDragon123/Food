@@ -232,9 +232,10 @@ export class Cafe {
     const t = this.t;
     this.lean ??= new THREE.Vector2();
     if (ndc) this.lean.lerp(ndc, 0.02);
-    const p = this.cam.pos.clone().add(new THREE.Vector3(Math.sin(t * 0.13) * 0.05 + this.lean.x * 0.05, Math.sin(t * 0.19) * 0.015 + this.lean.y * 0.025, Math.cos(t * 0.11) * 0.03));
+    const p = this.cam.pos.clone().add(new THREE.Vector3(Math.sin(t * 0.13) * 0.05 * rig.sway + this.lean.x * 0.05, Math.sin(t * 0.19) * 0.015 + this.lean.y * 0.025, Math.cos(t * 0.11) * 0.03));
     const q = this.cam.target.clone().add(new THREE.Vector3(Math.sin(t * 0.09) * 0.02 + this.lean.x * 0.03, this.lean.y * 0.015, 0));
-    rig.set(p, q, this.cam.fov);
+    const a = this.engine.camera.aspect, fov = a < 1.777 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2)) * 1.777 / a)) : this.cam.fov;   // a narrow window sees as wide, so the board stays in it
+    rig.set(p, q, fov);
   }
 
   dispose() {

@@ -14,7 +14,8 @@ import { Apartment } from './world/apartment.js';
 import { runLab } from './dev/lab.js';
 import { Hedgehog } from './world/hedgehog.js';
 import { Cafe } from './world/cafe.js';
-import { Menu } from './ui/menu.js';
+import { ChalkMenu } from './ui/chalk.js';
+import { Settings } from './core/settings.js';
 import { loadFoodTextures } from './food/foodTextures.js';
 import { openSky } from './sky/open.js';
 import { opening } from './world/opening.js';
@@ -54,6 +55,7 @@ game.skyNews = () => game.menu?.news(ready(profile.data));
 
 async function boot() {
   await Promise.all([audio.init(), profile.load(), document.fonts.ready, loadFoodTextures(engine.renderer)]);
+  game.settings = new Settings(game);
   const apt = game.apartment = new Apartment(engine, audio, input);
   // Hana stays off set until she is good enough to be seen (dev: ?hana)
   const hh = game.hedgehog = params.has('hana') ? await new Hedgehog(engine).load() : null;
@@ -143,8 +145,8 @@ function setupHana(hh) {
 async function bootMenu(apt, hh) {
   const kit = game.kit = new PropKit(engine);
   const [cafe] = await Promise.all([new Cafe(engine).load(), kit.load()]);
-  game.cafe = cafe;
-  await cafe.setTable(kit);
+  game.cafe = cafe; const menu = game.menu = new ChalkMenu(game, cafe);
+  await Promise.all([cafe.setTable(kit), menu.load()]);
   liteLights(cafe.scene);
   engine.setScene(cafe.scene, engine.camera);
   game.world = cafe;
@@ -166,7 +168,7 @@ async function bootMenu(apt, hh) {
   const amb = [audio.loop('birds', { vol: 0.2, lowpass: 6000 }), audio.loop('city_jp', { vol: 0.05, lowpass: 1600 }),
     audio.loop('clock_tick', { vol: 0.045 }), audio.loop('piano', { variant: 2, vol: 0.55, bus: 'music', fadeIn: 4 })];
   const aptReady = apt.load();               // the apartment streams in while you sit here
-  const menu = game.menu = new Menu(game); game.skyNews();
+  game.skyNews();
   menu.show({
     start: async (b) => {
       menu.busy(b, true);
@@ -193,7 +195,6 @@ async function bootMenu(apt, hh) {
     },
     sky: () => openSky(game, kit),
     decorate: async (b) => { menu.busy(b, true); await aptReady; menu.busy(b, false); const v = amb.map((h) => h.vol); amb.forEach((h, i) => h.set(v[i] * 0.3, 0.8)); await decorate(game, { kit }); amb.forEach((h, i) => h.set(v[i], 0.8)); },
-    community: () => menu.say("The recipe magazine needs its real server first. It isn't online yet, and I won't fake it.", 'みんなのレシピは準備中です'),
   });
 }
 

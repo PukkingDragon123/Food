@@ -77,6 +77,7 @@ export class Sheet {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.94, metalness: 0, side: THREE.DoubleSide, emissiveMap: tex, color: 0xcfc6b6, emissive: 0xffffff, emissiveIntensity: 0.13 }), mesh = new THREE.Mesh(geo, mat), rig = new THREE.Group(); mesh.frustumCulled = false; rig.add(mesh);
     if (!cam.parent) (window.game?.apartment.scene || engine.scene).add(cam); cam.add(rig);
     const coc = engine.dof?.cocMaterial, was = coc && [coc.focusDistance, coc.focusRange, engine.dof.bokehScale];
+    const lamps = [], at = cam.getWorldPosition(new THREE.Vector3()), lp = new THREE.Vector3(); engine.scene.traverse((l) => { if (l.isPointLight && l.getWorldPosition(lp).distanceTo(at) < 0.7) lamps.push([l, l.intensity]); });       // a lamp at your shoulder would burn the page out
     const veil = document.createElement('div'); veil.className = 'hold'; ov.hud.appendChild(veil); ov._ui(veil); const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), P = { x: 0, y: 0 }; let on = null;
     const hit = (e) => { ndc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); P.x = ndc.x; P.y = ndc.y; ray.setFromCamera(ndc, cam); const q = ray.intersectObject(mesh)[0]; if (!q) return { off: true }; const X = q.uv.x * W, Y = (1 - q.uv.y) * H; return { mark: marks.find((m) => Math.abs(X - m.x) < m.w * 0.72 && Y > m.y - 86 && Y < m.y + 46) || null }; };
     const cursor = document.getElementById('cursor'); let t = 0, k = 0, want = 1, rx = 0, ry = 0, done;
@@ -92,8 +93,9 @@ export class Sheet {
       rx += (-P.y * 0.07 - rx) * Math.min(1, dt * 6); ry += (P.x * 0.09 - ry) * Math.min(1, dt * 6); const e = 1 - k;
       rig.position.set(e * 0.014, -e * h * s * 1.25 + Math.sin(t * 1.1) * 0.0002, -D); rig.rotation.set(rx - e * 0.75, ry + e * 0.25, e * -0.16 + Math.sin(t * 0.8) * 0.003);
       if (coc) { coc.focusDistance = THREE.MathUtils.lerp(was[0], D, k); coc.focusRange = THREE.MathUtils.lerp(was[1], 0.09, k); engine.dof.bokehScale = THREE.MathUtils.lerp(was[2], 2.2, k); }
+      for (const [l, i] of lamps) l.intensity = i * (1 - k);
       let dirty = false; for (const m of marks) { const n = m.k + (m.to - m.k) * (1 - Math.exp(-dt * 9)); if (Math.abs(n - m.k) > 0.002) { m.k = n; dirty = true; } } if (dirty) draw();
-      if (want === 0 && k < 0.02) { engine.late.delete(frame); removeEventListener('keydown', key, true); rig.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); if (coc) [coc.focusDistance, coc.focusRange, engine.dof.bokehScale] = was; this.open = null; }
+      if (want === 0 && k < 0.02) { engine.late.delete(frame); removeEventListener('keydown', key, true); rig.removeFromParent(); for (const [l, i] of lamps) l.intensity = i; geo.dispose(); mat.dispose(); tex.dispose(); if (coc) [coc.focusDistance, coc.focusRange, engine.dof.bokehScale] = was; this.open = null; }
     };
     engine.late.add(frame); return got;
   }
