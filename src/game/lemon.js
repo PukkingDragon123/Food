@@ -160,7 +160,7 @@ export async function phaseHollow(s) {
   const k = s.k, spoon = k.p.Spoon, cups = s.state.cups, bowl = s.bowl;
   const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
   const bc = bowl.center();
-  await s.view(k.frame(mid.clone().lerp(bc, 0.22).add(new V3(0, 0.02, 0)), { back: 0.3, up: 0.36, fov: 38 }), { duration: 1.3 });
+  await s.view(k.frame(mid.clone().lerp(bc, 0.2).add(new V3(0, 0.02, 0.006)), { back: 0.2, up: 0.27, fov: 38 }), { duration: 1.3 });
   s.say('Scoop the flesh into the bowl. Keep the white pith, that is the cup.', '果肉をボウルへ。白いわたは残してね');
   const home = { pos: spoon.position.clone(), quat: spoon.quaternion.clone(), parent: spoon.parent };
   const info0 = await Promise.all(cups.map((c) => c.vol.info()));
@@ -227,7 +227,7 @@ export async function phaseHollow(s) {
     hold.last = L; hold.carved++;
   });
   // after enough, you can call it done; scraping clean finishes the last bits
-  const doneOff = k.clickable(k.p.Board, { label: 'scrape the rest', jp: 'のこりをこそげる', lift: 0, onClick: () => { if (left.every((x) => x < 0.6)) finished = true; } });
+  const doneOff = k.clickable(k.p.Board, { label: 'scrape the rest', jp: 'のこりをこそげる', lift: 0, enabled: () => !hold && !busy && left.every((x) => x < 0.6), onClick: () => { if (left.every((x) => x < 0.6)) finished = true; } });
   await new Promise((res) => { const poll = s.game.engine.add(() => { if (finished && !busy) { poll(); res(); } }); });
   offIn(); live(); doneOff(); h?.remove(); s.game.hands?.drop(spoon); meter.set(1, '2 / 2'); meter.remove();
   s.audio.play('squeeze', { vol: 0.4, rate: 0.9 });
@@ -300,17 +300,49 @@ export function batterStream(rgb = CAKE, r0 = 0.0034, matOpts = null) {
   return m;
 }
 
+/** What joins the puddle in a tipped bowl to the stream at its lip: a tongue of batter up the wall, narrowing to the pour.
+ *  `reach` 0..1 is how far up the wall it has run. */
+export function batterTongue(s, rgb = CAKE, w0 = 0.034, w1 = 0.0062) {
+  const N = 26, M = 10, pos = [], idx = [], wall = (y) => 0.0465 + 0.0565 * Math.sqrt(Math.max(0, 1 - ((0.0814 - y) / 0.0814) ** 2));
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, y = 0.0014 + 0.0804 * Math.pow(t, 1.5), R = wall(y), w = w1 + (w0 - w1) * Math.pow(1 - t, 1.6), dy = 0.0016 + 0.0026 * (1 - t);
+    for (let j = 0; j <= M; j++) { const u = j / M * 2 - 1, a = u * w / R, th = dy * Math.sqrt(Math.max(0, 1 - u * u)) - 0.0004, ny = 1 - t * 0.75, nr = Math.sqrt(1 - ny * ny); const rr = R - th * nr; pos.push(rr * Math.cos(a), y + 0.0004 + th * ny, rr * Math.sin(a)); }
+    if (i < N) for (let j = 0; j < M; j++) { const q = i * (M + 1) + j; idx.push(q, q + 1, q + M + 1, q + 1, q + M + 2, q + M + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...rgb.map((c) => c / 255), THREE.SRGBColorSpace), roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.25, sheen: 0.3, side: THREE.DoubleSide }));
+  m.receiveShadow = true; m.visible = false; s.k.p.Bowl.add(m); let k = 0;
+  return { reach(to, dt) { k += (to - k) * (1 - Math.exp(-dt * (to > k ? 7 : 3))); m.visible = k > 0.03; g.setDrawRange(0, Math.floor(N * Math.min(1, k * 1.04)) * M * 6); return k; }, remove() { m.removeFromParent(); g.dispose(); m.material.dispose(); } };
+}
+
+/** A drop too much: it runs over the brim and down the outside of the cup, and hangs there. a: the angle it goes over at */
+function runDown(s, cup, a) {
+  const rc = new THREE.Raycaster(), G = grid(s), pts = [], meshes = []; cup.updateWorldMatrix(true, true); cup.body.traverse((o) => { if (o.isMesh && !o.userData.dough && o.visible) meshes.push(o); });
+  const dir = new V3(Math.cos(a), 0, Math.sin(a)), end = 0.3 + Math.random() * 0.35;
+  for (let i = 0; i <= 12; i++) {
+    const y = G.cut * (1.0 - (1 - end) * i / 12) - 0.0012, o = cup.localToWorld(dir.clone().multiplyScalar(0.09).setY(y)), t = cup.localToWorld(new V3(0, y, 0)).sub(o).normalize(); rc.set(o, t);
+    const h = rc.intersectObjects(meshes, false)[0]; if (h) pts.push(cup.worldToLocal(h.point.clone()).addScaledVector(dir, 0.0002));
+  }
+  if (pts.length < 6) return;
+  pts.unshift(pts[0].clone().addScaledVector(dir, -0.0035).setY(G.cut + 0.0006));
+  const cv = new THREE.CatmullRomCurve3(pts), mat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(...CAKE.map((x) => x / 255), THREE.SRGBColorSpace), roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(cv, 40, 0.0014, 8), mat), bead = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat), n = tube.geometry.index.count, p = new V3();
+  for (const m of [tube, bead]) { m.castShadow = true; cup.body.add(m); }
+  tween(1.5, (e) => { cv.getPointAt(Math.max(0.02, e), p); bead.position.copy(p); bead.scale.set(0.0021, 0.0027, 0.0021); tube.geometry.setDrawRange(0, Math.floor(n * e / 6) * 6); }, ease.out);
+}
+
 export async function phaseFill(s) {
   const k = s.k, bowlObj = k.p.Bowl, cups = s.state.cups, G = grid(s);
   const mid = cups[0].cup.getWorldPosition(new V3()).lerp(cups[1].cup.getWorldPosition(new V3()), 0.5);
-  await s.view(k.frame(mid.clone().add(new V3(0, 0.03, 0)), { back: 0.36, up: 0.38, fov: 38 }), { duration: 1.3 });
+  const see = (p) => s.view(k.frame(p.clone().add(new V3(0.004, 0.012, -0.012)), { back: 0.2, up: 0.27, fov: 38 }), { duration: 1.2 });
+  await see(cups[0].cup.getWorldPosition(new V3()));
   s.say('Pour it in. Up to the rim, not over it.', 'ふちまで流して。こぼさないで');
   const home = { pos: bowlObj.position.clone(), quat: bowlObj.quaternion.clone(), parent: bowlObj.parent };
-  const stream = batterStream();
+  const stream = batterStream(CAKE, 0.0046), tongue = batterTongue(s);
   stream.visible = false;
   k.scene.add(stream);
-  const full = cupLevel(G, FILL_INSET);
-  const bottom = 0.002, g0 = s.bowl.grams;
+  const full = cupLevel(G, FILL_INSET), most = cupLevel(G, 0.0004);         // the brim itself: past it, it runs down the peel
+  const bottom = 0.002, g0 = s.bowl.grams, U = (l) => (l - bottom) / (full - bottom), top = U(most);
   for (let i = 0; i < cups.length; i++) {
     const c = cups[i];
     cakeLook(c.vol, false);
@@ -320,55 +352,64 @@ export async function phaseFill(s) {
     const pose = (tilt) => {
       const q = yaw(-90).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -tilt));
       const lipW = lipL.clone().applyQuaternion(q);
-      return { pos: target.clone().add(new V3(0, 0.075, -0.012)).sub(lipW), quat: q };
+      return { pos: target.clone().add(new V3(0, 0.062, -0.006)).sub(lipW), quat: q };
     };
+    if (i) see(c.cup.getWorldPosition(new V3()));
     await arc(bowlObj, pose(0.55), { dur: 1.0, height: 0.1, squash: 0 });
     k.scene.attach(bowlObj);
-    const h = s.hint('hold to pour', '押したまま流す', () => target.clone().add(new V3(0, 0.03, 0)), { offset: [30, -20] });
-    let level = c.level ?? bottom, want = level, tilt = 0.55, pouring = 0, lets = 0, was = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => target, art: 'i_lemon', max: 1, zones: [['good', 0.8, 1], ['best', 0.92, 1]], read: `${i + 1} / ${cups.length}` });
+    const h = s.hint('hold, stop at the rim', '押して、ふちで止める', () => target.clone().add(new V3(0.035, 0.0, 0.012)), { offset: [30, 0] });
+    // it is your hand that stops: a drop too much and it runs down the peel
+    let level = c.level ?? bottom, want = level, tilt = 0.55, pouring = 0, spilt = 0, runs = 0; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => target, art: 'i_lemon', max: top + 0.06, zones: [['good', 0.88, 1.07], ['best', 0.95, 1.035], ['bad', 1.07, top + 0.06]], read: `${i + 1} / ${cups.length}`, gap: 410 });
     const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
-        const on = s.input.down && level < full; if (was && !on && level < full) lets++; was = on; dial.set(Math.min(1, (level - bottom) / (full - bottom)));
-        pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * 10));
-        tilt += ((on ? 0.95 : 0.55) - tilt) * (1 - Math.exp(-dt * 6));
+        const on = s.input.down && spilt < 0.9; dial.set(U(want));
+        pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * (on ? 7 : 11)));
+        tilt += ((on ? 0.98 : 0.55) - tilt) * (1 - Math.exp(-dt * 6));
         const p = pose(tilt); bowlObj.position.copy(p.pos); bowlObj.quaternion.copy(p.quat);
-        loop.set(pouring * 0.4, 0.05);
-        const lipW = lipL.clone().applyQuaternion(p.quat).add(p.pos);
+        loop.set(pouring * 0.4, 0.05); loop.setRate?.(0.8 + 0.55 * U(want));            // it sings higher as it fills
+        const lipW = lipL.clone().applyQuaternion(p.quat).add(p.pos), run = tongue.reach(on ? 1 : 0, dt);
         const surf = c.cup.localToWorld(new V3(0, G.origin[1] + level, 0)).y;
-        stream.visible = pouring > 0.05;
+        stream.visible = pouring > 0.05 && run > 0.5;
         if (stream.visible) {
+          const w = pouring * (0.75 + 0.25 * Math.sin(stream.userData.u.uT.value * 5));
           stream.position.copy(lipW);
-          stream.scale.set(pouring, Math.max(0.005, lipW.y - surf), pouring);
+          stream.scale.set(w, Math.max(0.005, lipW.y - surf), w);
           stream.userData.u.uT.value += dt;
+          want = Math.min(most, want + dt * pouring * (full - bottom) / 2.1);       // on the clock; the batter follows
+          if (want >= most) {                                                        // over the brim
+            spilt += dt; if (spilt > 0.08 + runs * 0.26) { runDown(s, c.cup, [0.9, 2.3, 1.55, 0.2][runs % 4] + Math.random() * 0.25); runs++; s.audio.play('squeeze', { vol: 0.2, rate: 0.6 }); }
+          }
         }
-        if (on && pouring > 0.4) want = Math.min(full, want + dt * (full - bottom) / 1.7);       // on the clock; the batter follows
         if (!c.vol.busy && want > level) {
           level = want;
-          const used = (i + (level - bottom) / (full - bottom)) / cups.length;      // what is in the cups has left the bowl
+          const used = (i + Math.min(1, U(level))) / cups.length;      // what is in the cups has left the bowl
           s.bowl.vol.group.scale.y = 1 - 0.82 * used; s.bowl.grams = g0 * (1 - 0.92 * used);
-          c.vol.ops([{ op: 'fill', level, grow: 0.0009, color: CAKE, k: 0.0006, men: 0.0011 * level / full }]);
-          if (level >= full) { s.audio.play('squeeze', { vol: 0.3, rate: 0.7 }); s.say('Stop! Perfect.', 'ストップ！完璧'); }
+          c.vol.ops([{ op: 'fill', level, grow: 0.0009, color: CAKE, k: 0.0006, men: 0.0011 * Math.min(1, level / full) }]);
         }
-        if (level >= full && pouring < 0.05) { off(); res(); }
+        if (!on && U(want) >= 0.88 && pouring < 0.05 && !c.vol.busy && level >= want) { off(); res(); }
       });
     });
     loop.stop(0.2);
-    h.remove(); dial.cheer(lets ? 'good' : 'best'); dial.remove(700);
+    const u = U(want), how = u > 1.07 ? 'oops' : u >= 0.95 && u <= 1.035 ? 'best' : 'good'; h.remove(); dial.cheer(how); dial.remove(700);
+    if (how === 'best') s.say(i ? 'Again. Show-off.' : 'Stop. Perfect.', i ? 'また完璧。やるね' : 'ストップ。完璧'); else if (how === 'oops') s.say('Over. The board had some too.', 'こぼれた。まな板も味見');
+    s.audio.play('squeeze', { vol: 0.3, rate: 0.7 }); squash(c.cup, 0.03, 0.4);
     c.level = level;
     stream.visible = false;
   }
+  tongue.remove();
   stream.removeFromParent();
   await arc(bowlObj, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 1.0, height: 0.1, squash: 0.02 });
   home.parent.attach(bowlObj);
   // tap the board: bubbles rise and the tops level out
+  s.view(k.frame(mid.clone().add(new V3(0, 0.012, 0.01)), { back: 0.24, up: 0.28, fov: 38 }), { duration: 1.0 });
   s.say('Tap the board. Bubbles out, tops flat.', 'まな板をトントン。泡をぬいて平らに');
-  const h = s.hint('tap tap', 'トントン', () => mid.clone().add(new V3(0, 0.01, 0.06)), { circle: 40 });
+  const h = s.hint('tap tap', 'トントン', () => mid.clone().add(new V3(0.062, 0, 0.03)), { circle: 30 });
   for (let n = 0; n < 2; n++) {
-    await s.click(k.p.Board, 'tap', 'トントン', { lift: 0 });
+    await s.click(k.p.Board, 'tap tap', 'トントン', { lift: 0 });
     s.audio.play('wood_tap', { vol: 0.5, rate: 1.0 + n * 0.1 });
     s.rig.shake(0.002);
-    cups.forEach((c) => squash(c.cup, 0.04, 0.35));
+    cups.forEach((c) => { squash(c.cup, 0.04, 0.35); c.vol.ops([{ op: 'fill', ...CAKE_FILL(n ? full : (c.level + full) / 2) }]); });      // each knock settles it
   }
   h.remove();
   await Promise.all(cups.map((c) => c.vol.ops([{ op: 'fill', ...CAKE_FILL(full) }])));

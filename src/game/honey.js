@@ -5,7 +5,7 @@ import { squash, trayToTable, traySlots } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { yaw, TABLE_Y } from './kitchen.js';
 import { lookFor } from './puff.js';
-import { batterStream } from './lemon.js';
+import { batterStream, batterTongue } from './lemon.js';
 import { bowlView, stir, pourInto } from './prep.js';
 import { B } from '../core/assets.js';
 
@@ -52,33 +52,42 @@ function newCakes(s) {
 const batterOp = (s, M, level, only, extra = {}) => ({ op: 'hexCake', mode: 'batter', cells: volCells(M), ap: M.ap, top: M.depth, level, only, color: BATTER, ...extra });
 
 // ------------------------------------------------------------------ 1. honey, off the dipper
+/** the honey a dipper lifts: a fat glossy skin over its grooved head, the grooves just showing, gathering in a drop at the tip */
 function honeyCoat(s, dip) {
-  // the honey a dipper lifts: a glossy amber sleeve over its grooved head, slowly sliding to the tip
-  const head = dip.userData.head;
-  const prof = [];
-  for (let i = 0; i <= 18; i++) {
-    const t = i / 18;
-    const r = head.r * (0.92 + 0.22 * Math.sin(t * Math.PI)) * (t > 0.85 ? 1 - (t - 0.85) * 4.5 : 1);
-    prof.push(new THREE.Vector2(Math.max(0.0004, r), -head.len * 0.5 + t * head.len * 1.08));
-  }
-  const geo = new THREE.LatheGeometry(prof, 24);
-  geo.rotateZ(-Math.PI / 2);
+  const { c, prof: P, x0, x1, out } = dip.userData.head, pts = [], n = 44, L = x1 - x0, env = (t) => { let m = 0; for (let d = -2; d <= 2; d++) m = Math.max(m, P[Math.max(0, Math.min(P.length - 1, Math.round(t * (P.length - 1)) + d))]); return m; };
+  pts.push(new THREE.Vector2(0.0002, -0.0022));
+  for (let i = 0; i <= n; i++) { const t = i / n, raw = P[Math.round(t * (P.length - 1))], end = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, Math.abs(t - 0.5) * 2 - 0.86) / 0.14, 2))); pts.push(new THREE.Vector2((env(t) * 0.72 + raw * 0.28 + 0.0011 + 0.0009 * t) * (0.35 + 0.65 * end), t * L)); }
+  pts.push(new THREE.Vector2(0.0042, L + 0.0022), new THREE.Vector2(0.0022, L + 0.0050), new THREE.Vector2(0.0003, L + 0.0064));
+  const geo = new THREE.LatheGeometry(pts, 36); geo.translate(0, -L / 2, 0); geo.rotateZ(out < 0 ? Math.PI / 2 : -Math.PI / 2); geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, s.k.kit.honeyMat);
-  m.position.copy(head.c);
+  m.position.copy(c);
   m.castShadow = true;
   dip.body.add(m);
   return m;
 }
 
+/** Which end is the grooved head, how long, how thick along its length: read off the model itself. */
 function dipperInfo(dip) {
-  // head: the grooved end, the far +x end of the model; measured, not assumed
   dip.updateWorldMatrix(true, true);
-  const box = new THREE.Box3();
-  dip.body.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(new THREE.Matrix4().copy(dip.body.matrixWorld).invert().multiply(o.matrixWorld))); } });
-  const len = (box.max.x - box.min.x) * 0.2;
-  dip.userData.head = { c: new V3(box.max.x - len * 0.5, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2), r: (box.max.y - box.min.y) * 0.5, len, tip: new V3(box.max.x, (box.max.y + box.min.y) / 2, 0) };
+  const inv = new THREE.Matrix4().copy(dip.body.matrixWorld).invert(), box = new THREE.Box3(), all = [], v = new V3(), mx = new THREE.Matrix4();
+  dip.body.traverse((o) => { if (!o.isMesh || o.material === honeyOf(dip)) return; const p = o.geometry.attributes.position; mx.multiplyMatrices(inv, o.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(mx); all.push(v.x, v.y, v.z); box.expandByPoint(v); } });
+  const L = box.max.x - box.min.x, N = 120, bin = new Float32Array(N), bc = Array.from({ length: N }, () => [1, -1, 1, -1]), at = (x) => Math.min(N - 1, Math.floor((x - box.min.x) / L * N));
+  for (let i = 0; i < all.length; i += 3) { const q = bc[at(all[i])]; q[0] = Math.min(q[0], all[i + 1]); q[1] = Math.max(q[1], all[i + 1]); q[2] = Math.min(q[2], all[i + 2]); q[3] = Math.max(q[3], all[i + 2]); }
+  for (let i = 0; i < N; i++) bin[i] = Math.max(0, bc[i][1] - bc[i][0], bc[i][3] - bc[i][2]) / 2;
+  const peak = (a, b) => Math.max(...bin.slice(a, b)), out = peak(0, N / 3 | 0) > peak(N * 2 / 3 | 0, N) ? -1 : 1, R = peak(0, N), order = Array.from({ length: N }, (_, i) => (out < 0 ? i : N - 1 - i));     // from the head's end inward
+  let len = 6; while (len < N / 2 && Math.max(bin[order[len]], bin[order[len + 1]], bin[order[len + 2]], bin[order[len + 3]]) > R * 0.5) len++;
+  const prof = order.slice(0, len).map((i) => bin[i]).reverse(), hl = len / N * L, end = out < 0 ? box.min.x : box.max.x, ax = [(bc[order[len >> 1]][0] + bc[order[len >> 1]][1]) / 2, (bc[order[len >> 1]][2] + bc[order[len >> 1]][3]) / 2];
+  dip.userData.head = { c: new V3(end - out * hl / 2, ax[0], ax[1]), r: R, len: hl, x0: 0, x1: hl, prof, out, tip: new V3(end + out * 0.004, ax[0], ax[1]) };
   return dip.userData.head;
 }
+const honeyOf = (dip) => dip.userData.honeyMat || null;
+/** head down, handle leaning `lean` to the right, whichever way round the model was made */
+const headDown = (head, lean) => (head.out > 0 ? new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -Math.PI / 2 - lean).multiply(new THREE.Quaternion()) : new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), Math.PI / 2 - lean));
+/** back in the jar: the head sinks into the honey, the handle leans on the rim */
+const inJar = (jar, head) => { const q = headDown(head, 0.42); return { pos: jar.getWorldPosition(new V3()).add(new V3(-0.006, 0.062, 0)).sub(head.c.clone().applyQuaternion(q)), quat: q }; };
+
+/** clear honey, thin: what threads and streams of it are made of */
+const honeyLook = (s, thickness) => ({ color: s.k.kit.honeyMat.color, roughness: 0.05, transmission: 0.85, thickness, ior: 1.49, attenuationColor: s.k.kit.honeyMat.attenuationColor, attenuationDistance: 0.006 });
 
 export async function phaseHoney(s, want = 45) {
   const k = s.k, jar = k.p.HoneyJar, dip = k.p.HoneyDipper, lid = jar.parts.HoneyJar_Lid;
@@ -100,33 +109,53 @@ export async function phaseHoney(s, want = 45) {
     await arc(lid, { pos: aside, quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0.4, 0)) }, { dur: 0.6, height: 0.05, squash: 0 });
     s.audio.play('tray', { vol: 0.12, rate: 2.2 });
   }
-  s.say('The dipper. Twirl it, then let it run.', 'ハニーディッパー。くるっとまわして、たらす');
+  s.say(`The dipper. Twirl it, then ${want} grams.`, `ハニーディッパー。くるっとまわして、${want}g`);
   h = s.hint('honey dipper', 'ハニーディッパー', () => dip.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), { circle: 34 });
   await s.click(dip, 'honey dipper', 'ハニーディッパー');
   h.remove();
   const head = dipperInfo(dip);
   const jarTop = jar.getWorldPosition(new V3()).add(new V3(0, 0.1, 0));
-  // head down into the jar
-  const qDown = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -Math.PI / 2 + 0.12);
-  const into = (depth) => jarTop.clone().add(new V3(0, -depth, 0)).sub(head.c.clone().applyQuaternion(qDown));
-  await arc(dip, { pos: into(-0.04), quat: qDown }, { dur: 0.8, height: 0.08, squash: 0 });
+  // head down into the jar; your circles wind the honey on
+  const qDown = headDown(head, 0.10), spun = new THREE.Quaternion();
+  const into = (depth, a = 0, r = 0) => jarTop.clone().add(new V3(Math.cos(a) * r, -depth, Math.sin(a) * r)).sub(head.c.clone().applyQuaternion(dip.quaternion));
+  s.view(k.frame(jarTop.clone().add(new V3(0, -0.012, 0)), { back: 0.25, up: 0.27, fov: 36 }), { duration: 1.1 });
+  await arc(dip, () => ({ pos: jarTop.clone().add(new V3(0, 0.04, 0)).sub(head.c.clone().applyQuaternion(qDown)), quat: qDown }), { dur: 0.8, height: 0.08, squash: 0 });
   k.scene.attach(dip);
-  await tween(0.5, (e) => dip.position.copy(into(-0.04 + 0.085 * e)), ease.inOut);
+  await tween(0.45, (e) => dip.position.copy(into(-0.04 + 0.085 * e)), ease.inOut);
   s.audio.play('spoon_stir', { vol: 0.25, rate: 0.6 });
-  const coat = honeyCoat(s, dip);
-  coat.scale.setScalar(0.01);
-  await tween(1.0, (e) => { dip.rotateOnAxis(new V3(1, 0, 0), 0.16); coat.scale.setScalar(0.2 + 0.8 * e); }, ease.linear);
-  await tween(0.6, (e) => { dip.position.copy(into(0.045 - 0.12 * e)); dip.rotateOnAxis(new V3(1, 0, 0), 0.08); }, ease.inOut);
+  dip.userData.honeyMat = s.k.kit.honeyMat; const coat = honeyCoat(s, dip);
+  coat.scale.set(1, 0.5, 0.5);
+  const jarAt = () => jarTop.clone().add(new V3(0, -0.02, 0)), gw = s.ov.gesture('circle', { anchor: jarAt, size: 44 }), swish = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.1 });
+  h = s.hint('hold and twirl', '押したまま、くるくる', () => jarTop.clone().add(new V3(0.04, 0, 0)), { offset: [24, -10] });
+  let wound = 0, twist = 0, turnA = -1, was = null;
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const o = s.ov.project(jarAt()), a = Math.atan2(s.input.px.y - o.y, s.input.px.x - o.x), on = s.input.down; let da = 0;
+      if (on && was != null) da = THREE.MathUtils.clamp(Math.atan2(Math.sin(a - was), Math.cos(a - was)), -dt * 14, dt * 14); was = on ? a : null;
+      twist += ((on ? Math.max(Math.abs(da) / Math.max(dt, 1e-3), 0.9) : 0) - twist) * (1 - Math.exp(-dt * 6));      // thick honey: it takes up your hand slowly
+      turnA += twist * dt * (Math.sign(da) || 1) * 0.8; wound = Math.min(1, wound + twist * dt / 13); if (wound > 0.12) gw.remove();
+      dip.quaternion.copy(qDown).multiply(spun.setFromAxisAngle(new V3(1, 0, 0), wound * 15)); dip.position.copy(into(0.045 - 0.012 * wound, turnA, 0.0045 * Math.min(1, twist / 3)));
+      { const q = 0.5 + 0.5 * wound; coat.scale.set(1, q, q); } swish.set(Math.min(0.32, twist * 0.06), 0.08); swish.setRate?.(0.55 + Math.min(0.25, twist * 0.03));
+      if (wound >= 1) { off(); res(); }
+    });
+  });
+  h.remove(); gw.remove(); swish.stop(0.3); s.audio.play('squeeze', { vol: 0.25, rate: 0.7 });
+  // up it comes, fat with honey, a thread still holding on to the jar
+  const thread = batterStream([214, 128, 18], 0.0013, honeyLook(s, 0.004)); k.scene.add(thread);
+  s.view(bowlView(s), { duration: 1.4 });
+  await tween(0.75, (e) => { dip.position.copy(into(0.033 - 0.115 * e)); dip.rotateOnAxis(new V3(1, 0, 0), 0.05); const tp = head.tip.clone().applyQuaternion(dip.quaternion).add(dip.position), d = tp.y - jarTop.y + 0.04, w = Math.max(0, 1.2 - e * 0.95); thread.visible = d > 0.008; thread.position.copy(tp); thread.scale.set(w, Math.max(0.005, d), w); thread.userData.u.uT.value += 0.01; }, ease.inOut);
+  tween(0.3, (e) => { thread.scale.x = thread.scale.z = 0.25 * (1 - e) + 0.001; }).then(() => { thread.removeFromParent(); });
   // over the bowl, tip down a little: follow the pointer over the bowl while it pours
   const C = s.bowl.center();
-  const qPour = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -Math.PI / 2 + 0.5);
+  const qPour = headDown(head, 0.5);
   const tipAt = (p) => p.clone().sub(head.tip.clone().applyQuaternion(qPour));
   const hover = C.clone().add(new V3(0, 0.13, 0));
   await arc(dip, { pos: tipAt(hover), quat: qPour }, { dur: 0.8, height: 0.04, squash: 0 });
-  const stream = batterStream([214, 128, 18], 0.0014, { color: s.k.kit.honeyMat.color, roughness: 0.05, transmission: 0.85, thickness: 0.004, ior: 1.49, attenuationColor: s.k.kit.honeyMat.attenuationColor, attenuationDistance: 0.006 });
+  const stream = batterStream([214, 128, 18], 0.0014, honeyLook(s, 0.004));
   stream.visible = false;
   k.scene.add(stream);
-  h = s.hint('hold to drizzle, move to swirl', '押したまま、まわしながら', () => hover.clone(), { offset: [40, -30] });
+  if (!s.scale.on) s.scale.power(true); else s.scale.zero();                    // the bowl on zero: the scale itself counts the honey
+  h = s.hint(`hold: ${want} g`, `押して、${want}g`, () => hover.clone(), { offset: [40, -30] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.1 });
   let grams = 0, pend = false, flow = 0, t = 0; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_honey', max: want * 1.73, zones: [['good', want * 0.85, want * 1.24], ['best', want * 0.95, want * 1.11], ['bad', want * 1.47, want * 1.73]], read: `0 g<small>${want} g</small>` }), step = want < 30 ? 1 : 3;
   const ndc0 = s.input.ndc.clone();
@@ -147,7 +176,7 @@ export async function phaseHoney(s, want = 45) {
         stream.position.copy(tipW);
         stream.scale.set(0.5 + flow * 0.5, Math.max(0.01, tipW.y - surf), 0.5 + flow * 0.5);
         stream.userData.u.uT.value += dt * 0.5;
-        coat.scale.setScalar(Math.max(0.35, 1 - grams / want * 0.64));
+        { const q = Math.max(0.6, 1 - grams / want * 0.3); coat.scale.set(1, q, q); }
       }
       if (on && !pend && flow > 0.5) {
         pend = true;
@@ -164,9 +193,9 @@ export async function phaseHoney(s, want = 45) {
   stream.removeFromParent();
   dial.cheer(grams > want * 1.24 ? 'oops' : dial.read(grams)); dial.remove(900);
   s.say(grams > want * 1.24 ? `${grams} grams. The bees are flattered.` : `${grams} grams. A spoonful for me later.`, grams > want * 1.24 ? `${grams}g。はちもびっくり` : `${grams}g。あとでひとさじ、わたしに`);
-  // the dipper rests across the jar mouth
-  await arc(dip, { pos: jarTop.clone().add(new V3(-0.03, 0.012, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
-  coat.scale.setScalar(0.45);
+  // the dipper goes back in the jar
+  await arc(dip, inJar(jar, head), { dur: 0.9, height: 0.12, squash: 0 });
+  coat.scale.setScalar(0.8);
   s.say('Whisk. Pale and thick, like ribbon.', '泡立て器で。白っぽく、もったりするまで');
   await stir(s, 'Whisk', { frames: 'egg', travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
   s.bowl.level(0.14, 5);
@@ -220,7 +249,8 @@ export async function phasePour(s) {
   const spot = await moldToFront(s);
   s.audio.play('tray', { vol: 0.2, rate: 1.9 });
   const M = moldSpec(s), c = newCakes(s);
-  await s.view(k.frame(spot.clone().add(new V3(0, 0.02, 0)), { back: 0.3, up: 0.34, fov: 38 }), { duration: 1.3 });
+  s.ov.keepClear([-0.05, 0, 0.05].map((x) => () => spot.clone().add(new V3(x, 0.02, 0.02))));
+  await s.view(k.frame(spot.clone().add(new V3(0, 0.024, -0.016)), { back: 0.215, up: 0.27, fov: 38 }), { duration: 1.3 });
   s.say('Two thirds full. It climbs in the oven.', '三分の二まで。オーブンでふくらむから');
   const home = { pos: bowlObj.position.clone(), quat: bowlObj.quaternion.clone(), parent: bowlObj.parent };
   const stream = batterStream(BATTER, 0.0032);
@@ -233,50 +263,58 @@ export async function phasePour(s) {
     const q = yaw(-90).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -tilt));
     return { pos: target.clone().add(new V3(0, 0.07, -0.012)).sub(lipL.clone().applyQuaternion(q)), quat: q };
   };
-  // the order a hand pours: round the ring, then the middle
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  await arc(bowlObj, pose(cellW(order[0]), 0.55), { dur: 1.0, height: 0.1, squash: 0 });
+  // your hand aims the lip: it leans toward whichever cell it is over, and pours as long as you hold.
+  // a pencilled line in every cell shows two thirds; more than that and its crown stands taller in the oven
+  const N = M.cells.length, want = new Array(N).fill(0), ok = (i) => want[i] >= full * 0.88, most = Math.min(M.depth * 0.92, full * 1.38), lines = new THREE.Group(), lm = new THREE.LineBasicMaterial({ color: 0x4a2c14, transparent: true, opacity: 0.75 });
+  for (const [x, , z] of M.cells) { const g = new THREE.BufferGeometry().setFromPoints(Array.from({ length: 6 }, (_, i) => new V3(x + Math.cos(i * Math.PI / 3) * (M.rc - 0.0006), M.floor + full, z + Math.sin(i * Math.PI / 3) * (M.rc - 0.0006)))); lines.add(new THREE.LineLoop(g, lm)); }
+  m.add(lines);
+  await arc(bowlObj, pose(cellW(1), 0.55), { dur: 1.0, height: 0.1, squash: 0 });
   k.scene.attach(bowlObj);
-  h = s.hint('hold to pour', '押したまま流す', () => cellW(order[0]).add(new V3(0, 0.03, 0)), { offset: [30, -20] });
+  let todo = 1;
+  h = s.hint('hold to pour, to the line', '押して、線まで', () => cellW(0).add(new V3(0.062, 0, 0.012)), { offset: [22, 6] });
+  const paw = s.ov.gesture('tap', { anchor: () => cellW(todo), size: 30 });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let n = 0, tilt = 0.55, pouring = 0, glide = null, want = 0;       // want runs on the clock, the batter follows
-  const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
-  const g0 = s.bowl.grams;
-  const tgt = cellW(order[0]);
+  let tilt = 0.55, pouring = 0, count = 0, ci = 1, base = null;
+  const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: N }), tongue = batterTongue(s, BATTER);
+  const g0 = s.bowl.grams, tgt = cellW(1), rim = tgt.y, aim = tgt.clone(), mid = cellW(0);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
-      const ci = order[n];
-      const on = s.input.down && !glide && n < order.length;
-      pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * 10));
-      tilt += ((on ? 0.95 : 0.55) - tilt) * (1 - Math.exp(-dt * 6));
-      if (glide) { tgt.lerp(glide, 1 - Math.exp(-dt * 7)); if (tgt.distanceTo(glide) < 0.002) glide = null; }
+      const p0 = s.input.planeHit(new V3(0, 1, 0), new V3(0, rim, 0));
+      if (p0 && !base) base = p0.clone(); if (p0 && base && p0.distanceTo(base) > 0.004) base.set(9, 9, 9);          // until you move, it waits over the first cell
+      if (p0 && base && base.x === 9) {
+        const d = p0.sub(mid); d.y = 0; if (d.length() > 0.05) d.setLength(0.05); aim.copy(mid).add(d);
+        let bd = 1; for (let i = 0; i < N; i++) { const q = cellW(i), e = Math.hypot(q.x - aim.x, q.z - aim.z); if (e < bd) { bd = e; ci = i; } } aim.lerp(cellW(ci), 0.72);
+      }
+      tgt.lerp(aim, 1 - Math.exp(-dt * 11));
+      let near = ci, bd = 1; for (let i = 0; i < N; i++) { const q = cellW(i), e = Math.hypot(q.x - tgt.x, q.z - tgt.z); if (e < bd) { bd = e; near = i; } }      // where the stream really falls
+      const on = s.input.down && want[near] < most && !(count === N && want.every((w) => w >= full));
+      pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * (on ? 9 : 13)));
+      tilt += ((on ? 0.98 : 0.6) - tilt) * (1 - Math.exp(-dt * 7));
       const p = pose(tgt, tilt); bowlObj.position.copy(p.pos); bowlObj.quaternion.copy(p.quat);
-      loop.set(pouring * 0.4, 0.05);
-      const lipW = lipL.clone().applyQuaternion(p.quat).add(p.pos);
-      stream.visible = pouring > 0.05;
+      loop.set(pouring * 0.4, 0.05); loop.setRate?.(0.8 + 0.55 * Math.min(1.2, want[near] / full));            // a cell sings higher as it fills
+      const lipW = lipL.clone().applyQuaternion(p.quat).add(p.pos), run = tongue.reach(s.input.down ? 1 : 0.25, dt);
+      stream.visible = pouring > 0.05 && run > 0.5;
       if (stream.visible) {
-        const surf = m.localToWorld(new V3(0, M.floor + (c.level[ci] || 0), 0)).y;
+        const surf = m.localToWorld(new V3(0, M.floor + (c.level[near] || 0), 0)).y, w = pouring * (0.8 + 0.2 * Math.sin(stream.userData.u.uT.value * 5));
         stream.position.copy(lipW);
-        stream.scale.set(pouring, Math.max(0.005, lipW.y - surf), pouring);
+        stream.scale.set(w, Math.max(0.005, lipW.y - surf), w);
         stream.userData.u.uT.value += dt;
+        const was = ok(near); want[near] = Math.min(most, want[near] + dt * pouring * full / 0.85);             // on the clock; the batter follows
+        if (!was && ok(near)) { count++; meter.count(count); s.audio.play('squeeze', { vol: 0.2, rate: 0.8 + count * 0.05 }); }
       }
-      if (on && pouring > 0.4) want = Math.min(full, want + dt * full / 1.1);
-      if (n < order.length && !c.vol.busy && want > (c.level[ci] || 0)) {
-        c.level[ci] = want;
-        const used = c.level.reduce((x, y) => x + (y || 0), 0) / (full * 7);      // what leaves the bowl is gone from it: a smear stays behind
+      if (ok(todo)) { const n = [1, 2, 3, 4, 5, 6, 0].find((i) => !ok(i)); if (n !== undefined) todo = n; }
+      const up = want.map((w, i) => i).filter((i) => want[i] > (c.level[i] || 0) + 1e-6);
+      if (!c.vol.busy && up.length) {
+        c.vol.ops(up.map((i) => { c.level[i] = want[i]; return batterOp(s, M, want[i], [i], { men: 0.0012 * Math.min(1, want[i] / full) }); }));
+        const used = Math.min(1, c.level.reduce((x, y) => x + (y || 0), 0) / (full * 7));      // what leaves the bowl is gone from it: a smear stays behind
         s.bowl.vol.group.scale.y = 1 - 0.84 * used; s.bowl.grams = g0 * (1 - 0.93 * used);
-        c.vol.ops([batterOp(s, M, c.level[ci], [ci], { men: 0.0012 * Math.min(1, c.level[ci] / full) })]);
-        if (c.level[ci] >= full) {
-          s.audio.play('squeeze', { vol: 0.2, rate: 0.8 + n * 0.05 });
-          n++; want = 0; meter.count(n);
-          if (n >= order.length) { /* all seven */ } else glide = cellW(order[n]);
-        }
       }
-      if (n >= order.length && pouring < 0.05) { off(); res(); }
+      if (count === N && pouring < 0.05 && !c.vol.busy && !up.length) { off(); res(); }
     });
   });
-  loop.stop(0.2); meter.remove();
-  h.remove();
+  loop.stop(0.2); meter.remove(); tongue.remove(); lines.removeFromParent(); lm.dispose();
+  h.remove(); paw.remove();
+  { const even = want.every((w) => w > full * 0.9 && w < full * 1.14), q = s.ov.project(mid); s.ov.word(even ? 'perfect' : 'nice', q.x, q.y - innerHeight * 0.2); if (even) s.ov.burst(q.x, q.y, 'star', 10, 170); else if (Math.max(...want) > full * 1.25) s.say('That one will wear a hat.', 'ひとつ、帽子みたいになるよ'); }
   stream.removeFromParent();
   await arc(bowlObj, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 1.0, height: 0.1, squash: 0.02 });
   home.parent.attach(bowlObj);
@@ -290,7 +328,7 @@ export async function phasePour(s) {
     squash(m, 0.03, 0.3);
   }
   h.remove();
-  await c.vol.ops([batterOp(s, M, full, null, { men: 0.0009 })]);
+  await c.vol.ops(want.map((w, i) => batterOp(s, M, w, [i], { men: 0.0009 })));
   s.say('Onto the tray.', '天板へ');
   await trayToTable(s);
   await arc(m, { pos: k.p.Tray.localToWorld(traySlots(s)[4].local.clone()), quat: yaw(0) }, { dur: 1.0, height: 0.12, squash: 0.02 });
@@ -302,7 +340,8 @@ export async function phasePour(s) {
 export function honeyRise(s, step) {
   const c = s.state.cookies[0], M = moldSpec(s);
   const rise = [0.25, 0.55, 0.82, 1][step] ?? 1;
-  return c.vol.ops([{ op: 'hexCake', mode: 'rise', cells: volCells(M), ap: M.ap, top: M.depth, level: M.depth * SPLIT.level, rise, dome: 0.0075, color: BATTER }]);
+  const full = M.depth * SPLIT.level;       // a fuller cell climbs higher
+  return c.vol.ops(M.cells.map((_, i) => { const l = c.level[i] || full; return { op: 'hexCake', mode: 'rise', only: [i], cells: volCells(M), ap: M.ap, top: M.depth, level: l, rise, dome: THREE.MathUtils.clamp(0.0075 + (l / full - 1) * 0.012, 0.0045, 0.0105), color: BATTER }; }));
 }
 export async function honeyFinish(s, amount) {
   const c = s.state.cookies[0];
@@ -313,14 +352,32 @@ export async function honeyFinish(s, amount) {
 }
 
 // ------------------------------------------------------------------ 4. level the crowns, turn them out
+/** The crowns as pieces of their own: the same voxels above the rim, one mesh per cake, so each comes away on the blade. */
+async function crownsOff(c, M) {
+  const up = new DoughVolume(DIMS, H); await up.importData(await c.vol.exportData());
+  const a = c.vol.material.userData.uniforms, b = up.material.userData.uniforms; for (const key of Object.keys(a)) if (b[key] && a[key].value !== undefined) b[key].value = a[key].value?.clone ? a[key].value.clone() : a[key].value;
+  up.material.sheen = c.vol.material.sheen;
+  await Promise.all([c.vol.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, 1, 0] }]), up.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, -1, 0], k: 0.0003 }])]);
+  const g = up.mesh.geometry, pos = g.attributes.position, idx = g.index.array, cells = volCells(M), of = new Uint8Array(pos.count), lists = cells.map(() => []);
+  for (let i = 0; i < pos.count; i++) { let bd = 1e9; cells.forEach(([x, z], n) => { const d = (pos.getX(i) - x) ** 2 + (pos.getZ(i) - z) ** 2; if (d < bd) { bd = d; of[i] = n; } }); }
+  for (let i = 0; i < idx.length; i += 3) lists[of[idx[i]]].push(idx[i], idx[i + 1], idx[i + 2]);
+  const list = cells.map(([x, z], i) => {
+    const q = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(g.attributes)) q.setAttribute(n, at); q.setIndex(lists[i]); q.boundingSphere = new THREE.Sphere(new V3(x, M.depth, z), 0.03);
+    const mesh = new THREE.Mesh(q, up.material), piv = new THREE.Group(); mesh.castShadow = mesh.receiveShadow = true; mesh.position.set(-x, -M.depth, -z); piv.add(mesh); piv.position.set(x - HX, M.depth, z - HX); c.holder.add(piv);
+    return { piv, x: x - HX, z: z - HX, t: 0, off: false };
+  });
+  return { list, dispose() { list.forEach((q) => q.piv.removeFromParent()); up.dispose(); } };
+}
+
 export async function phaseTrim(s) {
   const k = s.k, m = mold(s), c = s.state.cookies[0], M = moldSpec(s);
   const spot = B(1.6, 1.42, TABLE_Y);
   await arc(m, { pos: spot, quat: yaw(0) }, { dur: 1.1, height: 0.14, squash: 0.02 });
   k.scene.attach(m);
-  await s.view(k.frame(spot.clone().add(new V3(0, 0.035, 0)), { back: 0.26, up: 0.16, fov: 36 }), { duration: 1.2 });
+  s.ov.keepClear([-0.06, 0, 0.06].map((x) => () => spot.clone().add(new V3(x, 0.04, 0))));
+  await s.view(k.frame(spot.clone().add(new V3(-0.012, 0.03, 0)), { back: 0.235, up: 0.165, fov: 36 }), { duration: 1.2 });
   s.say('Crowns off, level with the rim, so they stand flat. The scraps are mine.', 'ふちに合わせて平らに切って。切れはしは、わたしの');
-  const knife = k.p.Knife;
+  const knife = k.p.Knife, making = knife && crownsOff(c, M);
   if (!knife) { await c.vol.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, 1, 0] }]); return; }
   let h = s.hint('knife', 'ナイフ', () => knife.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), { circle: 34 });
   await s.click(knife, 'knife', 'ナイフ');
@@ -332,34 +389,44 @@ export async function phaseTrim(s) {
   const at = (x) => m.localToWorld(new V3(x, 0, 0)).setY(rimY);
   await arc(knife, { pos: at(x0), quat: qK }, { dur: 0.8, height: 0.08, squash: 0 });
   k.scene.attach(knife);
-  h = s.hint('drag the knife across', 'ナイフをすべらせる', () => at(x0 + 0.02), { offset: [-20, -40] });
+  h = s.hint('drag the knife across', 'ナイフをすべらせる', () => spot.clone().add(new V3(0.066, 0.02, 0.012)), { offset: [22, 0] });
   const g = s.ov.gesture('drag-right', { anchor: () => at(0), size: 40 });
-  let x = x0, cut = x0, pend = false, saw = 0, grip = null; const meter = new Meter(s.ov, { icon: 'i_knife' });
+  const tops = await making, crumb = (q, n = 2) => { for (let i = 0; i < n; i++) s.game.drops.spawn(q.clone().add(new V3((Math.random() - 0.5) * 0.02, 0, (Math.random() - 0.5) * 0.03)), new V3((Math.random() - 0.3) * 0.12, 0.12 + Math.random() * 0.15, (Math.random() - 0.3) * 0.16), 0.0005 + Math.random() * 0.0007, [226, 176, 92]); };
+  let x = x0, saw = 0, grip = null, heard = x0, fell = 0; const meter = new Meter(s.ov, { icon: 'i_knife' });
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       // the blade follows the hand's sideways travel from where the press began; it only goes forward
+      const x1b = x;
       if (s.input.down) {
         if (!grip) grip = { px: s.input.px.x, x };
-        const want = THREE.MathUtils.clamp(grip.x + (s.input.px.x - grip.px) * 0.00035, x0, x1 + 0.01);
-        x = Math.max(x, x + (want - x) * Math.min(1, dt * 10));
+        const want = THREE.MathUtils.clamp(grip.x + (s.input.px.x - grip.px) / innerWidth * 0.34, x0, x1 + 0.01);
+        x = Math.min(x + dt * 0.16, Math.max(x, x + (want - x) * Math.min(1, dt * 10)));         // sponge pushes back: hurry and the blade still takes its time
         saw += dt;
       } else grip = null;
-      meter.set((x - x0) / (x1 - x0)); knife.position.copy(at(x)).add(new V3(0, 0, Math.sin(saw * 22) * 0.006));
-      if (x > cut + 0.004 && !pend) {
-        pend = true;
-        const cx = x + HX;
-        c.vol.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, 1, 0], xMax: cx }]).then(() => { pend = false; });
-        cut = x;
-        s.audio.play('knife_cut', { vol: 0.2, rate: 1.2 + Math.random() * 0.2 });
+      if (x > x1b + 1e-5 && grip) saw += dt;
+      meter.set((x - x0) / (x1 - x0)); knife.position.copy(at(x)).add(new V3(0, 0, Math.sin(saw * 15) * 0.006));
+      for (const q of tops.list) {
+        if (q.off) continue;
+        q.t = THREE.MathUtils.clamp((x - q.x + M.ap) / (M.ap * 2.1), 0, 1);             // the edge goes under it and it rides up on the blade
+        q.piv.position.y = M.depth + 0.0012 * Math.min(1, q.t * 6) + 0.0045 * q.t * q.t; q.piv.rotation.set(Math.sin(saw * 15) * 0.02 * q.t, 0, -0.16 * q.t);
+        if (q.t >= 1) {                                                                 // through: it slides off behind the knife and tumbles down beside the mold
+          q.off = true; const i = fell++, w = q.piv.getWorldPosition(new V3()); crumb(w, 5); s.audio.play('crumbs', { vol: 0.3, rate: 1 + Math.random() * 0.3 });
+          arc(q.piv, { pos: spot.clone().add(new V3(-0.105 - (i % 2) * 0.026 + (i > 4 ? 0.013 : 0), 0.0012 + (i > 4 ? 0.009 : 0), -0.03 + (i % 5 >> 1) * 0.036)), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.12, Math.random() * 6, (Math.random() - 0.5) * 0.12)) }, { dur: 0.6, height: 0.035, squash: 0.08 }).then(() => s.audio.play('cloth', { vol: 0.12, rate: 1.4 }));
+        }
       }
-      if (x >= x1 && !pend) { off(); res(); }
+      if (x > heard + 0.011) { heard = x; s.audio.play('knife_cut', { vol: 0.2, rate: 1.2 + Math.random() * 0.2 }); crumb(at(x), 1); if (x - x0 > 0.03) g.remove(); }
+      if (x >= x1) { off(); res(); }
     });
   });
   h.remove(); g.remove(); meter.remove();
-  await c.vol.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, 1, 0] }]);
+  await wait(0.35);
   await arc(knife, { pos: B(1.3, 2.74, 0.85 + (knife.tags?.thick ?? 0.005)), quat: new THREE.Quaternion() }, { dur: 0.9, height: 0.1, squash: 0 });
   s.game.hedgehog?.react('happy');
   s.say('Mine. All mine.', 'わたしの。ぜんぶ');
+  // and off they go, one after another, over the edge of the picture
+  const cam = s.game.engine.camera, out = cam.localToWorld(new V3(-0.34, 0.02, -0.4));
+  await Promise.all(tops.list.map((q, i) => wait(0.25 + i * 0.13).then(() => { s.audio.play('cloth', { vol: 0.12, rate: 1.7 + i * 0.05 }); return arc(q.piv, { pos: out.clone(), quat: new THREE.Quaternion().setFromEuler(new THREE.Euler(2, i, 1)) }, { dur: 0.45, height: 0.05, squash: 0 }); })));
+  s.audio.play('crumbs', { vol: 0.35, rate: 1.3 }); tops.dispose();
 }
 
 export async function phaseUnmold(s) {
@@ -381,17 +448,21 @@ export async function phaseUnmold(s) {
   k.scene.attach(plate);
   s.audio.play('ceramic_clink', { vol: 0.3, rate: 0.8 });
   await s.view(k.frame(spot.clone().add(new V3(0, 0.04, 0)), { back: 0.36, up: 0.2, fov: 38 }), { duration: 0.8 });
-  h = s.hint('click to flip', 'ひっくり返す', () => spot.clone().add(new V3(0, 0.08, 0)), { circle: 50 });
-  await s.click(plate, 'flip', 'ひっくり返す', { lift: 0 });
-  h.remove();
+  h = s.hint('hold and turn it over', '押したまま、上へ返す', () => spot.clone().add(new V3(0.07, 0.03, 0)), { offset: [20, 0] });
   // the pair turns over about the rim, a little lift so it clears the table
   const pivot = new THREE.Group();
   pivot.position.set(spot.x, rimY, spot.z);
   k.scene.add(pivot);
   pivot.attach(m); pivot.attach(plate);
-  s.audio.play('cloth', { vol: 0.25, rate: 0.8 });
-  const turn = new V3(1, 0, 0);
-  await tween(0.9, (e) => { pivot.quaternion.setFromAxisAngle(turn, Math.PI * e); pivot.position.y = rimY + Math.sin(e * Math.PI) * 0.05; }, ease.inOut);
+  // plate and mold in both hands: they turn as far as you bring them, and past the top their own weight takes them over
+  const turn = new V3(-1, 0, 0), gf = s.ov.gesture('drag-up', { anchor: () => spot.clone().add(new V3(0, 0.05, 0)), size: 52 }), hold = (a) => { pivot.quaternion.setFromAxisAngle(turn, a); pivot.position.y = rimY + Math.sin(a) * 0.052; };
+  let a = 0; { let got = 0, was = null, rub = 0; await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const y = s.input.down ? s.input.px.y : null; if (y != null) { if (was != null) got += Math.max(0, was - y) / (innerHeight * 0.42); got = Math.min(1, got + dt * 0.12); was = y; } else was = null;
+      const a1 = a; a += (got * 1.9 - a) * (1 - Math.exp(-dt * 9)); hold(a); rub += Math.abs(a - a1); if (rub > 0.35) { rub = 0; s.audio.play('cloth', { vol: 0.16, rate: 0.8 + a * 0.15 }); } if (a > 0.3) gf.remove();
+      if (a > 1.62) { off(); res(); }
+    }); }); }
+  h.remove(); gf.remove(); { const a0 = a; await tween(0.42, (e) => hold(a0 + (Math.PI - a0) * e), (t) => t * t); }
   // set it down: the plate, now underneath, comes to rest on the table
   plate.updateWorldMatrix(true, true);
   const dy = spot.y - new THREE.Box3().setFromObject(plate.body).min.y, y0 = pivot.position.y;
@@ -412,12 +483,20 @@ export async function phaseUnmold(s) {
   const u = c.vol.material.userData.uniforms;
   u.uBake.value = amount; u.uDone.value = 1;
   s.say('Now lift. Straight up. Slowly.', 'まっすぐ、ゆっくり持ちあげて');
-  h = s.hint('lift the mold', '型をはずす', () => spot.clone().add(new V3(0, 0.07, 0)), { circle: 50 });
-  await s.click(m, 'mold', '型', { lift: 0 });
-  h.remove();
-  s.audio.play('squeeze', { vol: 0.25, rate: 0.6 });
-  const up0 = m.position.clone();
-  await tween(0.9, (e) => { m.position.y = up0.y + e * 0.07; }, ease.inOut);
+  h = s.hint('hold and peel it up', '押したまま、上へ', () => spot.clone().add(new V3(0.07, 0.03, 0)), { offset: [20, 0] });
+  // silicone: it stretches and clings to the cakes, then lets go with a pop
+  const up0 = m.position.clone(), HM = M.floor + M.depth, gl = s.ov.gesture('drag-up', { anchor: () => spot.clone().add(new V3(0, 0.05, 0)), size: 48 }), r0 = m.quaternion.clone(); let pull = 0, seen = 0, free = 0, hop = 0;
+  { let was = null, eek = 0; await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      const y = s.input.down ? s.input.px.y : null; if (y != null) { const d = was != null ? Math.max(0, was - y) : 0; pull = Math.min(1, pull + d / (innerHeight * 0.5) + dt * 0.12); eek += d; was = y; } else was = null;
+      seen += (pull - seen) * (1 - Math.exp(-dt * 12)); const st = free ? 0 : Math.min(1, seen / 0.5); hop += ((free ? 1 : 0) - hop) * (1 - Math.exp(-dt * 10));
+      const sy = 1 + 0.16 * st * st + (free ? 0.10 * Math.exp(-free * 7) * Math.cos(free * 30) : 0), sx = 1 - 0.035 * st; m.scale.set(sx, sy, sx);
+      m.position.y = up0.y + (sy - 1) * HM + (free ? 0.014 * hop + 0.05 * Math.max(0, seen - 0.5) * 2 : 0); m.quaternion.copy(r0).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.02 * Math.sin(seen * 40) * st, 0, 0.03 * Math.sin(seen * 26) * st)));
+      if (!free && eek > innerHeight * 0.08) { eek = 0; s.audio.play('squeeze', { vol: 0.12, rate: 1.7 + seen }); } if (pull > 0.1) gl.remove();
+      if (free) free += dt; else if (seen > 0.5) { free = 1e-3; pull = Math.max(pull, 0.6); s.audio.play('squeeze', { vol: 0.45, rate: 0.6 }); s.audio.play('wood_tap', { vol: 0.15, rate: 0.7 }); s.rig.shake(0.002); squash(c.holder, 0.09, 0.6); }
+      if (free && pull >= 1 && seen > 0.98) { off(); res(); }
+    }); }); }
+  h.remove(); gl.remove(); m.scale.setScalar(1); m.quaternion.copy(r0);
   await arc(m, { pos: B(2.0, 2.9, 0.85), quat: yaw(15) }, { dur: 1.0, height: 0.1, squash: 0 });
   s.audio.play('tray', { vol: 0.15, rate: 2 });
   s.state.plateObj = plate;
@@ -431,20 +510,21 @@ const BEE_SPOTS = 5;
 export async function phaseBees(s) {
   const k = s.k, c = s.state.cookies[0], M = moldSpec(s), plate = s.state.plateObj || k.p.SquarePlate, dip = k.p.HoneyDipper;
   const centre = plate.getWorldPosition(new V3());
-  await s.view(k.frame(centre.clone().add(new V3(0, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.2 });
+  s.ov.keepClear([-0.06, 0, 0.06].map((x) => () => centre.clone().add(new V3(x, 0.02, 0))));
+  await s.view(k.frame(centre.clone().add(new V3(-0.012, 0.03, 0)), { back: 0.3, up: 0.3, fov: 36 }), { duration: 1.2 });
   s.say('Honey over the top. Let it run down the sides.', '上からはちみつ。側面にたれてもいい');
   let h = s.hint('honey dipper', 'ハニーディッパー', () => dip.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), { circle: 34 });
   await s.click(dip, 'honey dipper', 'ハニーディッパー');
   h.remove();
   const head = dip.userData.head || dipperInfo(dip);
-  const qPour = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), -Math.PI / 2 + 0.5);
+  const qPour = headDown(head, 0.5);
   const hover = (p) => p.clone().add(new V3(0, 0.07, 0)).sub(head.tip.clone().applyQuaternion(qPour));
   await arc(dip, { pos: hover(centre), quat: qPour }, { dur: 0.8, height: 0.06, squash: 0 });
   k.scene.attach(dip);
-  const stream = batterStream([214, 128, 18], 0.0011, { color: s.k.kit.honeyMat.color, roughness: 0.05, transmission: 0.85, thickness: 0.003, ior: 1.49, attenuationColor: s.k.kit.honeyMat.attenuationColor, attenuationDistance: 0.006 });
+  const stream = batterStream([214, 128, 18], 0.0011, honeyLook(s, 0.003));
   stream.visible = false;
   k.scene.add(stream);
-  h = s.hint('hold and move to drizzle', '押したまま動かして', () => centre.clone().add(new V3(0, 0.05, 0)), { offset: [40, -30] });
+  h = s.hint('hold and move to drizzle', '押したまま動かして', () => centre.clone().add(new V3(0.07, 0.03, 0.01)), { offset: [24, 0] });
   const toLoc = (w) => c.vol.group.worldToLocal(w.clone());
   const topY = M.depth;
   let drizzled = 0, last = null, flow = 0, pend = false;
@@ -485,7 +565,7 @@ export async function phaseBees(s) {
   h.remove();
   stream.removeFromParent();
   for (const g of [0.55, 0.8, 1]) await c.vol.ops([glazeOp(M, g)]);       // it keeps moving after you stop: levels out, lets go over the edges
-  await arc(dip, { pos: k.p.HoneyJar.getWorldPosition(new V3()).add(new V3(-0.03, 0.112, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
+  await arc(dip, inJar(k.p.HoneyJar, head), { dur: 0.9, height: 0.12, squash: 0 });
   // the bees: white chocolate, made while you were busy; they wait on a sheet of parchment on the board
   s.say('I made the bees. Do not ask how. Put them where they look happy.', 'はちは、わたしがつくった。聞かないで。うれしそうな場所に置いて');
   const board = k.p.Board, bees = [];
@@ -497,26 +577,37 @@ export async function phaseBees(s) {
     b.userData.prop = 'Bee';
     bees.push(b);
   }
-  h = s.hint('click a cake to land a bee', 'ケーキをクリックしてはちを置く', () => centre.clone().add(new V3(0, 0.05, 0)), { offset: [50, -30] });
-  let placed = 0;
+  s.view(k.frame(centre.clone().add(new V3(-0.016, 0.022, 0)), { back: 0.225, up: 0.235, fov: 36 }), { duration: 1.2 });
+  h = s.hint('click: a bee lands', 'クリックで、とまる', () => centre.clone().add(new V3(0.06, 0.02, 0.02)), { offset: [24, 0] });
+  let placed = 0, air = null, tt = 0; const vel = new V3(), away = centre.clone().add(new V3(-0.05, 0.075, 0.02)), upY = new V3(0, 1, 0);
+  // the next bee takes off by itself and follows you about, bobbing, nose first
+  const takeOff = () => { const b = bees[placed]; if (b) { air = { b, k: 0, yaw: 0 }; s.audio.play('cloth', { vol: 0.08, rate: 2.2 }); } };
+  await wait(0.5); takeOff();
+  const fly = s.game.engine.add((dt) => {
+    if (!air) return; tt += dt; air.k = Math.min(1, air.k + dt * 1.6);
+    rc.setFromCamera(s.input.ndc, s.game.engine.camera); const hit = rc.intersectObjects(meshTargets(), false)[0], over = hit ? hit.point.clone().add(new V3(0, 0.013, 0)) : s.input.planeHit(upY, centre.clone().add(new V3(0, 0.055, 0))) || away.clone(), d = over.clone().sub(centre).setY(0); if (d.length() > 0.11) over.copy(d.setLength(0.11).add(centre).setY(over.y));
+    over.y += Math.sin(tt * 5.2) * 0.0022; over.x += Math.sin(tt * 3.1) * 0.002;
+    const p0 = air.b.position.clone(); air.b.position.lerp(over, 1 - Math.exp(-dt * (2 + 7 * air.k))); vel.lerp(air.b.position.clone().sub(p0).divideScalar(Math.max(dt, 1e-3)), 0.2);
+    if (Math.hypot(vel.x, vel.z) > 0.02) { const want = Math.atan2(-vel.z, vel.x) + (air.b.tags?.nose ?? 0); air.yaw += Math.atan2(Math.sin(want - air.yaw), Math.cos(want - air.yaw)) * (1 - Math.exp(-dt * 6)); }
+    air.b.quaternion.setFromEuler(new THREE.Euler(Math.sin(tt * 21) * 0.05, air.yaw, Math.sin(tt * 17) * 0.06, 'YXZ'));
+  });
   await new Promise((res) => {
     const offs = [];
-    const done = () => { offs.forEach((f) => f()); res(); };
+    const done = () => { offs.forEach((f) => f()); fly(); res(); };
     offs.push(k.clickable(c.holder, { label: 'land a bee', jp: 'はちを置く', lift: 0, onClick: () => {
       rc.setFromCamera(s.input.ndc, s.game.engine.camera);
       const hit = rc.intersectObjects(meshTargets(), false)[0];
-      if (!hit || placed >= bees.length) return;
-      const b = bees[placed++];
+      if (!hit || !air || placed >= bees.length) return;
+      const b = air.b, yw = air.yaw; air = null; placed++;
       const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new V3(0, 1, 0);
       const q = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), n.lerp(new V3(0, 1, 0), 0.5).normalize())
-        .multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.random() * Math.PI * 2));
-      s.audio.play('cloth', { vol: 0.12, rate: 1.8 });
-      arc(b, { pos: hit.point.clone().add(n.clone().multiplyScalar(-0.0006)), quat: q }, { dur: 0.75, height: 0.06, squash: 0.08 }).then(() => {
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yw));
+      arc(b, { pos: hit.point.clone().add(n.clone().multiplyScalar(-0.0006)), quat: q }, { dur: 0.32, height: 0.004, squash: 0.16 }).then(() => {
         c.holder.attach(b);
         c.decor.push(b); c.bees.push(b);
-        s.audio.play('ceramic_clink', { vol: 0.05, rate: 2.4 });
+        s.audio.play('ceramic_clink', { vol: 0.05, rate: 2.4 }); s.audio.play('squeeze', { vol: 0.08, rate: 2.4 }); squash(c.holder, 0.012, 0.3);
         if (placed === 1) s.say('Bzz. Fine, that was cute.', 'ぶーん。…かわいい');
-        if (placed >= bees.length) done();
+        if (placed >= bees.length) done(); else takeOff();
       });
     } }));
     offs.push(k.clickable(plate.parts.SquarePlate_Body || plate, { label: 'done', jp: 'できあがり', lift: 0, onClick: () => { if (placed >= 3) done(); else s.say('At least three. They are a swarm.', '三匹はほしい。群れだから'); } }));

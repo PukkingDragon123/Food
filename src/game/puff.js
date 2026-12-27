@@ -295,7 +295,47 @@ function bagFill(s, rgb, k) {
   if (!c) return;
   c.visible = k > 0.02;
   c.material.color.setRGB(...rgb.map((x) => x / 255), THREE.SRGBColorSpace);
-  c.scale.set(0.85 + 0.15 * k, Math.max(0.05, k), 0.85 + 0.15 * k);
+  const h = Math.max(0.05, k), w = 0.52 + 0.48 * Math.pow(h, 0.6);         // what is left sinks into the tip and narrows with the bag
+  c.scale.set(w, h, w); c.position.y = 0.024 * (1 - h);
+}
+
+/** The bag lies over to the side it is working on, so it never hangs in front of the face. dx: metres right of the middle; far: how far over */
+const leanQ = new THREE.Quaternion(), leanE = new THREE.Euler();
+function bagLean(bag, dx, dt, far = 0.85) { bag.quaternion.slerp(leanQ.setFromEuler(leanE.set(-0.18, 0, -far * THREE.MathUtils.clamp(dx / 0.006, -1, 1))), 1 - Math.exp(-dt * 8)); }
+
+/**
+ * Small things squeezed out of the nozzle one by one: ears, paws. The bag follows your hand and settles over the nearest
+ * spot; hold and it swells, let go and it waits (squeezes add up), full size and the bag pulls away with a little pluck.
+ *   spots: [{ at: () => world point, ops: (k) => the shape at size k, 0..1, done }]
+ */
+async function squeezeOn(s, v, spots, { hint, jp, circle = 14, dur = 0.75, from = 0.3, holder = null, bag = s.k.p.PipingBag, rate = 1.8 }) {
+  const cam = s.game.engine.camera, left = spots.slice(), loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
+  let h = null, cur = null, k = 0, kT = 0, pend = false, sq = 0; const goal = new V3(), n = new V3(), midX = spots.reduce((x, q) => x + q.at().x, 0) / spots.length;
+  const next = () => { h?.remove(); h = left.length ? s.hint(hint, jp, left[0].at, { circle }) : null; };
+  next();
+  await new Promise((res) => {
+    const off = s.game.engine.add((dt) => {
+      if (!cur || kT === 0) {                       // whichever spot your hand is over
+        let best = null, bd = innerHeight * 0.16;
+        for (const q of left) { const p = s.ov.project(q.at()), d = Math.hypot(p.x - s.input.px.x, p.y - s.input.px.y); if (d < bd) { bd = d; best = q; } }
+        cur = best;
+      }
+      const on = s.input.down && !!cur, at = cur ? cur.at() : null;
+      sq += ((on ? 1 : 0) - sq) * (1 - Math.exp(-dt * 14));
+      if (at) goal.copy(at); else { cam.getWorldDirection(n); s.input.planeHit(n, left[0].at(), goal); const c = left[0].at(); if (goal.distanceTo(c) > 0.05) goal.sub(c).setLength(0.05).add(c); }
+      if (bag) { bagLean(bag, goal.x - midX, dt); bag.position.lerp(goal.setY(goal.y + (at ? 0.0075 : 0.022) + 0.004 * k - 0.002 * sq), 1 - Math.exp(-dt * 13)); bag.scale.set(1 - 0.07 * sq, 1 + 0.02 * sq, 1 - 0.07 * sq); }
+      loop.set(sq * 0.3, 0.05);
+      if (on) kT = Math.min(1, kT + dt / dur);
+      if (cur && !pend && k < kT) { const first = k === 0; k = kT; pend = true; v.ops([{ op: first ? 'snap' : 'back', end: k >= 1 }, ...cur.ops(from + (1 - from) * ease.out(k))]).then(() => { pend = false; }); }
+      if (cur && k >= 1 && !pend) {
+        s.audio.play('squeeze', { vol: 0.2, rate }); if (holder) squash(holder, 0.03, 0.3);
+        if (bag) { const b = bag.position; tween(0.2, () => { b.y += 0.0016; }, ease.out); }
+        cur.done?.(); left.splice(left.indexOf(cur), 1); cur = null; k = kT = 0; next();
+        if (!left.length) { off(); res(); }
+      }
+    });
+  });
+  loop.stop(0.15); bag?.scale.setScalar(1);
 }
 
 /** puff-local helpers: the volume's group sits at (-PHALF, 0, -PHALF) inside its holder */
@@ -606,7 +646,7 @@ export async function phasePipe(s) {
   const puffs = s.state.cookies = [];
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   for (let i = 0; i < 2; i++) {
-    h = s.hint(i ? 'and the second' : 'hold to squeeze · release, then flick up', i ? 'もう1つ' : '押して絞る・はなしてキュッ', () => tray.localToWorld(spots[i].local.clone()).add(new V3(0.03, 0.03, 0)), { offset: [20, -30] });
+    h = s.hint(i ? 'hold: and the second' : 'hold, let go at full size', i ? '押して、もう1つ' : '押して絞る・大きくなったら、はなす', () => tray.localToWorld(spots[i].local.clone()).add(new V3(0.03, 0.012, 0)), { offset: [20, 10] });
     // the bag hovers where you point; pressing starts a puff there
     let pressAt = null, held = 0, live = null, pend = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => tray.localToWorld(spots[i].local.clone()), side: i ? 1 : -1, gap: 400, art: 'i_piping', max: 2.4, zones: [['good', 1.25, 2.02], ['best', 1.5, 1.82], ['bad', 2.02, 2.4]], read: '0 cm<small>4.5 cm</small>' });
     const pos = new V3();
@@ -614,9 +654,8 @@ export async function phasePipe(s) {
       const off = s.game.engine.add((dt) => {
         const hit = s.input.planeHit(UP, new V3(0, surfY, 0));
         if (hit && !pressAt) {
-          // snap gently toward the pencil ring
-          const sp = tray.localToWorld(spots[i].local.clone());
-          if (hit.distanceTo(sp) < 0.03) hit.lerp(sp, 0.6);
+          // every puff has its own pencil ring: the bag leans after your hand but stays over it, so two never run together
+          const sp = tray.localToWorld(spots[i].local.clone()).setY(surfY); hit.sub(sp).multiplyScalar(0.22); if (hit.length() > 0.009) hit.setLength(0.009); hit.add(sp);
           pos.lerp(hit, pos.lengthSq() ? 0.25 : 1);
         }
         const lift = live ? Math.max(0.006, live.mound.ry * 1.6 + 0.004) : 0.022;
@@ -640,7 +679,7 @@ export async function phasePipe(s) {
           }
           if (held > 2.3) { off(); res(); }
         }
-        if (pressAt && !s.input.down) { off(); res(); }
+        if (pressAt && !s.input.down) { loop.set(0, 0.05); if (held > 1.25) { off(); res(); } }       // a slip of the finger does not end it: press again and it goes on growing
       });
     });
     loop.set(0, 0.1); dial.cheer(held > 2.02 ? 'oops' : dial.read(held) || 'soft'); dial.remove(800);
@@ -702,18 +741,18 @@ export async function phaseCraquelin(s) {
   s.say('Rub it together. It turns to sand, then to dough.', '指先ですり合わせる');
   let h = s.hint('hold and rub', '押したまま、すり混ぜる', () => center.clone().add(new V3(0.05, 0.02, 0)), { offset: [10, -20] });
   let g = s.ov.gesture('circle', { anchor: () => center.clone().add(new V3(0, 0.01, 0)), size: 40 });
-  let done = 0, prev = null, pending = false; let meter = new Meter(s.ov, { frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'] });
+  const RUB = 0.65; let done = 0, prev = null, pending = false; let meter = new Meter(s.ov, { frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'] });
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
       const hit = s.input.planeHit(UP, new V3(0, top + 0.004, 0));
       if (!s.input.down || !hit) { prev = null; return; }
       if (prev) {
         const d = hit.distanceTo(prev);
-        done += d; meter.set(done / 0.9);
+        done += d; meter.set(done / RUB);
         if (d > 0.002 && !pending) {
           g.remove();
           pending = true;
-          const L = v.toLocal(hit), P = v.toLocal(prev), kk = Math.min(1, done / 0.9);
+          const L = v.toLocal(hit), P = v.toLocal(prev), kk = Math.min(1, done / RUB);
           v.ops([{ op: 'smudge', c: [L.x, 0.004, L.z], r: 0.014, delta: [(L.x - P.x) * 1.2, 0, (L.z - P.z) * 1.2], mix: 0.5, toward: CRAQ, towardK: 0.06, flourKeep: 0.6 },
             { op: 'morph', parts: [{ c: [half, 0.007, half], r: [0.014, 0.008, 0.013], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.003 }], t: 0.04 + kk * 0.1, lump: 0.0012 * (1 - kk) + 0.0002, V }, { op: 'tint', color: CRAQ, t: kk * 0.95, seed: 4 }, { op: 'conserve', V }])
             .then(() => { pending = false; });
@@ -721,7 +760,7 @@ export async function phaseCraquelin(s) {
         }
       }
       prev = hit.clone();
-      if (done > 0.9 && !pending) { off(); res(); }
+      if (done > RUB && !pending) { off(); res(); }
     });
   });
   h.remove(); g.remove(); meter.remove(100); meter = new Meter(s.ov, { frames: ['slab_0', 'slab_1', 'slab_2', 'slab_3'], cap: '16 mm<small>2 mm</small>' });
@@ -956,8 +995,8 @@ export async function phaseWhip(s) {
 const CUT = 0.66;                          // the knife goes round two-thirds of the way up, as in the photo
 const LID_SIT = 0.0085, LID_TILT = -0.14;  // the lid rests on the cream head, tipped back like a beret
 /** the swirl's path on the lid, in the lid volume's coordinates: a soft-serve curl, wide at the foot, peaked */
-function swirlPt(t, cut, top) {
-  const a = t * Math.PI * 2 * 1.5, R = 0.0092 * (1 - t * 0.9), y = top - 0.0014 + 0.0105 * Math.pow(t, 1.25);
+function swirlPt(t, cut, top, way = 1, a0 = 0) {
+  const a = a0 + way * t * Math.PI * 2 * 1.5, R = 0.0092 * (1 - t * 0.9), y = top - 0.0014 + 0.0105 * Math.pow(t, 1.25);
   return [PHALF + Math.cos(a) * R, cut + y, PHALF + Math.sin(a) * R];
 }
 const swirlR = (t) => 0.0054 * (1 - t * 0.42);
@@ -1039,16 +1078,11 @@ export async function phasePuffFill(s) {
     await c.vol.ops([{ op: 'smooth', c: [PHALF, cut + 0.012, PHALF + 0.004], r: 0.03, s: 0.25 }]);
     // two paws over the front rim
     s.say(i ? 'Paws.' : 'Two little paws over the edge.', i ? '手も' : 'ふちに小さな手を2つ');
-        for (const sx of [-1, 1]) {
+    await squeezeOn(s, c.vol, [-1, 1].map((sx) => {
       const pp = new V3(PHALF + sx * 0.0132, cut - 0.0012, frontZ(c, cut - 0.002, sx * 0.0132) + 0.0002);
-      const hp = s.hint('paw', '手', () => c.vol.mesh.localToWorld(pp.clone()), { circle: 16 });
-      await s.click(c.holder, 'paw', '手', { lift: 0 });
-      hp.remove();
-      s.audio.play('squeeze', { vol: 0.2, rate: 1.7 });
-      await c.vol.ops([{ op: 'ball', c: [pp.x, pp.y, pp.z], r: [0.0042, 0.0034, 0.0044], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx },
-        { op: 'add', a: [pp.x - 0.0016, pp.y - 0.0018, pp.z + 0.0046], b: [pp.x - 0.0016, pp.y + 0.0004, pp.z + 0.0052], r: 0.0004, k: 0.0004, paint: [236, 232, 222, 255], mat: 2, edge: PH },
-        { op: 'add', a: [pp.x + 0.0016, pp.y - 0.0018, pp.z + 0.0046], b: [pp.x + 0.0016, pp.y + 0.0004, pp.z + 0.0052], r: 0.0004, k: 0.0004, paint: [236, 232, 222, 255], mat: 2, edge: PH }]);
-    }
+      return { at: () => c.vol.mesh.localToWorld(pp.clone()), ops: (q) => [{ op: 'ball', c: [pp.x, pp.y, pp.z], r: [0.0042 * q, 0.0034 * q, 0.0044 * q], paint: CREAM, color: [252, 249, 240], mat: 2, lump: 0.0002, k: 0.0012, seed: 8 + sx },
+        ...(q < 1 ? [] : [-0.0016, 0.0016].map((dx) => ({ op: 'add', a: [pp.x + dx, pp.y - 0.0018, pp.z + 0.0046], b: [pp.x + dx, pp.y + 0.0004, pp.z + 0.0052], r: 0.0004, k: 0.0004, paint: [236, 232, 222, 255], mat: 2, edge: PH })))] };
+    }), { hint: 'hold: a paw', jp: '押して、手', circle: 16, dur: 0.6, holder: c.holder, rate: 1.7 });
     // the lid back on top, tipped back a little like a beret
     s.say('Hat back on.', '帽子をもどして');
     const hl = s.hint('the lid', 'ふた', () => c.lid.pivot.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), { circle: 26 });
@@ -1063,14 +1097,16 @@ export async function phasePuffFill(s) {
     // a swirl of cream on the lid
     s.say('A swirl on top. Round and up.', 'うえにくるっと');
     const top = c.height - cut;
-    const hs = s.hint('hold to pipe the swirl', '押して、くるっと', () => lp.localToWorld(new V3(0.03, top + 0.02, 0)), { offset: [20, -20] });
-    let sv = 0, svT = 0, s0 = 0, pend2 = false, last = null; const sm = new Meter(s.ov, { icon: 'i_piping' });
+    const hs = s.hint('hold and circle', '押して、くるっと', () => lp.localToWorld(new V3(0.03, top + 0.02, 0)), { offset: [20, -20] }), gs = s.ov.gesture('circle', { anchor: () => lp.localToWorld(new V3(0, top + 0.004, 0)), size: 44 });
+    // your hand draws the curl: the nozzle goes round as far as you do, whichever way you start; standing still it only creeps
+    let sv = 0, svT = 0, s0 = 0, pend2 = false, last = null, was = null, way = 0, turned = 0, held2 = 0, a0 = 0; const mid2 = () => s.ov.project(lp.localToWorld(new V3(0, top + 0.004, 0)));
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
         loop.set(on ? 0.3 : 0, 0.05);
-        const pt = (t) => swirlPt(t, cut, top);
-        if (on) svT = Math.min(1, svT + dt * 0.42); sm.set(svT);
+        const pt = (t) => swirlPt(t, cut, top, way || 1, a0), o = mid2(), ang = Math.atan2(s.input.px.y - o.y, s.input.px.x - o.x);
+        let da = 0; if (on && was != null) da = Math.atan2(Math.sin(ang - was), Math.cos(ang - was)); if (on && svT === 0) a0 = ang; was = on ? ang : null;
+        if (on) { turned += da; if (!way && Math.abs(turned) > 0.25) way = Math.sign(turned); if (way) gs.remove(); svT = Math.min(1, svT + dt * 0.10 + Math.min(Math.max(0, da * (way || 0)), dt * 9) / (Math.PI * 3)); if (!way) svT = Math.min(svT, 0.02); if (!way && (held2 += dt) > 0.8) way = 1; }
         const cur = pt(Math.min(1, svT));
         bag.position.lerp(c.lid.vol.mesh.localToWorld(new V3(cur[0], cur[1] + 0.012, cur[2])), 1 - Math.exp(-dt * 12));
         if (!pend2 && sv < svT) {
@@ -1084,8 +1120,8 @@ export async function phasePuffFill(s) {
         if (sv >= 1 && !pend2) { off(); res(); }
       });
     });
-    hs.remove(); sm.bump(); sm.remove(300);
-    loop.set(0, 0.1);
+    hs.remove(); gs.remove();
+    loop.set(0, 0.1); { const up = bag.position.clone(); tween(0.35, (e) => { bag.position.y = up.y + 0.05 * e; }, ease.out); squash(lp, 0.05, 0.4); }      // a flick up leaves the peak
     s.audio.play('squeeze', { vol: 0.25, rate: 1.4 });
     await c.lid.vol.ops([swirlSoft(cut, top)]);
     c.swirlTop = top + SWIRL_TOP;
@@ -1303,4 +1339,4 @@ export async function skipPuff(s, ph) {
   await autoPuffFace(s);
 }
 
-export { bagHome, bagFill, bagOver, pearl, lookFor, CREAM };
+export { bagHome, bagFill, bagOver, bagLean, squeezeOn, pearl, lookFor, CREAM };
