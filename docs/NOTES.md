@@ -9,8 +9,12 @@
 - Everything the room shows must be loaded before the room is finished: it photographs itself for reflections, and a missing normal map there turns the whole screen black.
 - Hands: `tools/make_hands.py` (sculpt, weights, sleeve) then `tools/blender/build_hands.py` give `hands.glb`; `src/play/hands.js` watches what moves (`arc()` announces it) and puts a hand on it. New prop: add a line to `HOLD`. Something held still: `game.hands?.keep(obj, 'Egg')`, then `drop(obj)`.
 - Less hands, by request: hands only come in for whole-hand moves (`BIG` in `src/play/hands.js`: tray, basket, pin, plates, treat, doors, kneading while pressed). `hands.few = false` shows them everywhere. Everything finer is the tool, the pointer and a gauge.
-- Gauges: `src/ui/qte.js`. `SkillDial` (zones in real units, food pictures that melt into one another, a plate with the reading, `cheer(read())`), `Meter` (bar, beads or streak), `WhiskRing`, `EggDial`. All are in `overlay.gauges` and vanish when a dish is left. Pictures: `build_ui3d.py -- pointer dough slab bakes mixes`, then `node tools/ui/pack.mjs NAME..`.
-- Pointer: `src/ui/pointer.js`, a dorayaki with six faces (`p_*.webp`); the mitten tip is the hot spot. `overlay.pointer.feel('surprised')`.
+- Gauges: `src/ui/qte.js`. `SkillDial` (zones in real units, food pictures that melt into one another, a plate with the reading, `cheer(read())`), `Meter` (a cookie row: by progress, or one cookie per piece), `WhiskRing`, `EggDial`. All are in `overlay.gauges` and vanish when a dish is left. Pictures: `build_ui3d.py -- pointer dough slab bakes mixes`, then `node tools/ui/pack.mjs NAME..`.
+- The dorayaki (pointer, loading screen, later the Dorayaguys): `tools/ui/dora.py faces body` sculpts him as one piece of dough and pipes the face, `build_ui3d.py -- pointer chase` lays it on photographed skin and renders him. **Decided by the player: one face only, two round dots and a short straight line, as chocolate, as simple as possible.** No other expressions, eye shapes, brows, blush or tube arms; moods are how he moves (`src/ui/pointer.js`). The arm's tip is the hot spot.
+- Interface style, decided by the player: whittled wood, cosy, real materials. `tools/ui/craft.py` carves (walnut = caramel oak, brass = maple trim, enamel = milk paint, `paper`, `bark`, `leaf`, `pawprint`), `build_ui.py` lights it, `tools/ui/pack.mjs` packs.
+- **Progress bars are the café's own cookies** baking from raw to golden on baking paper (`src/ui/row.js`, pictures from the game by `tools/ui/cookies_row.py`). Never a coloured or liquid fill: the player hated it.
+- Loading screen: `src/ui/loader.js`. Real file counts, the chase is precomputed keyframes that move and fade only (runs on the compositor), retry on failure. `game.loader.show(text)` / `done()` for other long waits.
+- Anything a held button fills or presses counts on the clock, never on when the dough worker is free; strokes add up, so following the drawn guide always finishes the step.
 - Dough keeps its volume: worker ops `round`, `conserve`, `tidy`; `rollPass` splits fast strokes. `tools/autoplay.js` plays a whole dish with real input.
 - Kitchen light: `apt.pendant` / `pendantFill` (at the ceiling, no fixture), switched by `Switch_Main` / `Switch_Genkan`. The Pendant_* meshes are hidden, still in the GLB.
 
@@ -19,5 +23,5 @@
 - `tools/views.sh DIR stove pantry table side tatami floor genkan bed`: fixed viewpoints. `tools/bot.js`: in-page test hands. Cooking and the intro wait on real time as well as stepped time.
 
 ## Next
-Hands: check kneading, knife, piping, baking and plating (only egg, whisk, pin, tray, packets, basket and spatula were looked at). One full dish start to finish. Then dorayaki recipe, Dorayaguys and tanuki, title and loading, cooking demo route, contract intro and landlord, scroll, market and the rest of the brief.
+Dorayaki recipe, Dorayaguys, title menu and settings, cooking demo route, contract intro and landlord, scroll, market and the rest of the brief. `tools/autoplay.js` has played bear, tart, puff and honey to the plate with the new gauges.
 The landlord is Daifuku, the old tanuki as he is (decided by the player).

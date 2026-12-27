@@ -1,70 +1,23 @@
-"""The little dorayaki, before Blender: his faces, drawn with a brush, and his body, one piece of dough.
-    python3 tools/ui/dora.py faces | body [pose ...]     ->  assets_src/dora/face_*.png  pose_*.npz
-Learnt from the café's own sweets: the face is tiny, low and close together, never glossy cartoon eyes; limbs are nubs of the same dough.
+"""The little dorayaki, before Blender: his face, two dots and a line, and his body, one piece of dough.
+    python3 tools/ui/dora.py faces | body [pose ...]     ->  assets_src/dora/face.png  pose_*.npz
+Learnt from the café's own sweets: the face is tiny and flat; limbs are nubs of the same dough.
 """
 import os, sys, math
 import numpy as np, cv2
 from scipy import ndimage as ndi
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../../assets_src/dora'); f32 = np.float32; S = 1536
 
-# ---- faces: x and z run -1..1 over the front of the cake -------------------------------------------------------------------------
-class Face:
-    def __init__(s, seed): s.r = np.random.default_rng(seed); s.ink = np.zeros((S, S), f32); s.red = np.zeros((S, S), f32); s.tongue = np.zeros((S, S), f32)
-    def px(s, x, z): return ((x + 1) / 2 * S, (1 - z) / 2 * S)
-    def stroke(s, pts, w, press=None, layer=None):
-        """one pull of the brush through a few points: it lands, leans in and lifts off, and the hand is never quite steady"""
-        P = np.asarray(pts, float); n = len(P); t = np.linspace(0, n - 1, 260); i = np.clip(t.astype(int), 0, n - 2); u = (t - i)[:, None]; g = lambda k: P[np.clip(k, 0, n - 1)]
-        a, b, c, d = g(i - 1), g(i), g(i + 1), g(i + 2); Q = 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u ** 2 + (3 * b - a - 3 * c + d) * u ** 3); k = t / (n - 1)
-        wob = ndi.gaussian_filter1d(s.r.normal(size=(260, 2)), 24, axis=0) * 0.028; Q = Q + wob * np.sin(np.pi * k)[:, None]; pr = np.interp(k, *zip(*(press or [(0, 0.62), (0.18, 1.0), (0.7, 0.92), (1, 0.45)]))); pr = pr * (1 + ndi.gaussian_filter1d(s.r.normal(size=260), 18) * 0.5)
-        L = s.ink if layer is None else layer
-        for (x, z), q in zip(Q, pr): cx, cy = s.px(x, z); cv2.circle(L, (int(cx * 16), int(cy * 16)), int(max(1.0, w * q * S / 4) * 16), 1, -1, cv2.LINE_AA, 4)
-    def dot(s, x, z, w, h, lean=0.0, layer=None):
-        """a dot is two little dabs that do not quite land on each other"""
-        L = s.ink if layer is None else layer
-        for j in range(3):
-            cx, cy = s.px(x + s.r.normal() * w * 0.07, z + s.r.normal() * h * 0.07); cv2.ellipse(L, ((cx, cy), (w * S / 2 * s.r.uniform(0.9, 1.0), h * S / 2 * s.r.uniform(0.9, 1.0)), lean + s.r.uniform(-9, 9)), 1, -1, cv2.LINE_AA)
-    def cheeks(s, k=1.0, x=0.560, z=-0.135):
-        yy, xx = np.mgrid[0:S, 0:S].astype(f32); X, Z = xx / S * 2 - 1, 1 - yy / S * 2; g = ndi.gaussian_filter(s.r.normal(size=(S, S)).astype(f32), 1.6); g /= g.std(); g2 = ndi.gaussian_filter(s.r.normal(size=(S, S)).astype(f32), 9); g2 /= g2.std()
-        for sx in (-1, 1): d = np.hypot((X - sx * x) / 0.155, (Z - z + 0.10 * (X - sx * x) * sx) / 0.105); s.red = np.maximum(s.red, np.clip((1.12 - d) * 1.7 + g * 0.16 + g2 * 0.10, 0, 1) * 0.86 * k)          # strawberry powder through a small round stencil
-    def save(s, name):
-        def rough(L, seed):                                                                                                        # the edge follows the pores of the cake a little
-            r = np.random.default_rng(seed); n = lambda q, a: (lambda v: v / v.std() * a)(ndi.gaussian_filter(r.normal(size=(S, S)).astype(f32), q)); yy, xx = np.mgrid[0:S, 0:S].astype(f32); return ndi.gaussian_filter(cv2.remap(L, xx + n(16, 1.3) + n(4, 0.8), yy + n(16, 1.3) + n(4, 0.8), cv2.INTER_LINEAR), 1.0)
-        a = rough(s.ink, 1); cv2.imwrite(os.path.join(OUT, f'face_{name}.png'), (np.clip(np.stack([s.red, rough(s.tongue, 2), a], -1), 0, 1) * 255).astype(np.uint8))      # R ink, G pink line and tongue, B blush
-
-# The eyes are real chocolate chips, set in by Blender (CHIPS in build_ui3d.py); only what is piped is drawn here: one thin, wide, simple line of a
-# mouth, and eyes when they are shut. Nothing else. No brows, no sparkle: the less there is, the more it is him.
-LINE = [(0, 0.80), (0.12, 1.05), (0.5, 0.92), (0.88, 1.05), (1, 0.75)]
-def mouth(f, w=0.240, z=-0.098, sag=0.058, t=0.030, tilt=0.0): u = np.linspace(-1, 1, 9); f.stroke(np.c_[u * w, z - sag * (1 - np.abs(u) ** 2.3) + tilt * u], t, LINE)
-def open_mouth(f, w=0.165, z=-0.085, h=0.165):
-    u = np.linspace(-1, 1, 24); top = np.c_[u * w, z - 0.018 * (1 - u ** 2)]; v = np.linspace(0, np.pi, 30)[1:-1]; low = np.c_[w * np.cos(v) * 0.985, z - h * np.sin(v) ** 0.82]; Q = np.array([f.px(*q) for q in np.r_[top, low]])
-    k = ndi.gaussian_filter1d(f.r.normal(size=len(Q)), 5, mode='wrap') * 5; c = Q.mean(0); Q = Q + (Q - c) / np.linalg.norm(Q - c, axis=1, keepdims=True) * k[:, None]; cv2.fillPoly(f.ink, [Q.round().astype(np.int32)], 1, cv2.LINE_AA); f.stroke([(-w - 0.012, z + 0.010), (-w * 0.5, z - 0.013), (0, z - 0.018), (w * 0.5, z - 0.013), (w + 0.012, z + 0.010)], 0.027, LINE)
-    f.dot(0.0, z - h * 0.80, w * 1.05, h * 0.52, 0, f.tongue)
-def shut(f, up, x=0.315, z=0.035, w=0.078, h=0.050, t=0.030):
-    for sx in (-1, 1): u = np.linspace(-1, 1, 7); f.stroke(np.c_[sx * x + u * w, z + up * h * (0.5 - u ** 2) + 0.004 * sx], t, LINE)
+# ---- the face: x and z run -1..1 over the front of the cake -------------------------------------------------------------------------
+# One face, by the player's choice: two dots and a short straight line, piped in chocolate. R is the shape, G how thick it lies, B the shade around it.
 def faces():
-    F = {}
-    def mk(name, seed, blush=0.55):
-        def w(fn): f = Face(seed); fn(f); f.cheeks(blush); f.save(name); F[name] = 1; return fn
-        return w
-    @mk('happy', 3)
-    def _(f): mouth(f)
-    @mk('excited', 5, 0.75)
-    def _(f): open_mouth(f)
-    @mk('focused', 8)
-    def _(f): mouth(f, 0.115, -0.120, 0.006); f.dot(0.075, -0.158, 0.066, 0.076, 8, f.tongue)
-    @mk('confused', 11)
-    def _(f): u = np.linspace(-1, 1, 49); f.stroke(np.c_[u * 0.215, -0.125 + 0.024 * np.sin(u * 2.0 * np.pi)], 0.029, LINE)
-    @mk('sleepy', 14, 0.7)
-    def _(f): shut(f, -1, h=0.036); mouth(f, 0.070, -0.110, 0.030)
-    @mk('surprised', 17)
-    def _(f): f.dot(0.0, -0.150, 0.110, 0.138); f.dot(0.0, -0.180, 0.062, 0.056, 0, f.tongue)
-    @mk('eager', 20, 0.7)
-    def _(f): open_mouth(f, 0.120, -0.090, 0.115)
-    @mk('giggle', 23, 0.8)
-    def _(f): shut(f, 1, h=0.062); open_mouth(f, 0.170, -0.080, 0.175)
-    @mk('dizzy', 26)
-    def _(f): u = np.linspace(-1, 1, 49); f.stroke(np.c_[u * 0.225, -0.135 + 0.028 * np.sin(u * 2.0 * np.pi + 0.7)], 0.029, LINE)
-    print(len(F), 'faces')
+    k = 2; n = S * k; m = np.zeros((n, n), np.uint8); q = lambda x, z: (int((x + 1) / 2 * n * 16), int((1 - z) / 2 * n * 16)); r = lambda v: int(v / 2 * n * 16)
+    for sx in (-1, 1): cv2.circle(m, q(sx * 0.300, 0.010), r(0.062), 255, -1, cv2.LINE_AA, 4)
+    cv2.line(m, q(-0.078, -0.105), q(0.078, -0.105), 255, int(0.040 / 2 * n), cv2.LINE_AA, 4)
+    for sx in (-1, 1): cv2.circle(m, q(sx * 0.078, -0.105), r(0.020), 255, -1, cv2.LINE_AA, 4)
+    # a drop that was piped and set: domed all the way across, and a thin dark line where it meets the cake (blue)
+    d = cv2.distanceTransform((m > 127).astype(np.uint8), cv2.DIST_L2, 5) / n * 2; t = np.clip(d / 0.055, 0, 1); h = cv2.GaussianBlur((np.sqrt(1 - (1 - t) ** 2) * 255).astype(np.uint8), (0, 0), 5.0)
+    o = cv2.GaussianBlur(cv2.dilate(m, np.ones((9, 9), np.uint8)), (0, 0), 9.0)
+    a = np.stack([o, h, m], -1); cv2.imwrite(os.path.join(OUT, 'face.png'), cv2.resize(a, (S, S), interpolation=cv2.INTER_AREA)); print('face')
 
 # ---- body ------------------------------------------------------------------------------------------------------------------------
 H = 0.0150; X0, Y0, Z0 = -1.62, -0.95, -1.56; NX, NY, NZ = int(3.24 / H), int(1.95 / H), int(3.2 / H)

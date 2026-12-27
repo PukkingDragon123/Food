@@ -269,7 +269,7 @@ def bakes(only=None):
 
 DORA = os.path.join(U.SRC, '../dora') + '/'
 def dora_mat(face, big=1.0):
-    """his skin is a photographed one, the face is branded into it with a brush (tools/ui/dora.py)"""
+    """his skin is a photographed one, the face is two dots and a line of piped chocolate (tools/ui/dora.py)"""
     m = mat('Dora', (1, 1, 1), 0.46, 0.18, radius=(0.10, 0.04, 0.015)); N, L = m.node_tree.nodes, m.node_tree.links; p = N['Principled BSDF']; new = lambda t, **k: (lambda n: [setattr(n, a, b) for a, b in k.items()] and n or n)(N.new(t))
     def math_(op, a, b=None, c=None):
         n = N.new('ShaderNodeMath'); n.operation = op
@@ -293,48 +293,37 @@ def dora_mat(face, big=1.0):
     skin = img('skin.png').outputs[0]; dbl = N.new('ShaderNodeVectorMath'); dbl.operation = 'SCALE'; dbl.inputs[3].default_value = 2.0; L.new(skin, dbl.inputs[0]); c = mix(sk, col, mix(1.0, col, dbl.outputs[0], 'MULTIPLY')); front = math_('LESS_THAN', sp.outputs[1], -0.1); ink = None
     lum = N.new('ShaderNodeRGBToBW'); L.new(skin, lum.inputs[0]); h = math_('MULTIPLY', lum.outputs[0], math_('MULTIPLY', sk, 0.9))
     if face:
-        fs = N.new('ShaderNodeSeparateColor'); L.new(img(f'face_{face}.png', uf).outputs[0], fs.inputs[0]); ink, line, blush = (math_('MULTIPLY', o, front) for o in fs.outputs[:3])
-        c = mix(math_('MULTIPLY', blush, 0.60), c, (0.90, 0.185, 0.150)); c = mix(ink, c, (0.030, 0.0090, 0.0042)); c = mix(line, c, (0.82, 0.135, 0.120)); h = math_('ADD', h, math_('MULTIPLY', ink, 0.55))
+        fs = N.new('ShaderNodeSeparateColor'); L.new(img('face.png', uf).outputs[0], fs.inputs[0]); ink, thick = math_('MULTIPLY', fs.outputs[0], front), math_('MULTIPLY', fs.outputs[1], front); smooth = math_('SUBTRACT', 1.0, ink); c = mix(math_('MULTIPLY', math_('MULTIPLY', fs.outputs[2], front), 0.55), c, mix(1.0, c, (0.42, 0.25, 0.16), 'MULTIPLY')); c = mix(ink, c, (0.082, 0.0215, 0.0062))
+        for k_ in ('Specular Tint', 'Coat Tint'): L.new(mix(ink, (1, 1, 1), (1.0, 0.70, 0.48)), p.inputs[k_])          # the shine on chocolate is warm, never grey
+        L.new(math_('MULTIPLY_ADD', ink, -0.24, 0.5), p.inputs['Specular IOR Level'])
     n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 17; n.inputs['Detail'].default_value = 7; n.inputs['Roughness'].default_value = 0.62; L.new(tc.outputs['Object'], n.inputs['Vector']); h = math_('ADD', h, math_('MULTIPLY', n.outputs[0], math_('MULTIPLY_ADD', sk, -0.62, 0.70)))
+    if face: h = math_('ADD', math_('MULTIPLY', h, smooth), math_('MULTIPLY', thick, 2.7))          # chocolate lies smooth over the pores, rounded at its edge
     b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.62; b.inputs['Distance'].default_value = 0.026; L.new(h, b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); L.new(c, p.inputs['Base Color'])
-    ro = math_('ADD', math_('MULTIPLY_ADD', sk, -0.30, 0.74), math_('MULTIPLY', bean, -0.42)); L.new(ro if ink is None else math_('MULTIPLY', ro, math_('MULTIPLY_ADD', ink, 0.10, 1.0)), p.inputs['Roughness']); ct = math_('MULTIPLY_ADD', sk, 0.26, math_('MULTIPLY', bean, 0.4)); L.new(ct if ink is None else math_('MULTIPLY', ct, math_('SUBTRACT', 1.0, ink)), p.inputs['Coat Weight']); L.new(math_('MULTIPLY', math_('SUBTRACT', 1.0, ink), 0.18), p.inputs['Subsurface Weight']) if ink is not None else None; p.inputs['Coat Roughness'].default_value = 0.30; return m
-
-# where the chocolate chips sit for each mood: x, z, size (half the width of the cake is 1); none when the eyes are shut
-E2 = lambda x=0.315, z=0.040, k=1.0: ((-x, z, k), (x, z + 0.006, k * 0.98))
-CHIPS = {'happy': E2(), 'excited': E2(0.320, 0.055, 1.06), 'focused': E2(0.285, 0.010, 0.94), 'confused': ((-0.315, 0.020, 0.86), (0.310, 0.090, 1.12)), 'sleepy': (), 'surprised': E2(0.345, 0.100, 0.92), 'eager': E2(0.310, 0.040, 1.0), 'giggle': (), 'dizzy': ((-0.330, 0.075, 1.10), (0.290, 0.005, 0.86))}
-def chip(o, x, z, k, i):
-    """a chocolate chip pressed into the cake: round foot, drawn-up tip that leans a little, no two alike"""
-    P = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', P); P = P.reshape(-1, 3); q = P[(np.hypot(P[:, 0] - x, P[:, 2] - z) < 0.075) & (P[:, 1] < -0.2)]; A = np.c_[q[:, 0] - x, q[:, 2] - z, np.ones(len(q))]; a, b, y = np.linalg.lstsq(A, q[:, 1], rcond=None)[0]; n = Vector((a, -1, b)).normalized()
-    pr = np.array([(0, -0.30), (0.80, -0.30), (0.98, -0.12), (1.02, 0.02), (0.96, 0.17), (0.78, 0.32), (0.55, 0.46), (0.37, 0.60), (0.25, 0.75), (0.16, 0.90), (0.08, 1.02), (0, 1.06)]); t = np.linspace(0, 1, len(pr)); T = np.linspace(0, 1, 40); r_, h_ = np.interp(T, t, pr[:, 0]), np.interp(T, t, pr[:, 1])
-    for _ in range(3): r_[1:-1] = (r_[:-2] + 2 * r_[1:-1] + r_[2:]) / 4; h_[1:-1] = (h_[:-2] + 2 * h_[1:-1] + h_[2:]) / 4
-    m = 56; th = np.arange(m) * 2 * np.pi / m; wob = 1 + 0.022 * np.sin(2 * th + i * 2) + 0.016 * np.sin(3 * th + i); V = np.stack([np.outer(r_, np.cos(th) * wob) + 0.13 * np.clip(h_, 0, 2)[:, None] ** 2 * math.cos(1 + i * 2.3), np.outer(r_, np.sin(th) * wob) + 0.13 * np.clip(h_, 0, 2)[:, None] ** 2 * math.sin(1 + i * 2.3), np.repeat(h_[:, None], m, 1) * 0.86], -1).reshape(-1, 3) * 0.094 * k
-    F = [(a_ * m + b_, a_ * m + (b_ + 1) % m, (a_ + 1) * m + (b_ + 1) % m, (a_ + 1) * m + b_) for a_ in range(39) for b_ in range(m)]; c = grid_mesh('Chip', V, np.array(F), mats=(CHOC(),)); c.parent = o; c.location = (x, y, z); c.rotation_euler = n.to_track_quat('Z', 'Y').to_euler(); return c
-def CHOC(): return bpy.data.materials.get('Choc') or mat('Choc', (0.046, 0.0140, 0.0062), 0.27, 0.0, (30, 0.08, 0.008), coat=0.35)
+    ro = math_('ADD', math_('MULTIPLY_ADD', sk, -0.30, 0.74), math_('MULTIPLY', bean, -0.42)); L.new(ro if ink is None else math_('MULTIPLY', ro, math_('MULTIPLY_ADD', ink, -0.45, 1.0)), p.inputs['Roughness']); ct = math_('MULTIPLY_ADD', sk, 0.26, math_('MULTIPLY', bean, 0.4)); L.new(ct if ink is None else math_('ADD', math_('MULTIPLY', ct, smooth), math_('MULTIPLY', ink, 0.45)), p.inputs['Coat Weight']); L.new(math_('MULTIPLY', math_('SUBTRACT', 1.0, ink), 0.18), p.inputs['Subsurface Weight']) if ink is not None else None; L.new(math_('MULTIPLY_ADD', ink, -0.17, 0.30), p.inputs['Coat Roughness']) if ink else setattr(p.inputs['Coat Roughness'], 'default_value', 0.30)
+    return m
 
 def dora(pose, face, big=1.0):
-    d = np.load(DORA + f'pose_{pose}.npz'); o = grid_mesh('Dora', d['P'], d['F'], d['C']); a = o.data.attributes.new('Mask', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[d['M'], np.ones(len(d['M']))].astype(np.float32).ravel()); o.data.materials.append(dora_mat(face, big)); [chip(o, x * big, z * big, k * big, i) for i, (x, z, k) in enumerate(CHIPS.get(face, ()))]; return o
+    d = np.load(DORA + f'pose_{pose}.npz'); o = grid_mesh('Dora', d['P'], d['F'], d['C']); a = o.data.attributes.new('Mask', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[d['M'], np.ones(len(d['M']))].astype(np.float32).ravel()); o.data.materials.append(dora_mat(face, big)); return o
 
 def turn(o, yaw=0, lean=0, roll=0, at=(0, 0, 0), sq=1.0):
     R = math.radians; o.rotation_euler = (Matrix.Rotation(R(yaw), 3, 'Z') @ Matrix.Rotation(R(lean), 3, 'X') @ Matrix.Rotation(R(roll), 3, 'Y')).to_euler(); o.location = at; o.scale = (2 - sq, 1, sq); bpy.context.view_layer.update()
 
 SHOTS = os.environ.get('SHOTS', '').split(',') if os.environ.get('SHOTS') else None
 def pointer():
-    """the pointer: a palm-sized dorayaki, one nub of an arm up to show you what they mean, and the rest said with the face"""
+    """the pointer: a palm-sized dorayaki, one nub of an arm up to show you what they mean, and the rest said with how he moves"""
     from bpy_extras.object_utils import world_to_camera_view
     rig(6)
-    for f in ('happy', 'excited', 'focused', 'confused', 'sleepy', 'surprised'):
-        if SHOTS and f not in SHOTS: continue
-        o = dora('point', f, 1.14); turn(o, -25, 0, -5); snap('p_' + f, (0, -12, 1.5), 3.05, 512, look=(-0.10, 0, 0.0)); P = np.array([world_to_camera_view(sc, sc.camera, o.matrix_world @ v.co)[:2] for v in o.data.vertices if v.co.x < -0.8 and v.co.z > 0.7]); q = P[np.argmin(P[:, 0] - P[:, 1])]; print('HOT', f, q[0], 1 - q[1], flush=True); clear([*o.children, o])
+    o = dora('point', True, 1.14); turn(o, -25, 0, -5); snap('p_face', (0, -12, 1.5), 3.05, 512, look=(-0.10, 0, 0.0)); P = np.array([world_to_camera_view(sc, sc.camera, o.matrix_world @ v.co)[:2] for v in o.data.vertices if v.co.x < -0.8 and v.co.z > 0.7]); q = P[np.argmin(P[:, 0] - P[:, 1])]; print('HOT', q[0], 1 - q[1], flush=True); clear([*o.children, o])
 
 def chase():
     """the loading screen: one runs after the other, who rolls away like a wheel and finds it very funny"""
     rig(6); S = math.sin
-    def shot(name, pose, face, **k):
+    def shot(name, pose, **k):
         if SHOTS and name not in SHOTS: return
-        o = dora(pose, face, 1.26 if face != 'giggle' else 1.16); turn(o, **k); snap(name, (0, -12, 1.6), 3.3 if name[1] == 'u' else 2.6, 288 if name[1] == 'u' else 224, look=(0, 0, 0.02)); clear([*o.children, o])
-    for i in range(10): a = 2 * math.pi * i / 10; shot(f'run_{i:02d}', f'run{i}', 'eager', yaw=36, lean=9 + 3 * S(2 * a), roll=7 * math.cos(a), at=(0, 0, 0.02 + 0.15 * abs(S(a + 0.4))), sq=1 + 0.055 * S(2 * a + 0.6))
-    shot('run_10', 'trip', 'surprised', yaw=38, lean=30, roll=6, at=(0, 0, 0.2)); shot('run_11', 'sit', 'dizzy', yaw=32, lean=-12, roll=-5, at=(0, 0, -0.19), sq=0.95)
-    for i in range(16): shot(f'roll_{i:02d}', 'roll', 'giggle', yaw=26, roll=360 * i / 16)
+        o = dora(pose, True, 1.26); turn(o, **k); snap(name, (0, -12, 1.6), 3.3 if name[1] == 'u' else 2.6, 288 if name[1] == 'u' else 224, look=(0, 0, 0.02)); clear([*o.children, o])
+    for i in range(10): a = 2 * math.pi * i / 10; shot(f'run_{i:02d}', f'run{i}', yaw=36, lean=9 + 3 * S(2 * a), roll=7 * math.cos(a), at=(0, 0, 0.02 + 0.15 * abs(S(a + 0.4))), sq=1 + 0.055 * S(2 * a + 0.6))
+    shot('run_10', 'trip', yaw=38, lean=30, roll=6, at=(0, 0, 0.2)); shot('run_11', 'sit', yaw=32, lean=-12, roll=-5, at=(0, 0, -0.19), sq=0.95)
+    for i in range(16): shot(f'roll_{i:02d}', 'roll', yaw=26, roll=360 * i / 16)
 
 for k in want:
     if k in globals() and callable(globals()[k if k != 'egg' else 'eggs']): globals()[k if k != 'egg' else 'eggs']()

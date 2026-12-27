@@ -93,6 +93,13 @@ export class Overlay {
   update(dt) {
     const lab = this.input?.labelEl, says = lab?.classList.contains('on') && lab.firstChild?.textContent;      // a hint already says it: the pointer need not
     lab?.classList.toggle('echo', !!says && [...this.items].some((i) => i.kind === 'hint' && i.el.firstChild?.textContent === says));
+    if (says) {          // the pointer's label keeps off what is being said and off the edge of the screen: to his other side, or under the note
+      if (this._says !== says) { this._says = says; this._lw = lab.offsetWidth; this._lh = lab.offsetHeight; }
+      const P = this.input.px, k = this.k, w = this._lw, h = this._lh, x = P.x + 76 * k, y = P.y + 20 * k, note = [...this.items].find((i) => i.kind === 'note' && i.rect)?.rect;
+      const on = (X, Y) => note && X < note[2] + 6 && X + w > note[0] - 6 && Y < note[3] + 6 && Y + h > note[1] - 6, bad = (X, Y) => X < 8 || X + w > innerWidth - 8 || Y + h > innerHeight - 8 || on(X, Y), L = P.x - w - 14 * k;
+      const [X, Y] = !bad(x, y) ? [x, y] : !bad(L, y) ? [L, y] : note && !bad(x, note[3] + 10) ? [x, note[3] + 10] : [Math.min(x, innerWidth - w - 8), Math.min(y, innerHeight - h - 8)], tr = `translate(${(X - x).toFixed(0)}px, ${(Y - y).toFixed(0)}px)`;
+      if (tr !== this._ltr) lab.style.transform = this._ltr = tr;
+    }
     for (const it of [...this.items]) {
       it.t += dt;
       const a = it.anchor ? at(it.anchor) : null, s = a ? this.project(a) : { x: innerWidth / 2, y: innerHeight / 2, behind: false };
