@@ -10,7 +10,7 @@ import { fault } from './fails.js';
 const UP = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
-export function bowlView(s) { return s.k.frame(s.bowl.center().add(new THREE.Vector3(0, 0.045, 0)), { back: 0.33, up: 0.3, side: -0.02, fov: 38 }); }
+export function bowlView(s) { return s.k.frame(s.bowl.center().add(new THREE.Vector3(0.012, 0.062, 0)), { back: 0.35, up: 0.335, side: 0, fov: 41 }); }
 
 /** Turn the scale on (its real ON/OFF button). */
 export async function scaleOn(s) {
@@ -85,7 +85,8 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   const home = { pos: tool.position.clone(), quat: tool.quaternion.clone(), parent: tool.parent };
   const C = s.bowl.center();
   const isWhisk = name === 'Whisk';
-  const holdQ = (lean, dir) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.32 + lean.y, dir, -0.22 + lean.x, 'YXZ'));
+  // the handle leans to your side and tips over as the wrist goes round, so it never knocks the rim; dir only turns it in the fingers
+  const holdQ = (lean, dir) => { const x = THREE.MathUtils.clamp(tip.x - C.x, -0.08, 0.08), z = THREE.MathUtils.clamp(tip.z - C.z, -0.08, 0.08); return new THREE.Quaternion().setFromEuler(new THREE.Euler(0.40 - z * 3.4 + lean.y, 0, -0.38 + x * 3.4 + lean.x)).multiply(new THREE.Quaternion().setFromAxisAngle(UP, dir)); };
   // the tool body is authored lying down; stand it up: whisk wires down, spatula blade down
   const tipOff = isWhisk ? new THREE.Vector3(0, -0.15, 0) : new THREE.Vector3(0, -0.09, 0);
   tool.body.quaternion.copy(isWhisk ? new THREE.Quaternion() : new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)));
@@ -121,7 +122,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
       tip.lerp(tipTarget, k);
       vel.copy(tip).sub(prevTip).divideScalar(Math.max(dt, 1e-3));
       lean.lerp(new THREE.Vector2(THREE.MathUtils.clamp(-vel.x * 0.9, -0.35, 0.35), THREE.MathUtils.clamp(vel.z * 0.9, -0.3, 0.3)), 1 - Math.exp(-dt * 8));
-      spin += vel.length() * dt * (isWhisk ? 30 : 4);
+      spin += vel.length() * dt * (isWhisk ? 7 : 4);
       place(lean, isWhisk ? spin : Math.atan2(vel.x, vel.z) * 0.15);
       const moved = tip.clone().sub(prevTip);
       prevTip.copy(tip);

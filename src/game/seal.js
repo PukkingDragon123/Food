@@ -173,6 +173,7 @@ export async function phaseDivide(s) {
     await arc(kg, home, { dur: 0.8, height: 0.06, squash: 0.02 });
     if (lid) lid.visible = true;
   }
+  s.game.hands?.use('palm', true);
   s.say('Fold it through. Streaky is fine. Then it is not.', 'まぜこんで。しましまが消えるまで');
   h = s.hint('fold and press', 'たたんで押す', () => s.sheetPivot.position.clone().add(new V3(0.03, 0.035, 0.02)), { offset: [20, -30] });
   for (const t of [0.28, 0.5, 0.76, 1]) {
@@ -182,6 +183,7 @@ export async function phaseDivide(s) {
     await v.ops([{ op: 'tint', color: GREY, t, seed: 3 }, { op: 'press', c: [SHALF + (Math.random() - 0.5) * 0.02, 0, SHALF], r: 0.04, amt: 0.25, floor: 0 }, { op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0009 }]);
     squash(s.sheetPivot, 0.16, 0.45);
   }
+  s.game.hands?.use();
   s.say('Penguin grey. Three little pieces.', 'ペンギン色。小さく3つ');
   for (let i = 0; i < CHICKS; i++) {
     const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
@@ -262,7 +264,7 @@ async function dressChick(s, c, animate) {
 /** Roll it between the palms into a ball, set it down: it settles into a round mochi. */
 async function rollSeal(s, c, rng = Math.random) {
   c.busy = true;
-  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone();
+  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone(), still = s.game.hands?.roll(h, 0.030);
   s.audio.play('knead', { vol: 0.35, rate: 1.55 });
   const lift = tween(0.7, (e) => {
     h.position.y = y0 + Math.sin(e * Math.PI) * 0.03;
@@ -276,7 +278,7 @@ async function rollSeal(s, c, rng = Math.random) {
   h.position.y = y0; h.quaternion.copy(q0);
   s.audio.play('squeeze', { vol: 0.22, rate: 1.7 });
   await morphTo(c, {}, 1);
-  c.domed = true; c.busy = false;
+  still?.(); c.domed = true; c.busy = false;
 }
 
 const _rc = new THREE.Raycaster();
@@ -297,9 +299,10 @@ function side(c, dir, y, from = null) {
 async function pinchMuzzle(s, c, face) {
   c.busy = true;
   c.face = face.clone().setY(0).normalize();
+  const H = s.game.hands, nose = c.vol.mesh.localToWorld(c.base.clone().addScaledVector(c.face, 0.0145).setY(0.0135)), stop = H?.job((side) => side === (H.side < 0 ? -1 : 1) ? { at: nose, kind: 'pinch', w: 0.010 } : null);
   await morphTo(c, { muzzle: true }, 0.45);
   s.audio.play('squeeze', { vol: 0.18, rate: 2.1 });
-  await morphTo(c, { muzzle: true }, 1);
+  await morphTo(c, { muzzle: true }, 1); stop?.();
   if (c.shape === 'penguin') await dressChick(s, c, !s.skipping);
   c.muzzled = true; c.busy = false;
 }

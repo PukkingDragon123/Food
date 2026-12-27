@@ -3,128 +3,123 @@ import { loadGLTF } from '../core/assets.js';
 import { TABLE_Y } from '../game/kitchen.js';
 import { finish } from '../world/surfaces.js';
 import { moving } from '../game/motion.js';
+import { Shape, Skeleton, POSE, mix, line, pinches, pinchAt, v3 as v } from './grasp.js';
 
 /**
  * Your hands. They are never told what to do step by step: they watch what moves. A whisk that follows the mouse, a packet that
- * flies to the table, a tray, an egg: whatever is being handled gets a hand on it, held the way that thing is held, and the arm
- * finds its own way back to your shoulder. When the thing is put down the hand lets go. touch() and take() reach for a point.
+ * flies to the table, a tray, an egg: whatever is handled gets a hand on it, and how is worked out on the thing itself (grasp.js):
+ * the palm settles on its surface, each joint closes until it touches, the grip turns and slides until the wrist is comfortable
+ * and nothing is in the way. With nothing to hold, the right hand is the pointer and the left one rests on the table or helps.
  *
- * Hand space (right hand, the left is its mirror): -z along the fingers, +y the back of the hand, thumb towards -x.
+ * For a step that wants something special: hands.keep(obj, as) / drop(obj), hands.use('finger' | 'palm' | 'cup' | 'pinch' | 'off', both),
+ * or hands.job(fn) to say from frame to frame where they work (kneading, folding, rolling a ball).
  */
-const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4, clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-const smooth = (k) => k * k * (3 - 2 * k), v = (x, y, z) => new V(x, y, z);
+const V = THREE.Vector3, Q = THREE.Quaternion, M = THREE.Matrix4, { clamp, smoothstep } = THREE.MathUtils, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const jerk = (k) => k * k * k * (10 - 15 * k + 6 * k * k), UP = v(0, 1, 0), _a = v(), _b = v(), _c = v(), _q = new Q(), _m = new M(), _e = new THREE.Euler();
+// flat places a hand can lie on (or go through, if nobody minds): x0, x1, z0, z1, height
+const FLAT = [[1.0, 2.2, -1.67, -0.92, TABLE_Y], [0.16, 2.34, -3.22, -2.55, 0.85], [2.3, 3.32, -0.46, 0.02, 0.876]];
 
-// how fingers close: curl of index, middle, little; thumb curl; thumb across the palm
-const POSE = {
-  open: [0.08, 0.05, 0.10, 0.05, 0], reach: [0.12, 0.22, 0.34, 0.12, 0], point: [0.02, 0.78, 0.92, 0.55, 0.2], fist: [0.80, 0.86, 0.92, 0.62, 0.25], pen: [0.56, 0.66, 0.80, 0.55, 0.35],
-  cup: [0.30, 0.30, 0.34, 0.24, 0.1], flat: [0.02, 0.0, 0.03, 0.02, -0.1], pinch: [0.46, 0.50, 0.58, 0.46, 0.35], wide: [0.20, 0.20, 0.24, 0.10, -0.1], rim: [0.44, 0.44, 0.48, 0.18, 0.1],
-};
-// grips: g the point in the hand that takes hold, d the direction in the hand that lines up with the thing
-const GRIP = {
-  whisk: { g: (r) => v(0, -0.0185 - r, -0.068), d: v(-0.90, -0.10, -0.42), pose: 'fist' },              // the working end leaves past the thumb
-  knife: { g: (r) => v(-0.004, -0.0185 - r, -0.066), d: v(-0.62, -0.04, -0.78), pose: 'fist' },         // the index finger lies along the back of it
-  pen: { g: (r) => v(-0.044, -0.026 - r, -0.098), d: v(-0.40, -0.62, -0.68), pose: 'pen' },
-  bar: { g: (r) => v(0, -0.0175 - r, -0.070), d: v(1, 0, 0), pose: 'fist' },                            // a pin end, a basket handle: palm on top, fingers over
-  side: { g: () => v(0, -0.0185, -0.066), d: v(0, -1, 0), pose: 'cup' },                                // palm against the side of something
-  rim: { g: () => v(-0.004, -0.022, -0.082), d: v(0, -1, -0.12), pose: 'rim' },                         // fingers under, thumb over the edge
-  top: { g: () => v(-0.018, -0.046, -0.104), d: v(0, -0.86, -0.50), pose: 'pinch' },                    // picked up from above with the finger tips
-  tip: { g: () => v(-0.036, -0.030, -0.132), d: v(0, -0.16, -1), pose: 'point' },
-  grab: { g: () => v(-0.006, -0.030, -0.104), d: v(0, -0.30, -1), pose: 'reach' },
-};
-// what is held how. at: where on it (its own space), dir: towards its working end, r: how thick it is there, two: the other hand helps
+// what is held how. bar: a handle from a to b in its own space, thumb: which way the thumb may point (1 towards the working end, -1 away, 0 either)
 const HOLD = {
-  Whisk: { grip: 'whisk', at: [0.052, 0.031, 0], dir: [-1, 0, 0], r: 0.0095, tool: 3 }, Spatula: { grip: 'whisk', at: [0, 0.006, 0.085], dir: [0, 0, -1], r: 0.007, tool: 3 },
-  Spoon: { grip: 'whisk', at: [-0.098, 0.022, 0], dir: [1, 0, 0], r: 0.004, tool: 3 }, HoneyDipper: { grip: 'whisk', at: [0.115, 0.021, 0], dir: [-1, 0, 0], r: 0.006, tool: 3 },
-  Knife: { grip: 'knife', at: [0.012, 0, 0.012], dir: [-1, 0, 0], r: 0.009, tool: 3 }, Skewer: { grip: 'pen', at: [-0.040, 0.0015, 0], dir: [1, 0, 0], r: 0.0015, tool: 3 },
-  Pan: { grip: 'bar', at: [0, 0.034, -0.235], dir: [0, 0, 1], r: 0.009, along: 'knife', tool: 2 }, PipingBag: { grip: 'whisk', at: [0.062, 0.036, 0], dir: [-1, 0, 0], r: 0.027, tool: 3, two: 'nozzle' },
-  RollingPin: { grip: 'bar', ends: 0.118, r: 0.011, at: [0, 0.016, 0], tool: 3 }, Basket: { grip: 'bar', at: [0, 0.2, 0], r: 0.007, tool: 1, left: true },
-  Shell: { two: 'shell', tool: 2 }, Egg: { tool: 2 }, Bowl: { two: 'rim', y: 0.070 }, Tray: { two: 'rim', y: 0.012 }, Board: { two: 'rim', y: 0.010 }, Eggs: { two: 'side', y: 0.03 }, PlateRinka: { two: 'rim', y: 0.022 }, GlassPlate: { two: 'rim', y: 0.018 }, SquarePlate: { two: 'rim', y: 0.008 },
+  Whisk: { bar: [[0.030, 0.031, 0], [0.095, 0.031, 0]], end: [-1, 0, 0], r: 0.0095, tool: 3 }, Spatula: { bar: [[0, 0.006, 0.045], [0, 0.006, 0.125]], end: [0, 0, -1], r: 0.007, tool: 3 },
+  Spoon: { bar: [[-0.065, 0.022, 0], [-0.110, 0.022, 0]], end: [1, 0, 0], r: 0.004, tool: 3 }, HoneyDipper: { bar: [[0.080, 0.021, 0], [0.125, 0.021, 0]], end: [-1, 0, 0], r: 0.006, tool: 3 },
+  Knife: { bar: [[0.004, 0, 0.012], [0.050, 0, 0.012]], end: [-1, 0, 0], r: 0.009, thumb: 1, tool: 3 }, Skewer: { pen: [-0.040, 0.0015, 0], end: [1, 0, 0], r: 0.0015, tool: 3 },
+  Pan: { bar: [[0, 0.034, -0.200], [0, 0.034, -0.250]], end: [0, 0, 1], r: 0.009, tool: 2 }, PipingBag: { bar: [[-0.045, 0.036, 0], [-0.080, 0.036, 0]], end: [1, 0, 0], r: 0.027, tool: 3, helper: 'nozzle' },
+  RollingPin: { ends: 0.118, at: [0, 0.016, 0], r: 0.011, tool: 3 }, Basket: { edge: 0.213, tool: 1, left: true },
+  Bowl: { wall: 0.052, two: true }, Tray: { edge: 0.012, two: true, tool: 1 }, Board: { edge: 0.010, two: true }, PlateRinka: { edge: 0.018, two: true }, GlassPlate: { edge: 0.016, two: true }, SquarePlate: { edge: 0.008, two: true },
+  Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
-const SHOULDER = v(0.43, -0.44, -0.12), REST = v(0.30, -0.46, -0.20), ARM = 0.74;
-const _m = new M(), _a = new V(), _b = new V(), _q = new Q(), Y = v(0, 1, 0);
+const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 
-/** Rotation that carries hand direction d onto world direction a, with the wrist turned as far as it goes towards s. */
-function line(d, a, s, out = new Q()) {
-  const frame = (x, z) => { const e1 = x.clone().normalize(), e2 = z.clone().addScaledVector(e1, -z.dot(e1)); if (e2.lengthSq() < 1e-6) e2.set(e1.y, e1.z, e1.x).addScaledVector(e1, -(e1.y * e1.x + e1.z * e1.y + e1.x * e1.z)); e2.normalize(); return new M().makeBasis(e1, e2, new V().crossVectors(e1, e2)); };
-  return out.setFromRotationMatrix(frame(a, s).multiply(frame(d, v(0, 0, 1)).transpose()));
-}
+// how an empty hand works in each step, unless the step says otherwise
+const MOOD = { knead: ['palm', true], divide: ['pinch'], shape: ['pinch'], almonds: ['pinch'], berries: ['pinch'], bees: ['pinch'], decorate: ['pinch'], plate: ['pinch'], eat: ['pinch'] };
 
 class Hand {
   constructor(src, side) {
-    this.side = side; this.root = new THREE.Group(); this.root.name = side > 0 ? 'RightHand' : 'LeftHand'; this.root.userData.keep = true;
-    this.rig = src.rig; this.arm = src.arm; this.root.add(this.rig, this.arm); this.rig.scale.x = this.arm.scale.x = side;
-    this.bones = {}; this.rig.traverse((o) => { if (o.isBone) this.bones[o.name] = { o, q: o.quaternion.clone() }; });
-    this.k = 1; this.dur = 0.2; this.id = null; this.pos = REST.clone(); this.pos.x *= side; this.quat = new Q(); this.from = { p: this.pos.clone(), q: this.quat.clone() }; this.fing = POSE.open.slice(); this.want = POSE.open; this.press = 0; this.root.visible = false; this.armQ = new Q(); this.busy = null; this.t = Math.random() * 9;
+    this.side = side; this.root = new THREE.Group(); this.root.name = side > 0 ? 'RightHand' : 'LeftHand'; this.root.userData.keep = true; this.rig = src.rig; this.root.add(this.rig); this.rig.scale.x = side;
+    this.bones = {}; this.rig.traverse((o) => { if (o.isBone) this.bones[o.name] = { o, q: o.quaternion.clone() }; }); this.meshes = []; this.root.traverse((o) => { if (o.isMesh) this.meshes.push(o); });
+    this.k = 1; this.dur = 0.2; this.id = null; this.p = v(0.3 * side, -0.5, -0.1); this.q = new Q(); this.from = { p: this.p.clone(), q: new Q() }; this.pose = POSE.relaxed.slice(); this.vel = this.pose.map(() => 0); this.want = POSE.relaxed; this.root.visible = false; this.t = Math.random() * 9; this.seen = 0;
+    this.free = { p: v(), v: v(), q: new Q(), on: false }; this.H = new M(); this.wp = v(); this.wq = new Q();
   }
   /** New business for this hand: from wherever it is now, over to the target in dur seconds. */
-  go(id, dur) { if (this.id === id) return; this.id = id; this.from.p.copy(this.pos); this.from.q.copy(this.quat); this.k = 0; this.dur = dur; }
-  /** Finger tips in hand space for a set of curls. */
-  tips(pose) {
-    this.fing = pose.slice(); this.set(pose); this.rig.position.set(0, 0, 0); this.rig.quaternion.identity(); this.root.position.set(0, 0, 0); this.root.updateMatrixWorld(true); const s = this.side;
-    return ['thumb2', 'index2', 'middle2'].map((n) => { const o = this.bones[n].o, p = this.bones[n.replace('2', '1')].o, l = o.position.length(); void p; const t = o.localToWorld(v(0, l * 0.82, 0)); t.x *= s; return t; });
-  }
-  set(f) {
-    const B = this.bones, turn = (n, x, z = 0) => { const b = B[n]; if (b) b.o.quaternion.copy(b.q).multiply(_q.setFromEuler(new THREE.Euler(-x, 0, z))); };
-    ['index', 'middle', 'little'].forEach((n, i) => { turn(n + '1', f[i] * 1.18, (i - 1) * -0.10 * (1 - f[i])); turn(n + '2', f[i] * 1.32); }); turn('thumb1', f[3] * 0.8, f[4] * 0.9); turn('thumb2', f[3] * 0.95);
-  }
-  /** The skin behind the wrist goes with the arm, so the cuff always closes on it. */
-  wrist(hand, arm) {
-    const f = this.bones.fore; if (!f) return; const rel = hand.clone().invert().multiply(arm), w = this.bones.wrist.q; if (this.side < 0) { rel.y *= -1; rel.z *= -1; }          // measured in the mirror for the left one
-    const q = w.clone().invert().multiply(rel).multiply(w); f.o.quaternion.copy(q).multiply(f.q);
-  }
+  go(id, dur) { if (this.id === id) return; this.id = id; this.from.p.copy(this.p); this.from.q.copy(this.q); this.k = 0; this.dur = dur; }
+  /** Fingers are springs of their own: the index leads, the little one trails, nothing snaps. */
   fingers(dt) {
-    const life = Math.sin(this.t * 1.3) * 0.012; this.t += dt; for (let i = 0; i < 5; i++) this.fing[i] = damp(this.fing[i], this.want[i] + (i < 4 ? this.press * 0.07 + life * (i + 1) * 0.4 : 0), 17, dt);
-    this.set(this.fing);
+    this.t += dt; const n = Math.min(8, Math.max(1, Math.ceil(dt * 120))), h = dt / n;
+    for (let i = 0; i < 21; i++) { const f = i < 16 ? i >> 2 : 0, w = 2 * Math.PI * (5.4 - f * 0.55 - (i % 4 === 2 && i < 16 ? 0.5 : 0)), life = this.still ? 0 : Math.sin(this.t * (0.9 + f * 0.17) + f * 1.3) * 0.018 * (i % 4 === 3 ? 0 : 1); for (let s = 0; s < n; s++) { this.vel[i] += ((this.want[i] + life - this.pose[i]) * w * w - this.vel[i] * 1.75 * w) * h; this.pose[i] += this.vel[i] * h; } }
+    const B = this.bones, f = this.pose, turn = (n, x, y, z) => { const b = B[n]; b.o.quaternion.copy(b.q).multiply(_q.setFromEuler(_e.set(x, y, z))); };
+    ['index', 'middle', 'ring', 'little'].forEach((n, i) => { const a = i * 4; turn(n + 1, -f[a], 0, f[a + 3]); turn(n + 2, -f[a + 1], 0, 0); turn(n + 3, -f[a + 2], 0, 0); }); turn('thumb1', -f[16], f[18], f[17]); turn('thumb2', -f[19], 0, 0); turn('thumb3', -f[20], 0, 0);
+  }
+  /** The skin behind the wrist goes with the arm, half way first, so a bent wrist is round and the sleeve always closes on it. */
+  wrist(hand, arm, upper, long = 1) {
+    const rel = hand.clone().invert().multiply(arm), w = this.bones.wrist.q; if (this.side < 0) { rel.y *= -1; rel.z *= -1; }
+    for (const [n, k] of [['twist', 0.55], ['fore', 1]]) { const b = this.bones[n]; b.o.quaternion.copy(w.clone().invert().multiply(new Q().slerp(rel, k)).multiply(w)).multiply(b.q); }
+    const u = this.bones.upper; if (!u) return; const up = arm.clone().invert().multiply(upper); if (this.side < 0) { up.y *= -1; up.z *= -1; } const f = this.bones.fore.q; u.o.scale.set(1, long, 1); u.o.quaternion.copy(w.clone().multiply(f)).invert().multiply(up).multiply(w).multiply(f).multiply(u.q);
   }
 }
 
 export class Hands {
-  constructor(game) { this.game = game; this.heat = new Map(); this.last = new WeakMap(); this.boxes = new WeakMap(); this.acts = []; game.hands = this; }
+  constructor(game) { this.game = game; this.POSE = POSE; this.heat = new Map(); this.last = new WeakMap(); this.shapes = new WeakMap(); this.rests = new WeakMap(); this.acts = []; this.wish = null; this.time = 0; this.near = []; game.hands = this; }
 
   async load() {
-    const g = await loadGLTF('/assets/models/hands.glb'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), { camera } = this.game.engine;
-    const mats = {}; g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (!mats[m.name]) { const p = new THREE.MeshPhysicalMaterial({ name: m.name, color: m.color, vertexColors: m.vertexColors, roughness: m.roughness });
-      if (/Dorayaki/.test(m.name)) { p.sheen = 0.35; p.sheenRoughness = 0.55; p.sheenColor.setRGB(1.0, 0.62, 0.34); finish(p, 'sponge'); } else finish(p, /Indigo/.test(m.name) ? 'indigo' : 'cloth'); mats[m.name] = p; } });
-    this.pair = [1, -1].map((side) => { const s = clone(g.scene), rig = s.getObjectByName('HD_Rig'), arm = s.getObjectByName('HD_Arm'); s.traverse((o) => { if (o.isMesh) { o.material = mats[o.material.name]; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } }); return new Hand({ rig, arm }, side); });
-    this.right = this.pair[0]; this.left = this.pair[1]; for (const h of this.pair) (this.scene || this.game.apartment.scene).add(h.root); void camera;
-    // pinching: the thing goes exactly between the pad of the thumb and the pads of two fingers, opened to its width
-    this.pinches = [0.004, 0.022, 0.042, 0.062].map((w) => {
-      let best = null; for (let c = 0.12; c <= 0.72; c += 0.06) for (let x = 0.0; x <= 1.4; x += 0.14) for (let z = -1.5; z <= 1.5; z += 0.25) {
-        const pose = [c, c * 1.03, Math.min(1, c * 1.2 + 0.05), x, z], [t, i, m] = this.right.tips(pose), f = i.clone().lerp(m, 0.42), at = t.clone().add(f).multiplyScalar(0.5), e = ((t.distanceTo(f) - w - 0.024) / 0.006) ** 2 + ((at.z + 0.112) / 0.022) ** 2 + ((at.y + 0.040) / 0.018) ** 2 + Math.max(0, t.y + 0.012) * 90 + z * z * 0.12;
-        if (!best || e < best.e) best = { e, pose, at, w };
-      } return best; });
-    this.game.engine.late.add((dt) => this.update(dt)); moving.on = (o, dur) => this.follow(o, dur); return this;
+    const g = await loadGLTF('/assets/models/hands.glb'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), mats = {};
+    g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; if (!mats[m.name]) { const skin = /Dorayaki/.test(m.name), p = new THREE.MeshPhysicalMaterial({ name: m.name, color: m.color, vertexColors: skin, roughness: m.roughness });
+      if (skin) { p.sheen = 0.30; p.sheenRoughness = 0.65; p.sheenColor.setRGB(1.0, 0.70, 0.52); p.specularIntensity = 0.55; p.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', 'roughnessFactor *= vColor.a;\n#include <lights_physical_fragment>'); }; p.customProgramCacheKey = () => 'nails'; finish(p, 'skin'); } else finish(p, /Indigo/.test(m.name) ? 'indigo' : 'cloth'); mats[m.name] = p; } });
+    this.pair = [1, -1].map((side) => { const s = clone(g.scene), rig = s.getObjectByName('HD_Rig'); s.traverse((o) => { if (o.isMesh) { o.material = mats[o.material.name]; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } }); return new Hand({ rig }, side); });
+    [this.right, this.left] = this.pair; for (const h of this.pair) (this.scene || this.game.apartment.scene).add(h.root);
+    const R = g.scene.getObjectByName('HD_Rig'), ud = R.userData; this.S = new Skeleton(R, ud.radii, ud.tips); this.pinch = pinches(this.S);
+    // the underside of the hand, felt out once: where the palm really is
+    const hm = g.scene.getObjectByName('HD_Hand'), pos = hm.geometry.attributes.position, under = (x, z, r = 0.006) => { let y = 0; for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < r && Math.abs(pos.getZ(i) - z) < r) y = Math.min(y, pos.getY(i)); return v(x, y, z); };
+    this.palm = [[0, -0.034], [0.020, -0.044], [-0.016, -0.046], [0.002, -0.058], [0.022, -0.060], [-0.018, -0.062], [0.018, -0.022], [-0.026, -0.030]].map(([x, z]) => under(x * U, z * U)); this.palmY = this.palm[3].y; this.low = Math.min(...this.palm.map((p) => p.y));
+    this.game.engine.late.add((dt) => { try { this.update(dt); } catch (e) { if (!this.told) { this.told = true; console.error('hands', e); } } }); moving.on = (o, dur) => this.follow(o, dur); return this;
   }
 
   // ---------------------------------------------------------------- asked for by the room and the close-ups
-  touch(p, { dur = 0.42 } = {}) { this._act('tip', p, dur); }
-  take(p, { dur = 0.46 } = {}) { this._act('grab', p, dur); }
-  _act(grip, p, dur) { if (p) this.acts = [{ grip, p: p.clone(), t: 0, dur, id: `act${(this.n = (this.n || 0) + 1)}` }]; }
+  touch(p, { dur = 0.46 } = {}) { this._act('tip', p, dur); }
+  take(p, { dur = 0.50 } = {}) { this._act('grab', p, dur); }
+  _act(kind, p, dur) { if (p) this.acts = [{ kind, p: p.clone(), t: 0, dur, id: `act${(this.n = (this.n || 0) + 1)}` }]; }
   /** Something is on its way somewhere: a hand goes with it. */
-  follow(o, dur = 0.6) { if (o?.isObject3D) this.heat.set(o, { ...(this.heat.get(o)?.kept ? this.heat.get(o) : null), t: this.heat.get(o)?.kept ? Infinity : Math.max(0.12, dur), arc: true, at: this.time || 0 }); }
-
+  follow(o, dur = 0.6) { if (o?.isObject3D) { const h = this.heat.get(o); this.heat.set(o, { ...h, t: h?.kept ? Infinity : Math.max(0.12, dur), arc: true, at: this.time }); } }
   /** Something the player really has hold of, however still it is, until it is dropped (or gone). as: how, a name in HOLD. */
-  keep(o, as) { const h = this.heat.get(o); this.heat.set(o, { t: Infinity, name: as, kept: true, at: h?.at ?? (this.time || 0) }); }
+  keep(o, as) { const h = this.heat.get(o); this.heat.set(o, { t: Infinity, name: as, kept: true, at: h?.at ?? this.time }); }
+  /** What an empty hand does until the step is over. Nothing: back to what the step usually wants. */
+  use(kind = null, both = false) { this.wish = kind && { kind, both, phase: this.game.session?.phase }; }
+  /** Both hands busy with something that moves by itself: fn(side) -> { at, kind, press, yaw, dip } in the world, or null to leave that hand alone. Returns the way to stop. */
+  job(fn) { this._job = fn; return () => { if (this._job === fn) this._job = null; }; }
+  /** One hand cups a little ball and rolls it round and round. */
+  roll(o, height = 0.026, r = 0.006) {
+    const t0 = this.time, c = v(); return this.job((side) => { if (side !== (this.side < 0 ? -1 : 1)) return null; const a = (this.time - t0) * 15; o.getWorldPosition(c); return { at: v(c.x + Math.cos(a) * r, c.y + height, c.z + Math.sin(a) * r), kind: 'cup', press: 1 }; });
+  }
   drop(o) { const h = this.heat.get(o); if (h) { h.kept = false; h.t = 0.12; } }
 
-  _box(o) {
-    if (this.boxes.has(o)) return this.boxes.get(o); o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert(), b = new THREE.Box3(), c = new THREE.Box3();
-    o.traverse((m) => { if (!m.isMesh || m.isInstancedMesh || !m.geometry.attributes.position || m.material?.visible === false) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); b.union(c.copy(m.geometry.boundingBox).applyMatrix4(_m.multiplyMatrices(inv, m.matrixWorld))); });
-    if (b.isEmpty()) b.setFromCenterAndSize(v(0, 0, 0), v(0.02, 0.02, 0.02)); this.boxes.set(o, b); return b;
+  /** Tools are stood up, laid down and turned inside their holder: hold the thing itself. at(): a point measured while it lay at home. */
+  _node(o) { return o.body?.isObject3D && !o.spin ? o.body : o; }
+  _home(o) { let m = this.rests.get(o); if (!m) { const n = this._node(o); m = new M(); if (n !== o) { n.updateMatrix(); m.copy(n.matrix).invert(); } this.rests.set(o, m); } return m; }
+
+  /** The searchable surface of a thing; made once, at most one a frame unless a hand needs it now. */
+  shape(o, now = true) {
+    const had = this.shapes.get(o), n = o.children.length; if (had && had.kids === n) return had; if (!now) { if (this.made === this.time) return null; this.made = this.time; }
+    const s = new Shape(o); s.kids = n; this.shapes.set(o, s); return s;
+  }
+
+  // ---------------------------------------------------------------- what is going on
+  _loose() {                                                           // the props of this dish, and whatever a step has made since
+    const { game } = this, k = game.session?.k; if (!k) return []; const base = game.session.game?.scope?.nodes, props = this.names?.p === k.p && this.names.n === Object.keys(k.p).length ? this.names : (this.names = { p: k.p, n: Object.keys(k.p).length, list: Object.entries(k.p).filter(([, o]) => { if (o?.isObject3D) this._home(o); return o?.isObject3D; }) }), out = props.list;
+    if (!base?.size) return out; const known = new Set(out.map(([, o]) => o)); return [...out, ...k.scene.children.filter((o) => !base.has(o) && !known.has(o) && o.visible && !o.isPoints && !o.isLight && !o.isCamera && !o.userData.keep && !o.userData.fx).map((o) => [o.name || 'loose', o])];
   }
 
   /** What is being handled right now, most important first. */
   _busy(dt) {
-    const { game } = this, props = game.session?.k?.p, cam = game.engine.camera, phys = game.phys; if (!props) return [];
-    const inHand = phys?.held?.b, names = this.names?.p === props ? this.names : (this.names = { p: props, list: Object.entries(props).filter(([, o]) => o?.isObject3D) });
-    for (const [n, o] of names.list) {
+    const { game } = this, cam = game.engine.camera, phys = game.phys, inHand = phys?.held?.b, ray = game.input.rayFromPointer(), props = game.session?.k?.p || {}, names = new Set(Object.values(props));
+    for (const [n, o] of this._loose()) {
       let vis = o.visible, under = false; for (let q = o.parent; q; q = q.parent) { if (!q.visible) vis = false; if (q === cam) under = true; else if (q.name?.startsWith('Prop_')) vis = false; }
-      if (!vis) { this.heat.delete(o); continue; } if (under) { this.heat.set(o, { t: 0.3, name: n, arc: true }); continue; }
+      if (!vis) { this.heat.delete(o); continue; } if (under) { this.heat.set(o, { t: 0.3, name: n, arc: true, at: this.heat.get(o)?.at ?? this.time }); continue; }
       o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements, was = this.last.get(o); let sp = 0;
       if (was) { for (let i = 0; i < 16; i++) sp += Math.abs(e[i] - was[i]) * (i > 11 ? 1 : 0.06); was.set(e); } else this.last.set(o, new Float32Array(e));
-      const h = this.heat.get(o), loose = phys?.bodies?.has?.(o) && phys.bodies.get(o) !== inHand, tool = HOLD[n]?.tool; if (h && !h.kept) h.name = n;
-      if (!this.homes) this.homes = new Map(); if (!this.homes.has(o)) this.homes.set(o, o.getWorldPosition(new V()));
-      if (sp > 0.018 * dt && sp < 0.6 && !loose) this.heat.set(o, h?.kept ? h : { ...h, t: Math.max(h?.arc ? h.t : 0, tool ? 0.5 : 0.22), name: n, at: h?.at ?? this.time, still: 0 });
+      if (o === game.session?.sheetPivot && !this.heat.get(o)?.arc) { this.heat.delete(o); continue; }                                          // dough is worked, not carried
+      const h = this.heat.get(o), loose = phys?.bodies?.has?.(o) && phys.bodies.get(o) !== inHand, tool = HOLD[n]?.tool, prop = names.has(o); if (h && !h.kept) h.name = n;
+      if (!this.homes) this.homes = new Map(); if (!this.homes.has(o)) this.homes.set(o, o.getWorldPosition(v()));
+      if (sp > 0.018 * dt && sp < 0.6 && !loose && (prop || h || ray.distanceToPoint(_a.set(e[12], e[13], e[14])) < 0.05)) this.heat.set(o, h?.kept ? h : { ...h, t: Math.max(h?.arc ? h.t : 0, tool ? 0.5 : 0.24), name: n, at: h?.at ?? this.time, still: 0 });
       else if (h && !h.kept && tool === 3 && !loose && this._aloft(o, h, dt)) h.t = Math.max(h.t, 0.3);                 // it hangs in the air: somebody is holding it
     }
     const out = []; for (const [o, h] of this.heat) { h.t -= dt; let r = o; while (r.parent) r = r.parent; if (h.t <= 0 || !r.isScene || !o.visible) this.heat.delete(o); else out.push({ o, name: h.name, kept: h.kept, tool: HOLD[h.name]?.tool || 0, at: h.at || 0 }); }
@@ -132,62 +127,219 @@ export class Hands {
   }
   /** A tool nobody holds lies on the table, hangs where it lives, or leans in the bowl. */
   _aloft(o, h, dt) {
-    const b = this._box(o); let y = Infinity; for (let i = 0; i < 8; i++) y = Math.min(y, _a.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).y);
+    const b = this.shape(o).box; let y = Infinity; for (let i = 0; i < 8; i++) y = Math.min(y, _a.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).y);
     const p = o.getWorldPosition(_a); if (y < TABLE_Y + 0.012 || p.distanceTo(this.homes.get(o)) < 0.02) return false; h.still = (h.still || 0) + dt;
     const w = this.game.session?.k?.p?.Bowl?.getWorldPosition(_b); return h.still < (w && Math.hypot(p.x - w.x, p.z - w.z) < 0.17 && y < w.y + 0.07 ? 2.5 : 30);
   }
 
-  /** Where a hand has to be to hold this. */
-  _hold(hand, it, S, right, other = false) {
-    const { o, name } = it, H = HOLD[name] || {}, s = hand.side, box = this._box(o), size = box.getSize(new V()).multiply(o.getWorldScale(_b)), flip = (q) => v(q.x * s, q.y, q.z);
-    const place = (gname, at, dir, r = 0) => { const G = GRIP[gname], d = flip(G.d), q = line(d, dir, S.clone().sub(at)); return { q, p: at.clone().sub(flip(G.g(r)).applyQuaternion(q)), pose: POSE[G.pose] }; };
-    const pinch = (at, w, dir) => { const P = this.pinches, i = clamp(P.findIndex((q) => q.w >= w), 1, P.length - 1) || P.length - 1, j = P[i].w >= w ? i : P.length - 1, A = P[j - 1], B_ = P[j], k = clamp((w - A.w) / Math.max(1e-4, B_.w - A.w), 0, 1), g = A.at.clone().lerp(B_.at, k), pose = A.pose.map((c, n) => c + (B_.pose[n] - c) * k);
-      const f = flip(g), q = line(f.clone().normalize(), dir, S.clone().sub(at)); return { q, p: at.clone().sub(f.applyQuaternion(q)), pose }; };
-    const W = (a) => o.localToWorld(v(...a)), D = (a) => v(...a).transformDirection(o.matrixWorld);
-    if (H.ends) { const x = D([1, 0, 0]), k = Math.sign(x.dot(right) || 1) * s, at = o.localToWorld(v(H.at[0] + H.ends * k, H.at[1], H.at[2])); return place('bar', at, x.multiplyScalar(k), H.r); }
-    if (name === 'Basket') {                                                                                                // by the rim nearest you, thumb outside
-      const back = new V().crossVectors(right, Y).normalize(), l = back.clone().transformDirection(_m.copy(o.matrixWorld).invert()), half = Math.abs(l.x) * 0.232 + Math.abs(l.z) * 0.197, at = o.localToWorld(v(0, 0.213, 0)).addScaledVector(back, half * 0.96).addScaledVector(right, 0.075 * s); return place('rim', at, back.multiplyScalar(-1).add(v(0, 0.12, 0)).addScaledVector(right, -0.25 * s).normalize());
-    }
-    if (H.at && !other) return place(H.along || H.grip, W(H.at), D(H.dir), H.r);
-    if (H.two === 'nozzle') return place('side', W([-0.045, 0.036, 0]), right.clone(), 0);
-    if (name === 'Shell') return pinch(o.getWorldPosition(new V()).addScaledVector(right, 0.020 * s), 0.036, v(0, -0.50, 0).addScaledVector(right, -0.9 * s).normalize());     // a half in each hand
-    const c = box.getCenter(new V()).applyMatrix4(o.matrixWorld), big = Math.max(size.x, size.z), low = size.y < 0.05 || size.y < big * 0.35;
-    if (H.two || (big > 0.15 && low)) {                                                                                     // carried with both hands, by its edges
-      const side = right.clone().multiplyScalar(s), l = side.clone().transformDirection(_m.copy(o.matrixWorld).invert()), half = (Math.abs(l.x) * (box.max.x - box.min.x) + Math.abs(l.z) * (box.max.z - box.min.z)) / 2, rad = /Bowl|Plate|Tin/.test(name || '') ? Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 : half;
-      const y = H.y ?? (box.max.y - box.min.y) * 0.6, at = c.clone().addScaledVector(side, rad * o.scale.x * 0.985); at.y += (y + box.min.y) - (box.max.y + box.min.y) / 2; return place(H.two === 'side' ? 'side' : 'rim', at, side.clone().negate().add(v(0, 0.22, 0)).normalize());
-    }
-    if (big < 0.10 && size.y < 0.09) return pinch(c.clone().addScaledVector(right, big * 0.10 * s), Math.min(0.062, Math.min(size.x, size.y, size.z) * 1.02), v(0, -0.42, 0).addScaledVector(right, -0.95 * s).normalize());      // egg, lemon, cutter: finger tips from its own side, so it stays in view
-    const side = right.clone().multiplyScalar(s), l = side.clone().transformDirection(_m.copy(o.matrixWorld).invert()), half = (Math.abs(l.x) * (box.max.x - box.min.x) + Math.abs(l.y) * (box.max.y - box.min.y) + Math.abs(l.z) * (box.max.z - box.min.z)) / 2;
-    const at = c.clone().addScaledVector(side, Math.min(half, 0.09) * 0.96); return place('side', at, side.clone().negate());                                                          // a packet: palm against its side
+  // ---------------------------------------------------------------- the body behind the hands
+  _body(cam) {
+    const m = cam.matrixWorld, B = this.B ||= { at: v(), r: v(), f: v() }; B.at.setFromMatrixPosition(m); B.r.setFromMatrixColumn(m, 0).setY(0).normalize(); B.f.crossVectors(UP, B.r).normalize(); B.cam = cam; return B;
+  }
+  /** Where the elbow goes when the wrist is at w: two real bones from a shoulder that leans along, kept above the table. */
+  elbow(w, side, out = v(), over = false) {
+    const B = this.B, S = _a.copy(B.at).addScaledVector(B.r, 0.185 * side).addScaledVector(UP, -0.215).addScaledVector(B.f, -0.03), d = _b.copy(w).sub(S); let D = d.length() || 1e-3; d.divideScalar(D); if (D > REACH) { S.addScaledVector(d, D - REACH); D = REACH; } if (D < 0.10) D = 0.10;
+    const a = (L2 * L2 - L1 * L1 + D * D) / (2 * D), h = Math.sqrt(Math.max(0, L2 * L2 - a * a)), pole = _c.copy(B.r).multiplyScalar(0.80 * side).addScaledVector(UP, -0.62).addScaledVector(B.f, -0.45); pole.addScaledVector(d, -pole.dot(d)).normalize(); out.copy(S).addScaledVector(d, a).addScaledVector(pole, h);
+    for (let n = 0; n < 2; n++) for (const t of [0.3, 0.5, 0.75, 1]) { const x = w.x + (out.x - w.x) * t, y = w.y + (out.y - w.y) * t, z = w.z + (out.z - w.z) * t, f = this._floor(x, z, y); if (f != null) out.y += Math.max(0, f + 0.052 - y) / t; }
+    if (over) for (let n = 0; n < 9; n++) { let up = 0; for (const t of [0.12, 0.28, 0.46, 0.66, 0.86]) { const q = _t4.copy(w).lerp(out, t), R = 0.023 + 0.016 * t, d = this._bump(q, R); if (d < R) up = Math.max(up, Math.min(0.03, (R - d + 0.004) / Math.max(0.3, t))); } if (!up) break; out.y += up; }
+    return out;
+  }
+  _bump(p, max) { let b = max; for (const s of this.near) b = Math.min(b, s.far(p, b)); return b; }
+  _floor(x, z, y = 9) { let best = null; for (const [a, b, c, d, h] of FLAT) if (x > a && x < b && z > c && z < d && y > h - 0.12) best = best == null ? h : Math.max(best, h); return best; }
+
+  /** How far a point is from anything that is not being held: the table, the bowl, packets, trays. */
+  clear(p, max = 0.05, out = null) {
+    let best = max; const f = this._floor(p.x, p.z, p.y); if (f != null && p.y - f < best) { best = p.y - f; if (out) out.set(p.x, f, p.z); }
+    for (const s of this.near) { const d = s.far(p, best, out ? _nearest : null); if (d < best) { best = d; out?.copy(_nearest); } } return best;
+  }
+  _around(p, skip, r = 0.24) {
+    const list = []; for (const [n, o] of this._loose()) { if (skip.includes(o) || !o.visible || n === 'Basket' || o.userData.soft || (n === 'loose' && !o.userData.solid)) continue; let up = o, vis = true; for (let q = o; q; q = q.parent) if (!q.visible || skip.includes(q)) vis = false; void up; if (!vis || o.getWorldPosition(_a).distanceTo(p) > 0.6) continue; const s = this.shape(this._node(o), false); if (!s || s.empty) continue; if (s.box.distanceToPoint(_b.copy(p).applyMatrix4(_m.copy(s.o.matrixWorld).invert())) < r) list.push(s); }
+    return list;
+  }
+  /** Bones of the hand as points with a thickness, for bumping into things. */
+  _knobs(pose) { const j = this.S.at(pose), out = []; for (let i = 0; i < 5; i++) { const r = this.S.f[i].r; out.push([j[i][1], r[1]], [j[i][2], r[2]], [_v3(j[i][3], j[i][2], 0.12), r[2]]); } for (const [x, y, z, r] of [[0.013, -0.002, -0.054, 0.016], [-0.014, -0.002, -0.054, 0.016], [0.018, -0.008, -0.020, 0.018], [-0.022, -0.016, -0.026, 0.017], [0, 0, 0.030, 0.018]]) out.push([v(x * U, y * U, z * U), r * U]); return out; }
+
+  /** What a way of holding costs: a wrist that bends too far, an arm turned inside out, anything in the way, the work hidden. */
+  _cost(side, p, q, knobs, look) {
+    const E = this.elbow(p, side), f = _b.copy(E).sub(p).normalize(), l = _c.copy(f).applyQuaternion(_q.copy(q).invert()); l.x *= side; let c = 0;
+    const flex = Math.asin(clamp(l.y, -1, 1)), dev = Math.atan2(l.x, Math.max(0.05, l.z)); c += (flex / 0.80) ** 2 + (dev / 0.42) ** 2 + (l.z < 0.15 ? 8 * (0.15 - l.z) + 3 : 0);
+    const T = v(-side, 0, 0).applyQuaternion(q), t = T.addScaledVector(f, -T.dot(f)).normalize(), u = v(0, 1, 0).addScaledVector(f, -f.y).normalize(), inside = this.B.r.clone().multiplyScalar(-side).addScaledVector(f, this.B.r.dot(f) * side).normalize(); const roll = Math.atan2(t.dot(inside), t.dot(u)); c += Math.max(0, Math.abs(roll - 0.55) - 1.15) ** 2 * 5;
+    if (knobs) { let pen = 0; for (const [k, r] of knobs) { const w = _a.set(k.x * side, k.y, k.z).applyQuaternion(q).add(p); pen += Math.max(0, r - this.clear(w, r)); } for (const s of [0.08, 0.15]) { const w = _a.copy(p).lerp(E, s / L1); pen += Math.max(0, 0.024 - this.clear(w, 0.024)); } c += pen * 420; }
+    if (look) { const mid = v(0, 0, -0.045 * U).applyQuaternion(q).add(p).sub(this.B.at), w = look.clone().sub(this.B.at), a = mid.angleTo(w); if (mid.length() < w.length() + 0.03) c += Math.max(0, 0.16 - a) * 9; }
+    return c;
   }
 
+  // ---------------------------------------------------------------- taking hold
+  /** One way of holding a handle: slide along it, turn round it, thumb this way or that. */
+  _onBar(H, o, S, side, x) {
+    const a = v(...H.bar[0]), b = v(...H.bar[1]), at = o.localToWorld(a.lerp(b, x.t)), dir = v(...H.end).transformDirection(o.matrixWorld).multiplyScalar(x.thumb), E = this.elbow(_v3s(at, S), side, v()).sub(at), q = line(v(-0.93 * side, 0, -0.37), dir, E); q.premultiply(_q.setFromAxisAngle(dir, x.turn));
+    return { q, p: at.clone().sub(v(0.002 * side, this.palmY - x.r, -0.057 * U).applyQuaternion(q)) };
+  }
+  _pinched(at, w, n, from, side) { const P = pinchAt(this.pinch, w), nh = P.n.clone(), g = P.at.clone(); nh.x *= side; g.x *= side; const q = line(nh, n, from); return { q, p: at.clone().sub(g.applyQuaternion(q)), pose: P.pose }; }
+
+  /** Work out from scratch how this hand holds this thing. */
+  _plan(hand, it, other) {
+    const { name } = it, raw = HOLD[name] || {}, tool = raw.bar || raw.pen, o = tool ? this._node(it.o) : it.o, H = tool ? this._local(raw, it.o) : raw, side = hand.side, B = this.B, S = this.shape(o), size = S.size ? S.size.clone().multiply(o.getWorldScale(v())) : v(0.02, 0.02, 0.02), mid = o.localToWorld(S.mid?.clone() || v()), side3 = B.r.clone().multiplyScalar(side), g = { o, prop: it.o, name, side, other, kind: '' };
+    this.near = this._around(mid, [it.o]); const dims = [size.x, size.y, size.z].sort((a, b) => a - b), look = this.look;
+    const best = (list, make, knobs = null) => { let top = null; for (const x of list) { const T = make(x), c = this._cost(side, T.p, T.q, knobs && this._knobs(T.pose || knobs), look) + (x.bias || 0) + (x.over || 0); if (!top || c < top.c) top = { c, x, T }; } g.c = top.c; return top; };
+    if (H.ends) { const ax = v(1, 0, 0).transformDirection(o.matrixWorld), k = Math.sign(ax.dot(B.r) || 1) * side; g.kind = 'bar'; g.H = { bar: [[H.at[0] + H.ends * k, H.at[1], H.at[2]], [H.at[0] + H.ends * k, H.at[1], H.at[2]]], end: [-k, 0, 0], r: H.r }; g.x = { t: 0, thumb: 1, turn: 0, r: H.r }; g.loose = 0.62; return g; }
+    if (H.pen && !other) { g.kind = 'pen'; g.H = H; return g; }
+    if (H.helper === 'nozzle' && other) { g.kind = 'bar'; g.H = { bar: [H.tip2, H.tip], end: H.end, r: 0.018 }; }
+    else if (H.bar) { g.kind = 'bar'; g.H = H; }
+    else if (H.wall != null || H.edge != null || (dims[2] > 0.15 && size.y < dims[2] * 0.35)) {
+      g.kind = H.wall != null ? 'wall' : 'edge'; g.y = H.wall ?? H.edge ?? (S.box.min.y + S.size.y * 0.6); g.round = /Bowl|Plate|Tin/.test(name || ''); g.lean = 0;
+      if (!H.two && !H.left && !other && size.x < 0.2 && size.z < 0.2) g.lean = 0.2; return this._edge(g, best);
+    } else if (dims[2] > 2.6 * dims[1] && dims[1] < 0.030) {                                            // something long and thin nobody wrote down: hold the end that is up, or near you
+      const i = [size.x, size.y, size.z].indexOf(dims[2]), a = S.mid.clone(), e = a.clone(); a.setComponent(i, S.box.min.getComponent(i)); e.setComponent(i, S.box.max.getComponent(i)); const wa = o.localToWorld(a.clone()), we = o.localToWorld(e.clone()), up = wa.y - we.y - (wa.dot(B.f) - we.dot(B.f)) * 0.5 > 0, grip = up ? a : e, tip = up ? e : a, dir = tip.clone().sub(grip).normalize();
+      if (dims[1] < 0.010) { g.kind = 'pen'; const p = grip.clone().lerp(tip, 0.45); g.H = { pen: p.toArray(), end: dir.toArray(), r: dims[1] / 2 }; return g; }
+      g.kind = 'bar'; g.H = { bar: [grip.clone().lerp(tip, 0.12).toArray(), grip.clone().lerp(tip, 0.38).toArray()], end: dir.toArray(), r: dims[1] / 2 };
+    } else if (dims[0] > 0.036 && dims[0] < 0.10 && dims[2] > 0.085 && (dims[2] > dims[1] * 1.5 || dims[2] > 0.13)) {                                   // a packet, a jar, a carton: a hand round its waist
+      const i = [size.x, size.y, size.z].indexOf(dims[2]), a = S.mid.clone(), b = a.clone(), l = S.size.getComponent(i); a.setComponent(i, S.box.min.getComponent(i) + l * 0.36); b.setComponent(i, S.box.min.getComponent(i) + l * 0.62); const dir = v().setComponent(i, 1), up = dir.clone().transformDirection(o.matrixWorld).y;
+      g.kind = 'bar'; g.H = { bar: [a.toArray(), b.toArray()], end: dir.multiplyScalar(up < -0.3 ? -1 : 1).toArray(), r: dims[1] * 0.5 + 0.004, thumb: 1, wide: true };
+    } else { g.kind = 'pinch'; g.w = Math.min(0.076, dims[2] < 0.05 ? dims[1] : dims[0]); if (H.halves) { g.w = 0.036; g.off = 0.020; } return this._pinch(g, best, mid); }
+    const xs = []; for (const thumb of g.H.thumb ? [g.H.thumb] : [1, -1]) for (const t of g.H.wide ? [0.2, 0.7] : [0, 0.5, 1]) for (const turn of g.H.wide ? [-1.2, -0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9, 1.2] : [-1.1, -0.75, -0.45, -0.2, 0, 0.2, 0.45, 0.75, 1.1]) xs.push({ t, thumb, turn, r: g.H.r, bias: Math.abs(turn) * 0.25 + Math.abs(t - 0.4) * 0.3 });
+    const T = best(xs, (x) => this._onBar(g.H, o, hand.wp, side, x), mix(POSE.open, POSE.closed, g.H.wide ? 0.25 : 0.62)); g.x = { ...T.x, turn0: T.x.turn, t0: T.x.t }; return g;
+  }
+  /** A hold written down for the thing as it lies at home, in the thing's own space. */
+  _local(H, o) {
+    const m = this._home(o), P = (a) => v(...a).applyMatrix4(m).toArray(), out = { ...H, end: v(...H.end).transformDirection(m).toArray() }; if (H.bar) out.bar = H.bar.map(P); if (H.pen) out.pen = P(H.pen);
+    out.tip = P([0.045, 0.036, 0]); out.tip2 = P([0.020, 0.036, 0]); return out;
+  }
+  _pinch(g, best, mid) {
+    const { o, side } = g, B = this.B, xs = []; for (const yaw of [-0.9, -0.5, -0.1, 0.3, 0.7, 1.1]) for (const dip of [0.35, 0.7, 1.05]) xs.push({ yaw, dip, bias: Math.abs(yaw - 0.3) * 0.25 + Math.abs(dip - 0.75) * 0.5 }); const at = g.off ? mid.clone().addScaledVector(B.r, g.off * side) : mid; g.w0 = clamp(g.w + 0.010, 0.012, 0.078);
+    const im = o.matrixWorld.clone().invert(), sz = this.shape(o).size;
+    // thumb nearest you, fingers beyond: turn the pair about the way the hand comes in
+    const turned = []; for (const x of xs) for (const spin of [-0.9, -0.45, 0, 0.45]) turned.push({ ...x, spin, bias: x.bias + Math.abs(spin + 0.2) * 0.2 });
+    const T = best(turned, (x) => { const a = v().copy(B.f).multiplyScalar(Math.cos(x.yaw)).addScaledVector(B.r, -Math.sin(x.yaw) * side), from = a.clone().multiplyScalar(-Math.cos(x.dip)).addScaledVector(UP, Math.sin(x.dip)).normalize(), n = v().crossVectors(from, B.r).multiplyScalar(1); n.addScaledVector(from, -n.dot(from)).normalize().applyAxisAngle(from, x.spin * side); if (n.dot(B.f) < 0) n.negate(); const ln = n.clone().transformDirection(im), w = Math.abs(ln.x) * sz.x + Math.abs(ln.y) * sz.y + Math.abs(ln.z) * sz.z, W0 = g.off ? g.w0 : clamp(w + 0.010, 0.012, 0.078); x.w0 = W0; x.over = Math.max(0, w - 0.074) * 60; const T = this._pinched(at, W0, n, from, side); return T; }, POSE.reach);
+    // from here on it is fixed to the thing, as fingers are
+    const inv = _m.copy(o.matrixWorld).invert().clone(), oq = o.getWorldQuaternion(new Q()).invert(); g.pl = T.T.p.clone().applyMatrix4(inv); g.ql = oq.multiply(T.T.q); g.pose0 = T.T.pose; return g;
+  }
+  _edge(g, best) { g.x = { lean: g.kind === 'wall' ? 0 : 0.5 }; void best; return g; }
+
+  /** Where the hand is right now for a plan, following the thing and easing towards more comfort. */
+  _held(hand, g, dt) {
+    const { o, side } = g, B = this.B; o.updateWorldMatrix(true, false);
+    if (g.kind === 'bar') {
+      const x = g.x; if (!HOLD[g.name]?.ends && (g.tick = (g.tick || 0) + dt) > 0.07) {                       // feel round for something better, a little at a time
+        g.tick = 0; const K = this._knobs(hand.pose), c0 = (y) => { const T = this._onBar(g.H, o, hand.wp, side, y); return this._cost(side, T.p, T.q, K, this.look) + Math.abs(y.turn) * 0.25 + Math.abs(y.t - x.t0) * 0.3; }; let c = c0({ ...x, turn: x.want ?? x.turn }), w = x.want ?? x.turn; for (const d of [-0.12, 0.12]) { const n = c0({ ...x, turn: w + d }); if (n < c - 0.01) { c = n; x.want = clamp(w + d, -1.5, 1.5); } }
+      }
+      if (x.want != null) x.turn = damp(x.turn, x.want, 5, dt); const T = this._onBar(g.H, o, hand.wp, side, x); this._settle(g, T, x, side); return { ...T, key: 'bar', from: mix(POSE.open, POSE.closed, g.H.r > 0.02 ? 0 : 0.12), to: POSE.closed };
+    }
+    if (g.kind === 'pen') {
+      const at = o.localToWorld(v(...g.H.pen)), dir = v(...g.H.end).transformDirection(o.matrixWorld), P = pinchAt(this.pinch, g.H.r * 2 + 0.001), E = this.elbow(hand.wp, side, v()).sub(at).normalize(); const d = v(-0.42 * side, -0.60, -0.68).normalize(), q = line(d, dir, E.addScaledVector(B.r, 0.35 * side)); const gr = P.at.clone(); gr.x *= side;
+      const pose = P.pose.slice(); for (let i = 8; i < 16; i++) pose[i] += i % 4 === 3 ? 0 : 0.22; return { q, p: at.clone().sub(gr.applyQuaternion(q)), pose, key: 'pen' };
+    }
+    if (g.kind === 'pinch') { const T = { p: o.localToWorld(g.pl.clone()), q: o.getWorldQuaternion(new Q()).multiply(g.ql), from: g.pose0, to: mix(g.pose0, POSE.closed, 0.42), key: 'pinch' }; return T; }
+    // by the edge or round the wall: on this hand's side of it, wherever that is now
+    const S = this.shape(o), sc = o.getWorldScale(_a).x, out = B.r.clone().multiplyScalar(side), back = g.name === 'Basket' ? 0.95 : g.kind === 'wall' ? 0.10 : 0.12, dir = out.clone().addScaledVector(B.f, -back); if (g.name === 'Basket') dir.copy(B.f).multiplyScalar(-1).addScaledVector(out, 0.32); dir.normalize();
+    const l = dir.clone().transformDirection(_m.copy(o.matrixWorld).invert()), c = S.mid.clone().setY(g.y), hx = S.size.x / 2, hz = S.size.z / 2, reach = g.round ? Math.max(hx, hz) : Math.min(hx / Math.max(1e-3, Math.abs(l.x)), hz / Math.max(1e-3, Math.abs(l.z))), at = c.add(v(l.x, 0, l.z).normalize().multiplyScalar(reach)), w = o.localToWorld(at), n = dir.clone().setY(0).normalize(); void sc;
+    if (g.kind === 'wall') {                                                                           // palm to the side of it, fingers round the far side, thumb over the rim
+      const z = v().crossVectors(UP, n).multiplyScalar(-side); if (z.dot(B.f) > 0) z.negate(); z.addScaledVector(UP, 0.30).normalize(); const y = n.clone().addScaledVector(UP, -0.28); y.addScaledVector(z, -y.dot(z)).normalize(); const q = new Q().setFromRotationMatrix(_m.makeBasis(v().crossVectors(y, z), y, z)), p = w.clone().sub(v(0.004 * side, this.palmY - 0.004, -0.060 * U).applyQuaternion(q)), T = { p, q }; this._settle(g, T, g.x, side); return { ...T, from: mix(POSE.flat, POSE.open, 0.5), to: mix(POSE.relaxed, POSE.closed, 0.45), key: 'wall' };
+    }
+    const lift = this._floor(w.x, w.z, w.y), low = lift == null ? 1 : smoothstep(w.y - lift, 0.012, 0.060); g.x.low = damp(g.x.low ?? low, low, 9, dt);                            // lying on the table there is no getting under it: fingers at its side, then under as it comes up
+    const lean = (1 - g.x.low) * 1.15, nn = UP.clone().multiplyScalar(-Math.cos(lean)).addScaledVector(n, Math.sin(lean) * 0.9).normalize(), from = n.clone().addScaledVector(UP, 0.18 + 0.75 * (1 - g.x.low)).normalize(), T = this._pinched(w.addScaledVector(n, -0.012), Math.max(0.016, Math.min(0.03, S.size.y * 0.5) + 0.012), nn, from, side); return { ...T, from: T.pose, to: mix(T.pose, POSE.closed, 0.30), key: 'edge' };
+  }
+  /** The palm comes down on the thing until it lies against it, not a millimetre further. */
+  _settle(g, T, x, side) {
+    const S = this.shape(g.o); if (S.empty) return; if (x.rest == null || Math.abs((x.restAt ?? 9) - x.turn) > 0.12 || (x.look = (x.look || 0) + 1) > 40) {
+      const y = v(0, 1, 0).applyQuaternion(T.q), at = T.p.clone().addScaledVector(y, 0.035); let go = 0.035; for (let i = 0; i < 14; i++) { let d = 0.06; for (const k of this.palm) d = Math.min(d, S.far(_a.set(k.x * side, k.y, k.z).applyQuaternion(T.q).add(at), 0.06)); if (d < 0.0008 || go < -0.035) break; const m = Math.min(d * 0.98, 0.012); go -= m; at.addScaledVector(y, -m); }
+      x.rest = x.rest == null ? go : x.rest; x.goal = go; x.restAt = x.turn; x.look = 0;
+    }
+    x.rest = damp(x.rest, x.goal, 14, this.dt || 0.016); T.p.addScaledVector(v(0, 1, 0).applyQuaternion(T.q), x.rest);
+  }
+
+  /** Close the fingers round what is there; asked again now and then, because things move. */
+  _fingers(hand, T, g, dt) {
+    if (T.pose && !T.to) return T.pose; hand.fit = (hand.fit ?? 0) - dt; if (hand.fit > 0 && hand.fitFor === g && hand.fitted) return hand.fitted;
+    const S = g?.o ? this.shape(g.o) : null, W = _mm.compose(T.p, T.q, _one), far = (p, max) => { const d = this.clear(p, max); return S && !S.empty ? Math.min(d, S.far(p, d)) : d; }; this.near = this._around(T.p, g?.prop ? [g.prop] : [], 0.13);
+    const loose = g?.loose; hand.fitted = this.S.close(W, hand.side, T.from, loose ? mix(T.from, T.to, loose) : T.to, far); hand.fitFor = g; hand.fit = 0.11 + Math.random() * 0.05; return hand.fitted;
+  }
+
+  // ---------------------------------------------------------------- nothing in it
+  /** What the pointer rests on: a prop, the food, the table. */
+  _under() {
+    const { game } = this, ray = game.input.rayFromPointer(), rc = this.rc ||= new THREE.Raycaster(); let best = null; rc.ray.copy(ray); rc.far = 1.15;
+    for (const [x0, x1, z0, z1, h] of FLAT) { const t = (h - ray.origin.y) / ray.direction.y; if (t > 0 && t < 1.15) { const x = ray.origin.x + ray.direction.x * t, z = ray.origin.z + ray.direction.z * t; if (x > x0 && x < x1 && z > z0 && z < z1 && (!best || t < best.t)) best = { t, p: v(x, h, z), n: UP }; } }
+    const list = this._loose().filter(([, o]) => o.visible && o.parent && o.getWorldPosition(_a).distanceTo(ray.origin) < 1.6).map(([, o]) => o); for (const h of rc.intersectObjects(list, true)) { const m = h.object.material; if (!h.object.isMesh || !m || m.visible === false || (m.transparent && m.opacity < 0.35) || h.object.userData.fx) continue; let vis = true; for (let q = h.object; q; q = q.parent) if (!q.visible) vis = false; if (!vis) continue; if (!best || h.distance < best.t) best = { t: h.distance, p: h.point.clone(), n: h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : UP, o: h.object }; break; }
+    return best;
+  }
+  /** Palm down, fingers away from the elbow, tipped forward by dip. */
+  _down(p, side, dip = 0.3, yaw = 0, ahead = 0) {
+    const E = this.elbow(p, side), f = _b.copy(p).sub(E).setY(0).normalize().lerp(this.B.f, ahead).normalize().applyAxisAngle(UP, yaw), z = f.clone().multiplyScalar(-Math.cos(dip)).addScaledVector(UP, Math.sin(dip)), x = v().crossVectors(UP, z).normalize(); return new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(z, x), z));
+  }
+  _freeHand(hand, dt, hit) {
+    const F = hand.free, side = hand.side, { input } = this.game, J = hit.job, mood = J?.kind || this.mood || 'finger', down = J ? (J.press ?? 1) > 0.5 : input.down, over = !!input.hovered; let pose, at, q, spot;
+    F.press = damp(F.press ?? 0, down ? 1 : 0, down ? 26 : 12, dt);
+    if (J) {
+      const a = J.at; if (mood === 'pinch') { const g = pinchAt(this.pinch, J.w ?? 0.012); at = a; q = this._down(a, side, J.dip ?? 0.6, (J.yaw ?? 0.1) * side); pose = g.pose; spot = g.at.clone(); spot.x *= side; }
+      else { at = a; q = this._down(a, side, J.dip ?? (mood === 'cup' ? 0.10 : 0.18), (J.yaw ?? (mood === 'cup' ? 0.30 : 0)) * side, mood === 'cup' ? 0 : 0.6); pose = J.pose || (mood === 'cup' ? mix(POSE.relaxed, POSE.closed, 0.12) : POSE.press); spot = v(0.002 * side, this.palmY, -0.046 * U); }
+    } else if (mood === 'pinch') {
+      const g = pinchAt(this.pinch, 0.030 - 0.020 * F.press); at = hit.p.clone().addScaledVector(hit.n, 0.003).addScaledVector(UP, 0.018 * (1 - F.press)); q = this._down(at, side, 0.60 + 0.08 * F.press, 0.10 * side); pose = g.pose; spot = g.at.clone(); spot.x *= side;
+    } else if (mood === 'palm' || mood === 'cup') {
+      const hi = mood === 'cup' ? 0.020 : 0; at = hit.p.clone(); if (hand === this.left || this.both) at.addScaledVector(this.B.r, 0.047 * side); at.y += hi + 0.030 * (1 - F.press); q = this._down(at, side, mood === 'cup' ? 0.10 : 0.12 + 0.10 * F.press, mood === 'cup' ? 0.30 * side : 0, mood === 'cup' ? 0 : 0.6); pose = mood === 'cup' ? mix(POSE.relaxed, POSE.closed, 0.12) : POSE.press; spot = v(0.002 * side, this.palmY, -0.046 * U);
+    } else {
+      at = hit.p.clone().addScaledVector(hit.n, 0.004).addScaledVector(UP, 0.020 * (1 - F.press)); pose = over ? POSE.reach : POSE.hover; if (down) pose = mix(POSE.hover, POSE.point, 0.45); q = this._down(at, side, 0.40 + 0.12 * F.press, 0.14 * side); this.S.at(pose, 0); spot = this.S.pad(0, v()).lerp(this.S.j[0][3], 0.4); spot.x *= side;
+    }
+    const p = at.clone().sub(spot.applyQuaternion(q)); this._push(hand, p, q, pose, dt); return { p, q, pose, soft: true };
+  }
+  /** Out of the way of anything solid. */
+  _push(hand, p, q, pose, dt) {
+    this.near = this._around(p, hand === this.right && this.lead ? [this.lead.o] : this.lead ? [this.lead.o] : [], 0.14); const K = this._knobs(pose), at = v(), want = v();
+    for (let n = 0; n < 3; n++) { let worst = 0; want.set(0, 0, 0); for (const [k, r] of K) { const w = v(k.x * hand.side, k.y, k.z).applyQuaternion(q).add(p).add(at), d = this.clear(w, r + 0.001, _hitp); if (d < r) { const dir = w.clone().sub(_hitp); if (dir.lengthSq() < 1e-9) dir.copy(UP); dir.normalize(); if (dir.y < -0.2) dir.copy(UP); const m = r - d; if (m > worst) { worst = m; want.copy(dir).multiplyScalar(m); } } } if (!worst) break; at.add(want); }
+    const F = hand.free; F.push = (F.push ||= v()).lerp(at, 1 - Math.exp(-dt * (at.lengthSq() > F.push.lengthSq() ? 30 : 7))); p.add(F.push);
+  }
+  /** A hand with nothing to do lies on the table beside the work, fingers draped over whatever is under them. */
+  _rest(hand) {
+    const cam = this.B.cam, side = hand.side, n = _a.set(0.60 * side, -0.58, 0.5).unproject(cam).sub(this.B.at).normalize(), t = (TABLE_Y - this.B.at.y) / n.y, p = this.B.at.clone().addScaledVector(n, t); if (!(t > 0.05 && t < 1.0)) return null; const [x0, x1, z0, z1, h] = FLAT[0]; if (p.x < x0 - 0.25 || p.x > x1 + 0.25 || p.z < z0 || p.z > z1 + 0.35) return null;
+    p.x = clamp(p.x, x0 + 0.06, x1 - 0.06); p.z = clamp(p.z, z0 + 0.1, z1 - 0.045); hand.lay ||= p.clone(); if (hand.lay.distanceTo(p) > 0.09) hand.lay.copy(p); const w = hand.lay.clone().setY(h - this.low + 0.001), q = this._down(w, side, 0.03, 0.22 * side); w.sub(v(0, 0, -0.05 * U).applyQuaternion(q)).setY(h - this.low + 0.001); return { p: w, q, from: POSE.open, to: mix(POSE.relaxed, POSE.closed, 0.2) };
+  }
+
+  // ---------------------------------------------------------------- every frame
   update(dt) {
-    if (!this.pair) return; const { game } = this, { engine: { camera: cam }, walker } = game; this.time = (this.time || 0) + dt; cam.updateMatrixWorld();
-    const right = v(1, 0, 0).applyQuaternion(cam.quaternion).setY(0).normalize(), things = this.off ? [] : this._busy(dt), act = this.acts[0], first = things[0], [R, L] = this.pair, plan = new Map();
-    if (cam.parent && !cam.parent.isScene) right.set(1, 0, 0).transformDirection(cam.matrixWorld).setY(0).normalize();
-    const lead = first && (HOLD[first.name]?.left ? L : R); if (first) { plan.set(lead, first); const H = HOLD[first.name] || {}, big = this._wide(first.o); if (H.two || H.ends || (!H.at && big)) plan.set(lead === R ? L : R, { ...first, other: true }); }
-    const next = things.find((t) => t !== first && !plan.has(R === lead ? L : R) && (t.tool || !this._child(t.o, first.o))); if (next && !this._wide(next.o)) plan.set(lead === R ? L : R, next);
-    else if (first?.tool === 3 && !plan.has(L)) { const b = game.session?.k?.p?.Bowl; if (b?.visible && first.o !== b) { const p = first.o.getWorldPosition(_a), q = b.getWorldPosition(_b); if (Math.hypot(p.x - q.x, p.z - q.z) < 0.17 && p.y - q.y < 0.32 && p.y > q.y - 0.05) plan.set(L, { o: b, name: 'Bowl', other: true }); } }     // steady the bowl
-    if (act) { act.t += dt; if (act.t > act.dur) this.acts.shift(); else plan.set(lead === R && first ? L : R, { act }); }
+    if (!this.pair) return; const { game } = this, { engine: { camera: cam }, walker, input } = game; this.time += dt; { const ph = game.session?.phase, w = this.wish?.phase === ph ? this.wish : null, m = MOOD[ph]; if (ph !== this._ph) { this._ph = ph; if (!w) this.wish = null; } this.mood = w ? w.kind : m?.[0] || null; this.both = w ? w.both : !!m?.[1]; } this.dt = dt; cam.updateMatrixWorld(); this._body(cam); const [R, L] = this.pair, ses = game.session, table = !walker?.on && ses?.phase && this.mood !== 'off' && !document.querySelector('.board, .shop.on, .viewfinder');
+    const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool ? this._under() : null; this.look = null;
+    if (first) { const c = input.locked ? null : this._under(); if (HOLD[first.name]?.tool === 3 && c) this.look = c.p; }
+    const lead = first && (HOLD[first.name]?.left ? L : R), Hf = first && (HOLD[first.name] || {}); this.lead = first || null; if (first) { plan.set(lead, { it: first }); if (Hf.two || Hf.ends || Hf.helper || Hf.halves || (!Hf.bar && !Hf.pen && !Hf.left && this._wide(first.o))) plan.set(lead === R ? L : R, { it: first, other: true }); }
+    const spare = first ? (lead === R ? L : R) : null, next = spare && !plan.has(spare) && things.find((t) => t !== first && !this._child(t.o, first.o) && !this._wide(t.o) && t.tool < 3); if (next) plan.set(spare, { it: next });
+    if (table && !plan.has(L)) { const b = ses.k?.p?.Bowl, w = first ? first.o.getWorldPosition(_a) : hit?.p; if (b?.visible && w && first?.o !== b && first?.tool === 3) { const c = b.getWorldPosition(_b); if (Math.hypot(w.x - c.x, w.z - c.z) < 0.2 && w.y - c.y < 0.36 && w.y > c.y - 0.05) plan.set(L, { it: { o: b, name: 'Bowl' }, other: true }); } }     // steady the bowl
+    if (act) { act.t += dt; if (act.t > act.dur) this.acts.shift(); else plan.set(first && lead === R ? L : R, { act }); }
+    if (hit) { const x = hit.p.clone().project(cam).x; if (this.side == null || this.side > 0 && x < -0.30 || this.side < 0 && x > 0.02) this.side = x < -0.30 ? -1 : 1; } const P1 = this.side < 0 && !this.both ? L : R;                    // whatever is on your left is the left hand's
+    if (table && hit && !plan.has(P1) && !input.locked) plan.set(P1, { free: hit });
+    if (table && !plan.has(L)) plan.set(L, this.both && plan.get(R)?.free ? { free: hit } : { rest: true });
+    if (table && (first || hit) && !plan.has(R)) plan.set(R, { rest: true });
+
+    if (table && this._job) for (const h of this.pair) { const J = this._job(h.side); if (J) plan.set(h, { free: { job: J, p: J.at, n: UP } }); }
 
     for (const h of this.pair) {
-      const it = plan.get(h), S = SHOULDER.clone().setX(SHOULDER.x * h.side).applyMatrix4(cam.matrixWorld); let T;
-      if (it?.act) {
-        const a = it.act, G = GRIP[a.grip], s = h.side, k = Math.sin(Math.PI * Math.min(1, a.t / a.dur)), dir = a.p.clone().sub(S), dist = Math.min(dir.length(), ARM); dir.normalize(); const at = S.clone().addScaledVector(dir, dist - (1 - smooth(k)) * 0.10), d = v(G.d.x * s, G.d.y, G.d.z), q = line(d, dir, Y.clone().negate().addScaledVector(dir, -0.6)), g = G.g(0); g.x *= s;
-        // palm down, whatever the direction: roll the back of the hand up
-        const up = Y.clone().addScaledVector(dir, -Y.dot(dir)).normalize(), z = dir.clone().negate(), x = new V().crossVectors(up, z).normalize(); q.setFromRotationMatrix(_m.makeBasis(x, new V().crossVectors(z, x), z)); T = { q, p: at.sub(g.applyQuaternion(q)), pose: a.grip === 'grab' && a.t > a.dur * 0.45 ? POSE.fist : POSE[G.pose] }; h.go(a.id, 0.15);
-      } else if (it) { T = this._hold(h, it, S, right, it.other); h.go(it.o.uuid + (it.other ? 'b' : ''), h.root.visible ? 0.26 : 0.20); }
-      else { h.go(null, 0.32); const p = REST.clone().setX(REST.x * h.side).applyMatrix4(cam.matrixWorld); T = { p, q: cam.getWorldQuaternion(new Q()).multiply(_q.setFromEuler(new THREE.Euler(0.5, 0.25 * h.side, 0))), pose: POSE.open }; }
+      const P = plan.get(h), side = h.side; let T = null, id = null, dur = 0.34; h.still = false;
+      if (P?.act) { T = this._reach(h, P.act); id = P.act.id; dur = 0.16; }
+      else if (P?.it) {
+        const { o, name } = P.it, key = o.uuid + name + (P.other ? 'b' : ''); if (h.grip?.key !== key) { h.grip = this._plan(h, P.it, P.other); h.grip.key = key; h.fit = 0; }
+        T = this._held(h, h.grip, dt); id = key; dur = h.root.visible ? 0.24 : 0.20; h.still = true; h.want = this._fingers(h, T, h.grip, dt); if (h.k < 0.55) h.want = mix(h.want, POSE.reach, 1 - h.k / 0.55);                            // open on the way, close on arrival
+      } else if (P?.free) { T = this._freeHand(h, dt, P.free); id = 'free'; dur = 0.26; h.want = T.pose; h.grip = null; }
+      else if (P?.rest) { T = this._rest(h); id = 'rest'; dur = 0.42; h.grip = null; if (T) h.want = this._fingers(h, T, null, dt); }
+      if (T && P.act) h.want = T.pose;
+      const inv = _m.copy(cam.matrixWorld).invert().clone(), cq = cam.getWorldQuaternion(new Q());
+      if (!T) { h.go(null, 0.34); h.grip = null; T = { p: v(0.26 * side, -0.52, -0.16).applyMatrix4(cam.matrixWorld), q: cq.clone().multiply(_q.setFromEuler(_e.set(0.5, 0.25 * side, 0))) }; h.want = POSE.relaxed; } else h.go(id, dur);
+      // a free hand glides after the pointer and tips into the movement
+      if (T.soft) { const F = h.free; if (!F.on || F.p.distanceTo(T.p) > 0.4) { F.p.copy(T.p); F.v.set(0, 0, 0); F.q.copy(T.q); F.on = true; } const w = 2 * Math.PI * 4.6, n = Math.min(8, Math.max(1, Math.ceil(dt * 120))), s = dt / n; for (let i = 0; i < n; i++) { F.v.addScaledVector(_a.copy(T.p).sub(F.p), w * w * s).multiplyScalar(Math.max(0, 1 - 2 * w * s)); F.p.addScaledVector(F.v, s); } F.q.slerp(T.q, 1 - Math.exp(-dt * 12)); const sp = Math.min(1, F.v.length() / 0.8); T.p = F.p.clone(); T.q = F.q.clone().multiply(_q.setFromEuler(_e.set(-0.10 * sp, 0, clamp(-F.v.dot(this.B.r) * 0.16, -0.2, 0.2)))); } else h.free.on = false;
       // targets live in the world, the way there in the view: turning your head never leaves a hand behind
-      h.k = Math.min(1, h.k + dt / h.dur); const e = smooth(h.k), inv = _m.copy(cam.matrixWorld).invert(), cq = cam.getWorldQuaternion(new Q()), tp = T.p.clone().applyMatrix4(inv), tq = cq.clone().invert().multiply(T.q);
-      h.pos.lerpVectors(h.from.p, tp, e); h.pos.y += Math.sin(Math.PI * e) * 0.018 * (it ? 1 : 0); h.quat.slerpQuaternions(h.from.q, tq, e); h.want = T.pose; h.press = damp(h.press, it && game.input?.active ? 1 : 0, 14, dt); h.fingers(dt);
-      h.root.visible = !!it || h.k < 1; if (!h.root.visible) continue;
-      const wp = h.pos.clone().applyMatrix4(cam.matrixWorld), wq = cq.clone().multiply(h.quat); h.root.position.copy(wp); h.root.quaternion.identity(); h.rig.quaternion.copy(wq);
-      // the forearm: from the wrist to the shoulder, but a wrist only bends so far
-      const back = v(0, 0, 1).applyQuaternion(wq), arm = S.clone().sub(wp).normalize(), ang = back.angleTo(arm), lim = 0.72; if (ang > lim) { const ax = new V().crossVectors(back, arm).normalize(); arm.copy(back).applyAxisAngle(ax, lim + (ang - lim) * 0.35); }
-      const up = v(0, 1, 0).applyQuaternion(wq), x = new V().crossVectors(up, arm).normalize(), aq = _q.setFromRotationMatrix(new M().makeBasis(x, new V().crossVectors(arm, x), arm)); h.arm.quaternion.copy(aq); h.wrist(wq, aq); h.root.traverse((o) => { if (o.isMesh) o.castShadow = !walker?.on; });
+      h.k = Math.min(1, h.k + dt / h.dur); const e = jerk(h.k), tp = T.p.clone().applyMatrix4(inv), tq = cq.clone().invert().multiply(T.q), swing = Math.sin(Math.PI * e) * Math.min(0.03, h.from.p.distanceTo(tp) * 0.12); h.p.lerpVectors(h.from.p, tp, e); h.p.y += swing; h.q.slerpQuaternions(h.from.q, tq, e); h.fingers(dt);
+      const show = !!P && !!id || h.k < 1; if (show !== h.root.visible) h.root.visible = show; if (!show) continue;
+      const wp = h.wp.copy(h.p).applyMatrix4(cam.matrixWorld), wq = h.wq.copy(cq).multiply(h.q); if (!h.still) { wp.y += Math.sin(h.t * 1.7) * 0.0007; if (h.k < 1) this._float(h, wp, wq); }
+      h.root.position.copy(wp); h.root.quaternion.identity(); h.rig.quaternion.copy(wq); this.near = this._around(wp, first ? [first.o] : [], 0.30); const E0 = this.elbow(wp, side, v(), true), E = (h.E ||= E0.clone()).lerp(E0, h.E.distanceTo(E0) > 0.5 ? 1 : 1 - Math.exp(-dt * 13)).clone(), arm = E.sub(wp).normalize(), back = v(0, 0, 1).applyQuaternion(wq), ang = back.angleTo(arm), lim = 1.0; if (ang > lim) { const ax = v().crossVectors(back, arm).normalize(); arm.copy(back).applyAxisAngle(ax, lim + (ang - lim) * 0.25); }
+      const up = v(0, 1, 0).applyQuaternion(wq), x = v().crossVectors(up, arm).normalize(), aq = new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(arm, x), arm)); const el = wp.clone().addScaledVector(arm, 0.268 * U), sh = _a.copy(this.B.at).addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215).addScaledVector(this.B.f, -0.03).sub(el), long = clamp((sh.length() + 0.10) / 0.33, 1, 1.9); sh.normalize(); if (sh.dot(arm) < -0.35) sh.addScaledVector(arm, -0.35 - sh.dot(arm)).normalize(); const x2 = v().crossVectors(v(0, 1, 0).applyQuaternion(aq), sh).normalize(), uq = new Q().setFromRotationMatrix(_m.makeBasis(x2, v().crossVectors(sh, x2), sh)); h.wrist(wq, aq, uq, long); for (const m of h.meshes) m.castShadow = !walker?.on;
     }
   }
-  _wide(o) { const b = this._box(o), s = b.getSize(new V()); return Math.max(s.x, s.z) > 0.15 && s.y < Math.max(s.x, s.z) * 0.6; }
+  /** On the way from one thing to another: over the table, never through it. */
+  _float(h, wp, wq) { let lift = 0; for (const k of [v(0, -0.02, -0.12), v(0, -0.018, -0.05), v(-0.05 * h.side, -0.02, -0.05), v(0, -0.02, 0.02)]) { const w = k.applyQuaternion(wq).add(wp), f = this._floor(w.x, w.z, w.y); if (f != null) lift = Math.max(lift, f + 0.004 - w.y); } wp.y += lift; }
+  /** Reaching for something in the room: out, touch or close, and back. */
+  _reach(h, a) {
+    const side = h.side, S = this.B.at.clone().addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215), dir = a.p.clone().sub(S), far = dir.length(); dir.normalize(); const k = Math.min(1, a.t / a.dur), out = jerk(Math.min(1, k / 0.55)), at = S.clone().addScaledVector(dir, Math.min(far, 0.62) - (1 - out) * 0.12); const z = dir.clone().negate().addScaledVector(UP, 0.12).normalize(), up = UP.clone().addScaledVector(z, -UP.dot(z)).normalize(), x = v().crossVectors(up, z).normalize(), q = new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(z, x), z));
+    const tip = a.kind === 'tip'; q.multiply(_q.setFromEuler(_e.set(0, 0, (tip ? 0.25 : 0.7) * side))); const pose = tip ? mix(POSE.point, POSE.hover, 0.35) : k > 0.5 ? mix(POSE.reach, POSE.closed, 0.45 * smoothstep(k, 0.5, 0.75)) : POSE.reach; let g; if (tip) { this.S.at(pose, 0); g = this.S.j[0][3].clone(); } else g = pinchAt(this.pinch, 0.05).at.clone(); g.x *= side; return { q, p: at.sub(g.applyQuaternion(q)), pose };
+  }
+  _wide(o) { const s = this.shape(o).size; return !!s && Math.max(s.x, s.z) > 0.15 && s.y < Math.max(s.x, s.z) * 0.6; }
   _child(o, p) { for (let q = o; q; q = q.parent) if (q === p) return true; return false; }
 }
+const _nearest = v(), _hitp = v(), _mm = new M(), _one = v(1, 1, 1), _t3 = v(), _t4 = v();
+const _v3 = (a, b, k) => a.clone().lerp(b, k), _v3s = (at, wp) => (wp.lengthSq() && wp.distanceTo(at) < 0.35 ? _t3.copy(wp) : _t3.copy(at));

@@ -204,18 +204,25 @@ async function kneadCycle(s, i) {
   await recenter(s, true);
 }
 
+/** Half the breadth of the dough as it lies now. */
+const halfWidth = (v) => { const g = v.mesh?.geometry; if (!g?.attributes.position) return 0.05; g.computeBoundingBox(); const b = g.boundingBox; return Math.min(0.12, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2) || 0.05; };
+
 async function foldOver(s) {
   const v = s.sheet;
   const info = await v.info();
   const [cx, , cz] = info.centroid;
   const n = dirLocal(v, new THREE.Vector3(0, 0, -1)); n.y = 0; n.normalize();   // the far half comes up and over toward you
   const top = Math.max(0.008, info.top * 0.9);
+  // two hands take the far edge, bring it up and over and press it down
+  const H = s.game.hands, mid = toWorld(v, new THREE.Vector3(cx, top, cz)), R = halfWidth(v) * 0.85; let want = 0.3, th = 0.3;
+  const fold = H?.job((side) => { if (side > 0) th += (want - th) * Math.min(1, H.dt * 11); return { at: new THREE.Vector3(mid.x + side * 0.040, mid.y + Math.sin(th) * R * 0.9 + 0.004, mid.z - Math.cos(th) * R), kind: 'palm', press: 1, dip: 0.15 - Math.sin(th) * 0.35, pose: th < 2.4 ? H.POSE.cradle : undefined }; });
   await v.ops([{ op: 'foldBegin' }], { nomesh: true });
   s.audio.play('cloth', { vol: 0.25, rate: 0.75 });
-  for (const th of [0.55, 1.15, 1.75, 2.35, 2.85, Math.PI]) await v.ops([{ op: 'foldStep', f: [cx, cz], n: [n.x, n.z], top, theta: th }]);
+  for (const th of [0.55, 1.15, 1.75, 2.35, 2.85, Math.PI]) { want = th; await v.ops([{ op: 'foldStep', f: [cx, cz], n: [n.x, n.z], top, theta: th }]); }
   await v.ops([{ op: 'foldEnd' }, { op: 'knead', absorb: 0.45, diffuse: 0.3 }, { op: 'smooth', c: [cx, top, cz], r: 0.09, s: 0.22 }]);
   s.audio.play('knead', { vol: 0.75, rate: 0.85 });
   s.bowl._spawnDust(toWorld(v, new THREE.Vector3(cx, top * 0.6, cz)), 4, 0.05);
+  fold?.();
 }
 
 /** Slide the dough back to the middle of the board (data shift + visual glide), optionally a quarter turn. */
@@ -224,6 +231,9 @@ async function recenter(s, turn) {
   const info = await v.info();
   const dx = SHALF - info.centroid[0], dz = SHALF - info.centroid[2];
   const jobs = [];
+  // turned with a hand on either side; if the pin is still held, the free one does it
+  const H = s.game.hands, pinUp = s.k.p.RollingPin.position.distanceTo(pv.position) < 0.3; let turned = 0; const at = pv.position, rr = Math.min(0.095, halfWidth(v) + 0.012);
+  const stop = turn && H?.job((side) => { if (pinUp && side > 0) return null; const a = (turned - 0.5) * 1.1; return { at: new THREE.Vector3(at.x + side * Math.cos(a) * rr, at.y + (v.top || 0.02) + 0.004, at.z - side * Math.sin(a) * rr), kind: 'palm', press: 1, dip: 0.05, yaw: -0.10 }; });
   if (Math.hypot(dx, dz) > 0.003) {
     await v.ops([{ op: 'shift', d: [dx, 0, dz] }]);
     const g = v.group;
@@ -233,15 +243,16 @@ async function recenter(s, turn) {
   if (turn) {
     const r0 = pv.rotation.y;
     s.audio.play('cloth', { vol: 0.15, rate: 1.3 });
-    jobs.push(tween(0.5, (e) => { pv.rotation.y = r0 + e * Math.PI / 2; }, ease.inOut));
+    jobs.push(tween(0.5, (e) => { pv.rotation.y = r0 + e * Math.PI / 2; turned = e; }, ease.inOut));
   }
-  await Promise.all(jobs);
+  await Promise.all(jobs); stop?.();
 }
 
 /** Pinch off a little dough, dust it with cocoa and squish it brown: the faces. */
 async function faceDough(s) {
   const v = s.sheet, k = s.k;
   const { center } = boardFrame(s);
+  s.game.hands?.use('pinch');
   s.say('Pinch off a little for the faces.', '顔用に少しちぎって');
   const h = s.hint('pinch off a piece', '少しちぎる', () => s.sheetPivot.position.clone().add(new THREE.Vector3(0.07, 0.04, 0.02)), { offset: [20, -30] });
   const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
@@ -313,6 +324,7 @@ async function faceDough(s) {
 
 export async function phaseKnead(s) {
   if (!s.sheet) await turnOut(s);
+  await s.view(s.k.frame(boardFrame(s).center.clone().add(new THREE.Vector3(0, 0.01, 0.01)), { back: 0.36, up: 0.40, fov: 40 }), { duration: 0.9 });
   s.say('Knead. Heel of your hand: push it away, fold it back.', 'こねて。押して、たたむ');
   for (let i = 0; i < 5; i++) await kneadCycle(s, i);
   const v = s.sheet;
@@ -705,6 +717,7 @@ export async function phaseCut(s) {
 }
 
 // ------------------------------------------------------------------ decorate
+const _dir = new THREE.Vector3();
 const TOOLS = {
   face: { en: 'cocoa dough', jp: 'ココア生地', hint: 'click: dots · hold: bigger · drag: lines', hjp: 'クリックで点・長押しで大きく・なぞると線' },
   plain: { en: 'plain dough', jp: 'プレーン生地', hint: 'muzzles and tummies', hjp: '口もとやおなかに' },
@@ -766,7 +779,12 @@ export async function phaseDecorate(s) {
   const plainColor = (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8));
   const cur = { mode: face ? (hh ? 'plain' : 'face') : 'skewer', tool: null };
   let toolHint = null;
+  const H = s.game.hands, skHome = { pos: near(0.02, 0.15), quat: yaw(-6) }, lay = () => { H?.drop(skw); arc(skw, skHome, { dur: 0.45, height: 0.03, squash: 0 }).then(() => k.scene.attach(skw)); };
+  const grab = (t) => { t.off = k.clickable(t.obj, { label: TOOLS[t.mode].en, jp: TOOLS[t.mode].jp, onClick: () => select(t) }); };
   const select = (t) => {
+    if (cur.tool?.mode === 'skewer' && t.mode !== 'skewer') { lay(); grab(cur.tool); }
+    if (t.mode === 'skewer' && cur.tool !== t) { t.off?.(); t.off = null; H?.keep(skw, 'Skewer'); }
+    H?.use(t.mode === 'face' ? 'finger' : 'pinch');
     cur.mode = t.mode;
     if (cur.tool && cur.tool !== t) { const st = k.lifts.get(cur.tool.obj); if (st) st.target = 0; }
     cur.tool = t;
@@ -775,7 +793,7 @@ export async function phaseDecorate(s) {
     const T = TOOLS[t.mode];
     toolHint = s.hint(T.hint, T.hjp, () => t.obj.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { offset: [-60, -36], life: 4.5 });
   };
-  const offs = tools.map((t) => k.clickable(t.obj, { label: TOOLS[t.mode].en, jp: TOOLS[t.mode].jp, onClick: () => select(t) }));
+  tools.forEach(grab);
   if (tools.length) select(tools.find((t) => t.mode === cur.mode) || tools[0]);
   // live preview of the dot size while holding
   const ghost = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), new THREE.MeshBasicMaterial({ color: 0xfff6e4, transparent: true, opacity: 0.35, depthWrite: false }));
@@ -801,7 +819,12 @@ export async function phaseDecorate(s) {
       hold = null; ghost.visible = false;
     }
   });
-  const live = s.game.engine.add(() => {
+  const lean = new THREE.Vector3(-0.50, -0.80, -0.42).normalize(), lq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), lean), tip = new THREE.Vector3(); let had = false;
+  const live = s.game.engine.add((dts) => {
+    if (cur.tool?.mode === 'skewer') {                      // held like a pencil: the point goes where the pointer goes, and lifts off between lines
+      const q = rayHit(s, meshes())?.point || s.input.planeHit(UP, new THREE.Vector3(0, tc.y + 0.012, 0));
+      if (q) { q.y += s.input.down ? 0 : 0.012; if (!had) tip.copy(skw.position).addScaledVector(lean, 0.075); had = true; tip.lerp(q, 1 - Math.exp(-dts * (s.input.down ? 30 : 16))); skw.quaternion.slerp(lq, 1 - Math.exp(-dts * 12)); skw.position.copy(tip).addScaledVector(_dir.set(1, 0, 0).applyQuaternion(skw.quaternion), -0.075); }
+    } else had = false;
     if (!hold || !s.input.down) return;
     const dt = (performance.now() - hold.t0) / 1000;
     const hit = rayHit(s, [hold.cookie.vol.mesh]);
@@ -830,7 +853,7 @@ export async function phaseDecorate(s) {
       if (finished) { poll(); res(); }
     });
   });
-  offs.forEach((f) => f()); ovenOff(); offIn(); live();
+  tools.forEach((t) => t.off?.()); ovenOff(); offIn(); live(); if (cur.tool?.mode === 'skewer') lay();
   toolHint?.remove(); ghost.removeFromParent();
   s.game.engine.focus(1.2, 0.5, 0);
   s.game.profile.stat('decorations', placed);

@@ -26,7 +26,7 @@ function domeOf(c) {
 /** Roll the round piece into a ball, set it down and press it into a dome. */
 async function roll(s, c) {
   c.busy = true;
-  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone();
+  const h = c.holder, y0 = h.position.y, q0 = h.quaternion.clone(), still = s.game.hands?.roll(h, 0.026);
   s.audio.play('knead', { vol: 0.4, rate: 1.5 });
   const lift = tween(0.55, (e) => {
     h.position.y = y0 + Math.sin(e * Math.PI) * 0.03;
@@ -39,7 +39,7 @@ async function roll(s, c) {
   h.position.y = y0; h.quaternion.copy(q0);
   s.audio.play('squeeze', { vol: 0.25, rate: 1.6 });
   await c.vol.ops([{ op: 'press', c: [CHALF, 0, CHALF], r: 0.02, amt: 0.1, floor: 0 }, { op: 'smooth', c: [CHALF, 0.012, CHALF], r: 0.03, s: 0.32 }, { op: 'smooth', c: [CHALF, 0.012, CHALF], r: 0.03, s: 0.2 }]);
-  c.domed = true; c.busy = false;
+  still?.(); c.domed = true; c.busy = false;
 }
 
 /** One pull of the nose: drag dough at p (local) by d (local). */
@@ -54,7 +54,9 @@ async function autoNose(s, c, rng = Math.random) {
   const f = toLocal(c.vol, cam).sub(ctr).setY(0).normalize().applyAxisAngle(UP, (rng() - 0.5) * 0.9);
   const p = ctr.clone().addScaledVector(f, R * 0.78).setY(top * 0.42);
   const step = f.clone().multiplyScalar(0.0011).addScaledVector(UP, 0.00018);
+  const H = s.game.hands, stop = H?.job((side) => side === (H.side < 0 ? -1 : 1) ? { at: toWorld(c.vol, p), kind: 'pinch', w: 0.012 } : null);
   for (let i = 0; i < 6; i++) { await pull(c, p, step); p.add(step); }
+  stop?.();
   c.face = f; c.back = f.clone().negate(); c.nosed = true;
 }
 
