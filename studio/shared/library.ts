@@ -1,0 +1,29 @@
+/** Things made or collected, what their licenses allow, and what each shop asks for. */
+export type Origin = 'own' | 'sketchfab' | 'web' | 'unknown';
+export interface Credit { author: string; license: string; url: string; title?: string }
+export interface Item { file: string; name: string; kind: string; size: number; mtime: number; projectId: string | null; project: string; origin: Origin; credit: Partial<Credit>; tags: string[]; thumb: string; path: string }
+export interface Found { uid: string; name: string; author: string; license: string; faces: number; likes: number; animated: boolean; size: number; thumb: string; url: string; have: boolean }
+export interface Sale { ts: number; amount: number; shop: string; note: string }
+export interface Pack { id: string; projectId: string | null; assets: string[]; title: string; body: string; shop: string; price: string; dir: string; sold: Sale[]; created: number; updated: number }
+/** What a license lets you do, in the words a person would use. */
+export function terms(o: { origin: Origin; credit?: Partial<Credit> }): { use: boolean; credit: boolean; sell: boolean; tone: 'good' | 'warn' | 'bad' | ''; words: string } {
+  const l = (o.credit?.license || '').toLowerCase();
+  if (o.origin === 'own') return { use: true, credit: false, sell: true, tone: 'good', words: 'You made this. Use it and sell it.' };
+  if (/cc0|public domain/.test(l)) return { use: true, credit: false, sell: false, tone: 'good', words: 'Free for anything, no credit needed. Shops still want your own work, so it stays out of sale packs.' };
+  if (/noncommercial|\bnc\b|by-nc/.test(l)) return { use: false, credit: true, sell: false, tone: 'bad', words: 'Not for anything that earns money, and a Roblox game with passes or ads does.' };
+  if (/editorial/.test(l)) return { use: false, credit: true, sell: false, tone: 'bad', words: 'For news and teaching only, not for games.' };
+  if (/sharealike|by-sa/.test(l)) return { use: true, credit: true, sell: false, tone: 'warn', words: 'Usable with credit, but anything you change must be shared under the same license.' };
+  if (/noderiv|by-nd/.test(l)) return { use: true, credit: true, sell: false, tone: 'warn', words: 'Usable with credit, but only exactly as it is.' };
+  if (/attribution|cc.?by|\bby\b/.test(l)) return { use: true, credit: true, sell: false, tone: 'good', words: 'Usable in your game when the maker is credited. The credit is saved for you.' };
+  if (/standard/.test(l)) return { use: true, credit: false, sell: false, tone: 'good', words: 'Usable in your game. It may not be sold on its own.' };
+  return { use: false, credit: true, sell: false, tone: 'warn', words: 'Nobody has said where this came from. Mark it as yours, or find its license.' };
+}
+export interface Store { id: string; name: string; site: string; docs: string; keep: string; pay: string; takes: RegExp; wants: string[]; pictures: { n: number; w: number; h: number }; title: number; steps: string[] }
+/** Taken from each shop's own pages, December 2026. */
+export const STORES: Store[] = [
+  { id: 'roblox', name: 'Roblox Creator Store', site: 'https://create.roblox.com/store', docs: 'https://create.roblox.com/docs/production/creator-store', keep: 'You keep all of it, after tax and card fees', pay: 'US dollars, paid out through Stripe', takes: /\.(rbxmx?|fbx|obj|glb|gltf|luau?)$/i, wants: ['A model or a plugin', 'A seller account with your ID checked', 'Up to five pictures, and a film if you have one'], pictures: { n: 5, w: 1920, h: 1080 }, title: 50, steps: ['Import the model in Roblox Studio and press Save to Roblox.', 'Open it in the Creator Dashboard, under Development Items.', 'Turn on Distribute on Creator Store and set the price.', 'Paste the text and add the pictures from this pack.'] },
+  { id: 'fab', name: 'Fab', site: 'https://www.fab.com', docs: 'https://dev.epicgames.com/documentation/en-us/fab/publisher-get-started-in-fab', keep: 'You keep 88%', pay: 'Monthly, once you have earned $100', takes: /\.(fbx|obj|glb|gltf|blend|usdz?|png|wav)$/i, wants: ['A publisher account', 'Clean names, real scale and working textures', 'Pictures without borders or logos'], pictures: { n: 6, w: 1920, h: 1080 }, title: 60, steps: ['Open the Fab publisher portal and create a listing.', 'Upload the zip as the format it really is.', 'Paste the text, add the pictures and choose the two prices, personal and professional.', 'Send it for review.'] },
+  { id: 'itch', name: 'itch.io', site: 'https://itch.io/game-assets', docs: 'https://itch.io/docs/creators/', keep: 'You choose what share the site gets', pay: 'Straight to you, or collected and paid out', takes: /./, wants: ['One cover picture', 'A page people can skim', 'A zip'], pictures: { n: 5, w: 1260, h: 1000 }, title: 60, steps: ['Create a new project and choose Game assets.', 'Upload the zip and set a minimum price. People may pay more.', 'Add the cover and pictures, then paste the text.'] },
+  { id: 'gumroad', name: 'Gumroad', site: 'https://gumroad.com', docs: 'https://gumroad.com/pricing', keep: 'Costs 10% and 50 cents a sale, or 30% when Gumroad found the buyer', pay: 'To your bank', takes: /./, wants: ['One cover picture', 'A zip'], pictures: { n: 4, w: 1280, h: 720 }, title: 80, steps: ['Make a new digital product.', 'Upload the zip, the cover and the text.', 'Share the link yourself. Your own visitors cost the least.'] },
+];
+export const LICENCE = (who: string, title: string) => `${title}\nCopyright ${new Date().getFullYear()} ${who || 'the maker'}\n\nYou may\n- use these files in any number of your own games, films and pictures, free or paid\n- change them to fit\n\nYou may not\n- sell or give away the files by themselves, changed or not\n- put them in another asset pack or template\n- claim you made the originals\n\nThe files come as they are, without a guarantee.\n`;

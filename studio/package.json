@@ -24,6 +24,7 @@
     "diff": "^10.0.1",
     "highlight.js": "^11.13.0",
     "marked": "^18.4.4",
+    "mediabunny": "^1.66.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",

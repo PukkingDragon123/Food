@@ -1,0 +1,54 @@
+/** What makes the studio's Claude work better than a bare one: it understands hurried typing, knows which references a request is about, brings the craft of the platform with it, and is made to look at its own work. None of this costs a request. */
+import type { DB } from './db'; import type { Board, Ref } from '../shared/types';
+
+const KNOWN = 'about animate animated animation apartment architecture armor asset assets background balance beautiful better blender board boring bright broken browser build building button buttons camera character characters clean cinematic color colors colour combat compare composition continue cool creative create creator custom customization debug delete design detail details detailed develop different download easy economy edit editor effect effects enemy environment error every everything feedback finish fix folder font game generate generic glass good great handmade icon icons idea image images implement impressive improve interactive interface internet inventory kitchen layout level library light lighting like look make mascot material materials memory menu mockup model models modern money moodboard movement music navigate navigation never obby original palette particle particles perfect performance picture pictures pixel place placeholder player players polish polished premium pretty progress progression project quality quest realistic redesign reference references remember remove replace research reward rewards rework roblox scene scenes screen screenshot script scripts search shader shadow shop simple simulator sketch sketchfab smooth sound spatial strange style system template terrain test texture textures theme think timeline trailer tutorial ugly update user vibe video visual warm weapon website window wooden work working works world'.split(' '), BOOK = new Map<string, string[]>();
+const key = (w: string) => w[0] + [...w.slice(1)].sort().join(''); for (const w of KNOWN) for (const k of new Set([key(w), ...[...w].map((_, i) => (i ? key(w.slice(0, i) + w.slice(i + 1)) : key(w)))])) (BOOK.get(k) || BOOK.set(k, []).get(k)!).push(w);
+const have = new Set(KNOWN);
+/** Words typed in a hurry, read as they were meant: letters swapped, dropped or doubled. "betetr scence" also finds "better scene". The person's own words are kept; the readings are only added for searching and choosing. */
+export function mend(text: string) {
+  const add: string[] = []; for (const raw of text.toLowerCase().split(/[^a-z]+/)) { const w = raw; if (w.length < 4 || w.length > 16 || have.has(w)) continue; const keys = [key(w), ...[...w].slice(1).map((_, i) => key(w.slice(0, i + 1) + w.slice(i + 2)))], hit = keys.flatMap((k) => BOOK.get(k) || []).filter((x) => Math.abs(x.length - w.length) < 2).sort((a, b) => far(w, a) - far(w, b))[0]; if (hit && far(w, hit) <= (w.length > 6 ? 3 : 2)) add.push(hit); }
+  return add.length ? `${text} ${[...new Set(add)].join(' ')}` : text;
+}
+function far(a: string, b: string) { const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); } return d[a.length][b.length]; }
+
+/** Is this about how something looks, moves or feels? */
+export const LOOKS = /\b(ui|hud|menu|screen|interface|layout|icons?|buttons?|fonts?|colou?rs?|palette|style|look(s|ing)?|visual|design|redesign|art|models?|mesh|textures?|materials?|light(ing|s)?|shad(er|ow)s?|vfx|particles?|effects?|animat(e|ed|ion|ions)|character|mascot|environment|scenes?|terrain|map|lobby|thumbnail|logo|polish(ed)?|beautiful|pretty|ugly|realistic|premium|vibe|theme|mood|moodboard|references?)\b|หน้าจอ|ดีไซน์|ออกแบบ|สวย|สี|ไอคอน|ฉาก|โมเดล/i;
+const NAMED = /\b(references?|refs?|moodboard|board|wall|collection|like (the|that|my|this) (picture|image|photo|video|screenshot|one))\b/i;
+const STOP = new Set('the and for with this that from have make more like into your what when then them they just use using want need should would could very some also here there about look looks looking good better best thing things game games please add new'.split(' '));
+const words = (s: string) => [...new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)))];
+const LENS: [RegExp, string[]][] = [[/\b(ui|hud|menu|interface|layout|screen|button|icon)/i, ['composition', 'type', 'palette']], [/\b(colou?r|palette|theme|mood)/i, ['palette', 'lighting']], [/\b(light|shad(er|ow)|night|sun)/i, ['lighting', 'palette']], [/\b(texture|material|wood|metal|surface|mesh|model)/i, ['materials', 'lighting']], [/\b(animat|movement|motion|juice|feel)/i, ['motion', 'vfx']], [/\b(vfx|particle|effect)/i, ['vfx', 'motion']], [/\b(character|mascot|npc|enemy|avatar)/i, ['characters', 'materials']], [/\b(environment|scene|map|level|lobby|world|terrain)/i, ['environment', 'lighting']], [/\b(mechanic|loop|combat|system|gameplay)/i, ['mechanics']]];
+
+export interface Pick { ref: Ref; text: string; show: boolean }
+/** The few references a request is about: by its words first, then, for work on looks, by what hangs on this project's boards. */
+export function wall(db: DB, text: string, projectId: string, told: string[], max = 3): Pick[] {
+  const t = mend(text), looks = LOOKS.test(t), named = NAMED.test(t); if (!looks && !named) return []; const w = words(t), rows = db.all<Ref>('select * from refs where projectId=? or projectId is null order by created desc limit 600', projectId); if (!rows.length) return [];
+  const hung = new Map<string, number>(); for (const b of db.all<Board>('select * from boards where projectId=? or projectId is null', projectId)) for (const it of (b.items || []) as any[]) { const k = it.refId || it.ref; if (k) hung.set(k, Math.max(hung.get(k) || 0, b.projectId ? 1 : .5)); }
+  const hits = (s: string, k: number) => { const have = s.toLowerCase(); return w.reduce((n, x) => n + (have.includes(x.length > 5 ? x.replace(/(s|ed|ing)$/, '') : x) ? k : 0), 0); }, seen = new Set(told);
+  const out = rows.map((r, i) => { const by = hits(r.title, 3) + hits((r.tags || []).join(' '), 3) + hits(r.collection || '', 2) + hits(r.notes || '', 1.5) + hits(Object.values(r.studies || {}).map((s: any) => (s?.principles || []).join(' ')).join(' ').slice(0, 4000), .4); return { r, by, s: by + (hung.get(r.id) || 0) * 2 + (r.projectId ? 1 : 0) + (r.notes ? .6 : 0) + (Object.keys(r.studies || {}).length ? .8 : 0) - i * .004 }; })
+    .filter((x) => !seen.has(`ref:${x.r.id}`) && (x.by >= 2.4 || (x.r.projectId || hung.has(x.r.id)) && (named || looks) && x.s >= 1.6)).sort((a, b) => b.s - a.s).slice(0, max);
+  const lens = [...new Set(LENS.filter(([re]) => re.test(t)).flatMap(([, l]) => l))];
+  return out.map(({ r, by }, i) => { const st = r.studies || {}, keys = Object.keys(st).filter((k) => st[k]?.principles?.length), use = [...lens.filter((k) => keys.includes(k)), ...keys.filter((k) => !lens.includes(k))].slice(0, 2); return { ref: r, show: i < 2 && (named || by >= 2.4 || i === 0), text: `- "${r.title}" (${r.kind}${r.collection ? `, in ${r.collection}` : ''}): ${r.file}${r.notes ? `\n  The user's note: ${r.notes.slice(0, 260)}` : ''}${(st.pins as any)?.length ? `\n  They marked: ${(st.pins as any).slice(0, 4).map((p: any) => p.text).join('; ')}` : ''}${r.palette?.length ? `\n  Colors: ${r.palette.slice(0, 6).join(' ')}` : ''}${use.map((k) => `\n  ${k}: ${st[k].principles.slice(0, 3).join(' ')}`).join('')}${r.license ? `\n  License: ${r.license.slice(0, 90)}` : ''}`.slice(0, 1100) }; });
+}
+/** What a person's look at the result would be: running it, testing it, or seeing a picture of it. */
+export const CHECKS = /(screenshot|capture|render|viewport|get_.*(image|view)|play_?test|run_(code|script|mode)|start_stop_play|console_output|playwright|browser_(take|snapshot|navigate)|open_page)/i;
+
+const CARDS: [RegExp, string][] = [
+  [/roblox|rojo|luau/i, `## Craft: Roblox
+- The server decides; the client only asks and shows. Check every argument a RemoteEvent brings, and its rate. Money, items and hits are worked out on the server.
+- DataStores: UpdateAsync inside pcall with retries, a session lock, a version number, a save on leaving and in BindToClose. Never save every change.
+- StreamingEnabled may be on: WaitForChild with a time limit, never assume a part is there. Disconnect what you connect; use CollectionService tags and modules over copied scripts; task.wait, never wait.
+- Interface: one UIScale or constraint system for phone, tablet and console, thumbs reach the corners, 44 px targets, UIStroke and real art over default frames, TweenService with Back or Quint easing, a sound on every press.
+- Feel: hit pause, camera shake under 0.2 s, squash and stretch, particles that die quickly, footsteps by material. Lighting: Future, a tinted ambient, Atmosphere, one strong key. Keep a phone at 60 frames: few unique meshes, reused textures, no per-frame loops over the whole map.`],
+  [/blender|\.blend/i, `## Craft: Blender
+- Real proportions first, from the reference; then the big silhouette, then bevels on every hard edge, then wear. Nothing in the real world has a perfectly sharp edge or one flat colour.
+- Materials: vary roughness more than colour, break up large faces, keep the texel density even. Light with one key, one soft fill and a rim; render, look, correct, render again.
+- For games: applied scale, origin at the foot, clean names, few materials, triangles where they show, a checked export.`],
+  [/web|three|react|vite|phaser|html/i, `## Craft: the web
+- One idea of type, colour and spacing, held everywhere. A clear first thing to look at on every screen; the rest steps back. Real textures and real pictures before gradients, and no row of identical cards.
+- Every control answers within 100 ms: press, hover, focus, wait, fail. Motion eases, carries weight and can be turned off. Works at phone width and by keyboard.
+- Three.js: baked light or one good key, tone mapping, right colour spaces, merged or instanced meshes, compressed textures, no allocation inside the frame loop, everything disposed.`],
+  [/unity|godot|unreal|c#/i, `## Craft: engines
+- Follow the project's own scene layout and naming. Data in assets, not in code. No per-frame searches or allocation; pool what appears often.
+- Feel is made of input buffering, forgiving edges, anticipation, hit pause and sound. Tune by playing, not by reading.`],
+];
+export const craft = (kind: string, langs: string[] = []) => { const s = `${kind} ${langs.join(' ')}`, c = CARDS.filter(([re]) => re.test(s)).slice(0, 2); return c.map(([, t]) => t).join('\n\n'); };

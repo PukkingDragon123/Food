@@ -1,4 +1,4 @@
-import type { Effort, Estimate, Role, Tier, Tokens } from '../shared/types';
+import { mend } from './craft'; import type { Effort, Estimate, Role, Tier, Tokens } from '../shared/types';
 
 /** List prices, US dollars per million tokens (platform.claude.com pricing, December 2026). Cache writes cost 1.25x input for five minutes, 2x for an hour. */
 export interface Price { in: number; out: number; read: number; ctx: number; long?: { over: number; in: number; out: number } }
@@ -28,10 +28,11 @@ export const imageTokens = (w: number, h: number) => Math.ceil(Math.min(w * h, 1
 const HARD: [RegExp, number, string][] = [
   [/\b(architect|architecture|redesign|re-?design the|rewrite|migrat|refactor (the )?(whole|entire|all)|system design|data model|netcode|replicat|matchmaking|anti-?cheat)/i, 3, 'architecture'],
   [/\b(race condition|deadlock|memory leak|desync|intermittent|heisenbug|root cause|still (broken|fails|not working)|crash(es|ing)?|corrupt|exploit)/i, 3, 'difficult debugging'],
-  [/\b(debug|bug|broken|doesn'?t work|not working|error|stack trace|fails?|regression)\b/i, 1.5, 'debugging'],
+  [/\b(debug|bug|glitch|broken|fix (the|this|my|it|that)|(won'?t|can'?t|doesn'?t|does not|will not) (open|work|load|save|move|show|start|run|spawn|play|click|close)|doesn'?t work|not working|error|stack trace|fails?|regression)\b/i, 1.5, 'debugging'],
   [/\b(art direction|creative direction|vision|visual identity|concept|worldbuilding|narrative|story arc|signature mechanic|final (review|quality|polish)|quality review)/i, 2.5, 'creative direction'],
   [/\b(shader|vfx|procedural|physics|rig(ging)?|inverse kinematics|pathfinding|optimi[sz]e|performance|profil(e|ing)|security|economy balance)/i, 1.6, 'specialist work'],
   [/\b(implement|build|create|develop|integrate|add (a|the|support)|complete|finish|continue)\b/i, 1, 'implementation'],
+  [/\b(make|made|redo|rework|improve|upgrade|fix up|remake)\b.{0,60}\b(ui|hud|look|scene|map|lobby|model|mascot|character|animation|vfx|effect|style|design|menu|icon|impressive|premium|realistic|beautiful|cool|better|polish)/i, 1.7, 'work on looks'], [/\b(impressive|premium|polish(ed)?|beautiful|realistic|best quality|high quality|looks? (bad|cheap|generic|ugly)|is ass|trash|stupid)\b/i, 1.1, 'a high bar'],
   [/\b(across|every|whole|entire|all (the )?(files|scripts|systems))\b/i, 0.8, 'wide scope'],
   [/(สถาปัตยกรรม|ออกแบบระบบ|วิเคราะห์|แก้บั๊ก|บัค|ปรับปรุงทั้งหมด|ไม่ทำงาน)/, 2, 'design or debugging'], [/(สร้าง|พัฒนา|ทำต่อ|เพิ่มระบบ)/, 1, 'implementation'],
 ];
@@ -44,15 +45,15 @@ export interface RouteIn { text: string; role: Role; images: number; ctx: number
 
 /** Chooses the cook for the dish: no request is spent on choosing. Caches belong to one model, so a warm long conversation stays where it is unless the work truly outgrows it. */
 export function route(r: RouteIn): Omit<Estimate, 'low' | 'high'> {
-  const reasons: string[] = []; let s = r.role === 'creative' ? 1.6 : 1.2;
-  for (const [re, w, why] of HARD) if (re.test(r.text)) { s += w; reasons.push(why); }
+  const reasons: string[] = [], said = mend(r.text); let s = r.role === 'creative' ? 1.6 : 1.2;
+  for (const [re, w, why] of HARD) if (re.test(said)) { s += w; reasons.push(why); }
   for (const [re, w, why] of EASY) if (re.test(r.text)) { s -= w; reasons.push(why); }
   const n = r.text.length; if (n > 1500) { s += 1.2; reasons.push('long brief'); } else if (n < 60 && !reasons.length) { s -= 0.6; reasons.push('short message'); }
   if (r.images) { s += 0.6; reasons.push('pictures to study'); } if (r.failures > 1) { s += 1.5 * Math.min(2, r.failures - 1); reasons.push('earlier attempts failed'); }
   if (r.policy === 'thrifty') s -= 0.8; if (r.policy === 'finest') s += 1.4;
-  let tier: Tier = r.tier && r.tier !== 'auto' ? r.tier : s < 0.9 ? 'light' : s < 3.6 ? 'standard' : 'strong'; if (r.tier && r.tier !== 'auto') reasons.unshift('set on the task');
+  let tier: Tier = r.tier && r.tier !== 'auto' ? r.tier : s < 0.9 ? 'light' : s < (r.policy === 'thrifty' ? 3.6 : 2.1) ? 'standard' : 'strong'; if (r.tier && r.tier !== 'auto') reasons.unshift('set on the task');
   if (r.role === 'dev' && tier === 'light' && !r.tier && r.ctx > 0) tier = 'standard';                              // mid-build, a small answer still needs to know the building
-  let effort: Effort = s < 0.9 ? 'low' : s < 4.6 ? 'medium' : s < 7 ? 'high' : 'xhigh', model = TIER[tier], switching: string | undefined;
+  let effort: Effort = s < 0.9 ? 'low' : s < (r.policy === 'thrifty' ? 4.6 : 3.2) ? 'medium' : s < 7 ? 'high' : 'xhigh', model = TIER[tier], switching: string | undefined;
   if (r.pick && r.pick !== 'auto') { model = r.pick; tier = tierOf(model); reasons.unshift('your choice'); }
   else if (r.current && r.current !== model && r.ctx > 25000) {
     const rank = { light: 0, standard: 1, strong: 2, finest: 3 }, up = rank[tier] > rank[tierOf(r.current)], move = (r.ctx * priceOf(model).in * 1.25) / 1e6;

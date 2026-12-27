@@ -1,0 +1,46 @@
+"""The studio's icons and project covers: photographs of real, textured models (the Bakery game's own props, and Sketchfab models credited in art/CREDITS_sketchfab.tsv).
+python3 scripts/art/shots.py <folder of fetch.py> icons|covers [name ...] [--out folder]"""
+import sys, os, re; sys.path.insert(0, os.path.dirname(__file__)); from kit import *
+SK, KIND = sys.argv[1:3]; OUT = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else '/tmp/shots'; ONLY = [a for a in sys.argv[3:] if not a.startswith('--') and a != OUT]; os.makedirs(OUT, exist_ok=True)
+scn = lambda: bpy.context.scene
+def load(f, keep=None, drop=None):
+    p = os.path.join(SK, f + '.glb') if os.path.exists(os.path.join(SK, f + '.glb')) and not f.startswith('g:') else os.path.join(GAME, 'decor', f.replace('g:', '') + '.glb')
+    was = set(scn().objects); bpy.ops.import_scene.gltf(filepath=p); bpy.context.view_layer.update(); new = [o for o in scn().objects if o not in was]; ms = [o for o in new if o.type == 'MESH']
+    for o in ms: M = o.matrix_world.copy(); o.parent = None; o.matrix_world = M
+    [bpy.data.objects.remove(o) for o in new if o.type != 'MESH']; bad = [o for o in ms if keep and not re.match(keep, o.name) or drop and re.match(drop, o.name)]; ms = [o for o in ms if o not in bad]; [bpy.data.objects.remove(o) for o in bad]; bpy.context.view_layer.update(); return ms
+def fit(ms, size=1, r=(0, 0, 0), at=(0, 0, 0), by=None):
+    """Turned, scaled to a box of this size, and stood on its spot."""
+    group(ms, (0, 0, 0), (r[0], r[1], 0), 1); group(ms, (0, 0, 0), (0, 0, r[2]), 1); lo, hi = bounds(ms); d = hi - lo; s = size / (d[by] if by is not None else max(d)); group(ms, (at[0] - s * (lo.x + hi.x) / 2, at[1] - s * (lo.y + hi.y) / 2, at[2] - s * lo.z), (0, 0, 0), s); return ms
+def wood(ms, pic='bed_walnut'):
+    m = bpy.data.materials.new(pic); m.use_nodes = True; i = m.node_tree.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(os.path.join(GAME, f'ui/{pic}.webp'), check_existing=True); m.node_tree.links.new(i.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color']); m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = .45; [setattr(q, 'material', m) for o in ms for q in o.material_slots]
+# name: model, turn, how far the camera looks down, parts
+ICON = dict(home=('house', -28, 14), build=('computer', -90 + 24, 14), muse=('bulb', 0, 4), board=('corkboard', 14, 4), library=('books', 25, 14), create=('clapper', 16, 4), shop=('register', 205, 16), assets=('crate', 28, 20), refs=('g:landscape', 16, 4), memory=('catalog', 24, 12), book=('notebook', 0, 0), tools=('toolbox', 26, 20), spending=('calculator', 0, 0), settings=('mixer', 0, 0), goals=('g:darts', 14, 4), level=('daruma', 0, 6), mon=('coin', 0, 0), film=('reel', 18, 2), cut=('scissors', 0, 0), text=('typewriter', 22, 22), music=('g:cassette', 20, 8), mic=('mic', 20, 6), fx=('g:oil_lamp', 0, 6), layers=('g:pillows', 20, 12), camera=('g:camera', 24, 10), playbook=('projector', 28, 10), promote=('megaphone', -26, 8), sell=('coins', 20, 26), basket=('g:basket', 20, 24), chart=('abacus', 16, 8), calendar=('calendar', 20, 14), cube=('g:bust', 18, 6), parcel=('box', 28, 20), chest=('chest', 24, 16), trophy=('trophy', 0, 6), streak=('g:diya', 0, 14), gift=('gift', 28, 18), search=('magnifier', 0, 0), bell=('bell', 24, 12), kimono=('kimono', 14, 4), plant=('g:pachira', 0, 6), lock=('padlock', 0, 0), sticker=('cat', 0, 6), screen=('g:tv', 18, 8), rocket=('rocket', 0, 10), anvil=('anvil', 20, 12))
+TURN = dict(book=(70, 0, 20), spending=(48, 0, 24), settings=(48, 0, 24), mon=(0, 0, 12), cut=(0, 24, 0), search=(66, 0, 0), lock=(72, 0, 14))
+def icon(n):
+    f, rz, down = ICON[n]; fresh(); s = scene(288, 288, 40, True, (.90, .93, 1), .95, 2, look='AgX - Medium High Contrast'); ms = load(f, keep=r'Object_(?!12\b)' if f == 'computer' else None)
+    if f == 'catalog': wood(ms)
+    if f == 'bulb':
+        for o in ms:
+            if o.name.startswith('Sphere_0'): o.data.materials.clear(); o.data.materials.append(mat('ffcf6a', glow=1.5, rough=.2))
+    fit(ms, 1, TURN.get(n, (0, 0, rz))); lo, hi = bounds(ms); c = (lo + hi) / 2; d = hi - lo; a = math.radians(down); w = math.hypot(d.x, d.y * .35); h = d.z * math.cos(a) + d.y * math.sin(a) * .9; k = max(w, h) * 1.09
+    light('AREA', (-1.7, -2.3, 2.6), c, 95, 1.0, (1, .95, .86)); light('AREA', (2.3, -1.2, 1.0), c, 26, 1.4, (.75, .87, 1)); light('AREA', (.8, 2.0, 2.0), c, 70, .8, (1, .86, .64)); dist = 7; camera((c.x, c.y - math.cos(a) * dist, c.z + math.sin(a) * dist), c, 85, k); s.cycles.film_exposure = 1.1; shot(f'{OUT}/{n}.png')
+def curve(c, rough=.9): # a paper sweep behind the subject
+    m = mat(c, rough=rough, coat=0); prof = [(-6, 0), (1.4, 0), (2.0, .12), (2.4, .6), (2.5, 6)]; me = bpy.data.meshes.new('sweep'); me.from_pydata([(x, y, z) for x in (-9, 9) for y, z in prof], [], [(i, i + 1, i + 6, i + 5) for i in range(4)]); o = bpy.data.objects.new('sweep', me); bpy.context.collection.objects.link(o); b = o.modifiers.new('s', 'SUBSURF'); b.levels = b.render_levels = 3; o.data.materials.append(m); [setattr(p, 'use_smooth', True) for p in me.polygons]; return o
+def dark(c, p): w = scn().world.node_tree.nodes['Background']; w.inputs[0].default_value = (*lin(c), 1); w.inputs[1].default_value = p
+def cover(n):
+    fresh(); s = scene(720, 450, 56, False, (.9, .92, 1), .5, 2, look='AgX - High Contrast'); eye, to, lens, f = (0, -5.2, 1.5), (0, 0, .62), 62, 4
+    if n == 'bust': curve('7d8794'); fit(load('g:bust'), 1.65, (0, 0, 24), (.35, 0, 0), 2); fit(load('scissors') if 0 else load('g:drawers') if 0 else load('box') if 0 else load('g:bucket'), .42, (0, 0, 10), (-.95, .35, 0), 2); light('AREA', (-3, -1.5, 3.4), (.3, 0, 1), 420, .7, (1, .93, .82)); light('AREA', (3, .8, 1.6), (.3, 0, .9), 130, 1, (.55, .72, 1)); to = (0, 0, .72)
+    if n == 'chest': curve('2b2a45'); fit(load('chest'), 1.25, (0, 0, 24), (.1, 0, 0), 2); fit(load('coins'), 1.1, (0, 0, 0), (-.85, -.55, 0), 0); fit(load('coins'), .8, (0, 0, 70), (.95, -.6, 0), 0); light('AREA', (-2.4, -2.2, 2.8), (0, 0, .5), 260, .5, (1, .74, .42)); light('AREA', (2.6, 1.2, 2.2), (0, 0, .6), 190, .8, (.42, .50, 1)); dark('6070c0', .12); eye = (0, -5, 1.7)
+    if n == 'forge': curve('3a2a24'); fit(load('anvil'), 1.5, (0, 0, 24), (.05, 0, 0), 2); fit(load('toolbox'), .8, (0, 0, 24), (-1.45, .3, 0), 0); light('AREA', (2.6, -1.0, .8), (0, 0, .8), 300, .5, (1, .42, .14)); light('AREA', (-2.6, -1.4, 3), (0, 0, .8), 170, .8, (.80, .88, 1)); dark('ff9050', .10); to = (0, 0, .74)
+    if n == 'arcade': curve('251c44'); [fit(load('arcade'), h, (0, 0, r), at, 2) for h, r, at in ((1.72, 18, (-.1, 0, 0)), (1.72, 24, (1.12, .5, 0)), (1.72, 8, (-1.32, .5, 0)))]; light('AREA', (-2.6, -2, 2.6), (0, 0, .9), 170, .7, (1, .45, .75)); light('AREA', (2.8, -1.4, 1.4), (0, 0, .9), 190, .7, (.30, .72, 1)); light('POINT', (.05, -1.0, 1.2), (0, 0, 0), 12, c=(.6, .9, 1)); dark('5a4ad0', .22); to = (0, 0, .84)
+    if n == 'forest': curve('b9cfae'); fit(load('forest'), 3.6, (0, 0, 20), (0, .1, 0), 0); light('SUN', (-3, -2.4, 3.4), (0, 0, 0), 3.6, c=(1, .84, .58)); dark('cfe4f2', .75); eye, to, lens = (0, -6.4, 2.5), (0, 0, .62), 70
+    if n == 'city': curve('1d2440'); fit(load('city'), 2.5, (0, 0, 24), (.0, .2, 0), 2); light('AREA', (-3, -2, 3.4), (0, 0, 1.2), 150, .9, (.55, .66, 1)); light('AREA', (2.4, -2.4, 1.0), (0, 0, .8), 130, .7, (1, .55, .26)); dark('4a5ab0', .4); eye, to = (0, -6.2, 1.6), (0, 0, 1.14)
+    if n == 'temple': curve('e8a487'); fit(load('temple'), 2.1, (0, 0, 14), (0, .3, 0), 2); light('SUN', (3.2, -1.6, 1.8), (0, 0, 0), 4.2, c=(1, .66, .38)); dark('ffc9b0', .7); eye, to = (0, -6.2, .9), (0, 0, 1.0)
+    if n == 'space': dark('2a2f6a', .10); fit(load('rocket'), 3.5, (0, 0, 0), (0, 0, -.35)); light('AREA', (-3.6, -2.2, 2.6), (0, 0, .6), 520, .5, (1, .90, .76)); light('AREA', (3, 1.8, .4), (0, 0, .6), 260, .8, (.34, .46, 1)); import random; r = random.Random(3); st = mat('ffffff', glow=6); [ball(r.uniform(-9, 9), 12, r.uniform(-4, 7), r.uniform(.006, .026), st) for _ in range(150)]; eye, to = (0, -6.4, 1.4), (0, 0, .62)
+    if n == 'castle': curve('9fc0dd'); fit(load('castle'), 2.2, (0, 0, 24), (0, .2, 0), 2); light('SUN', (-3, -2.2, 2.6), (0, 0, 0), 4, c=(1, .86, .62)); dark('b8d6f4', .8); eye, to = (0, -6.4, 1.5), (0, 0, 1.0)
+    if n == 'kitchen':
+        curve('c7d0b4'); bpy.data.objects.remove(scn().objects['sweep']) if 0 else None; fit(load('g:cabinet'), 1.0, (0, 0, 0), (0, .3, 0), 2); fit(load('g:kettle'), .52, (0, 0, 200), (-.30, .28, 1.0), 2); fit(load('g:coffee'), .5, (0, 0, 10), (.34, .3, 1.0), 2); fit(load('g:basket'), .5, (0, 0, 0), (1.05, -.1, 0), 2); fit(load('g:plate'), .0001 + .4, (0, 0, 0), (-1.1, -.2, 0), 0); light('AREA', (-2.8, -2, 3), (0, 0, 1), 240, .6, (1, .88, .68)); light('AREA', (2.8, -.8, 1.8), (0, 0, 1), 60, 1, (.8, .9, 1)); eye, to = (0, -5.6, 1.7), (0, 0, .86)
+    camera(eye, to, lens); c = scn().camera.data; c.dof.use_dof = True; c.dof.focus_distance = (Vector(eye) - Vector(to)).length - .25; c.dof.aperture_fstop = 1.1; shot(f'{OUT}/cover_{n}.png')
+for n in ONLY or (ICON if KIND == 'icons' else ['bust', 'chest', 'forge', 'arcade', 'forest', 'city', 'temple', 'space', 'kitchen', 'castle']):
+    try: (icon if KIND == 'icons' else cover)(n)
+    except Exception as e: print('FAILED', n, e)

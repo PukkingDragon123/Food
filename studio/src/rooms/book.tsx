@@ -3,7 +3,7 @@ import { S, call, enter, go, host, newConv, openConv, project, set, toast, use, 
 import type { Checkpoint, Limits, Mode, Project } from '../../shared/types';
 import { MODES, modelName } from './chat';
 import { NoProject } from './bench';
-import { art, dish } from './shop';
+import { art, cover } from './home';
 import { Md, openFile } from '../ui/md';
 import { Field, Find, Ink, Menu, Plate, Quiet, Round, Seal, Seg, Tag, Toggle, Tray, Word, ago, bytes, cx, fileUrl, num, plural, ui, usd, useDebounced } from '../ui/kit';
 import { sound } from '../ui/sound';
@@ -58,7 +58,7 @@ function Rules({ p }: { p: Project }) {
 
 export function BookRoom() {
   const p = use((s) => project(s)), found = use((s) => s.found), [tab, setTab] = useState<string>('about'), [name, setName] = useState<string | null>(null); useEffect(() => { if (typeof found === 'string') { setTab(found); set({ found: null }); } }, [found]); if (!p) return <NoProject />;
-  return <div className="room bookroom"><div className="scrolls"><header className="cover"><button type="button" className="coverart" title="Choose its picture" onClick={() => set({ dialog: { kind: 'art', p } })}>{art(p) ? <img src={art(p)} alt="" /> : <img className="stand" src={ui(dish(p.id))} alt="" />}</button><div>{name === null ? <h1 title="Double-click to rename" onDoubleClick={() => setName(p.name)}>{p.name}</h1> : <Field auto value={name} onChange={setName} onEnter={() => { if (name.trim()) patch({ name: name.trim() }); setName(null); }} />}<p>{[p.kind, p.convs ? plural(p.convs, 'conversation') : '', p.spent ? `${usd(p.spent)} spent` : ''].filter(Boolean).join(', ')}</p><div className="row"><Plate small onClick={() => enter('bench')}>To the workbench</Plate></div></div></header>
+  return <div className="room bookroom"><div className="scrolls"><header className="cover"><button type="button" className="coverart" title="Choose its picture" onClick={() => set({ dialog: { kind: 'art', p } })}>{art(p) ? <img src={art(p)} alt="" /> : <img src={cover(p)} alt="" />}</button><div>{name === null ? <h1 title="Double-click to rename" onDoubleClick={() => setName(p.name)}>{p.name}</h1> : <Field auto value={name} onChange={setName} onEnter={() => { if (name.trim()) patch({ name: name.trim() }); setName(null); }} />}<p>{[p.kind, p.convs ? plural(p.convs, 'conversation') : '', p.spent ? `${usd(p.spent)} spent` : ''].filter(Boolean).join(', ')}</p><div className="row"><Plate small onClick={() => enter('bench')}>To the workbench</Plate></div></div></header>
     <Seg className="tabs" value={tab} onChange={setTab} options={[{ id: 'about', label: 'About' }, { id: 'time', label: 'Timeline' }, { id: 'assets', label: 'Assets' }, { id: 'report', label: 'Report' }, { id: 'rules', label: 'House rules' }]} />
     {tab === 'about' ? <Overview p={p} /> : tab === 'time' ? <Timeline p={p} /> : tab === 'assets' ? <Assets p={p} /> : tab === 'report' ? <Report p={p} /> : <Rules p={p} />}</div></div>;
 }

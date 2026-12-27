@@ -2,7 +2,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 /** The open internet, as the agents may use it. Everything here can be switched off in Settings, Safety. */
 export interface Page { url: string; title: string; text: string; links: { text: string; url: string }[]; picture?: string; mime?: string }
 export interface Browser { page(a: { url: string; look?: boolean; scroll?: number }): Promise<Page>; shot(a: { url: string }): Promise<{ path: string; title: string; url: string; w: number; h: number }> }
-export const DOWNLOAD = 'mcp__studio__download', WEB = /^(WebSearch|WebFetch|mcp__studio__(open_page|pin_reference|download))$/;
+export const DOWNLOAD = 'mcp__studio__download', WEB = /^(WebSearch|WebFetch|mcp__studio__(open_page|pin_reference|download|find_model|add_model))$/;
 
 /** Where an address leads: the public web, this computer (your own dev server), or something private on the home network. */
 export function place(u: string): 'web' | 'here' | 'home' | 'bad' {

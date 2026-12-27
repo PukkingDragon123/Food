@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { S, call, go, set, toast, use, useLoad } from '../store';
 import type { McpServer } from '../../shared/types';
-import { Field, Find, Ink, Menu, Plate, Quiet, Round, Seg, Tag, Toggle, Tray, Word, ago, cx, num, plural, ui } from '../ui/kit';
+import { Field, Find, Ink, Menu, Plate, Quiet, Round, Seg, Tag, Toggle, Tray, Word, ago, cx, num, plural, ui, pic as icon } from '../ui/kit';
+import { Pose } from '../ui/him';
 import { sound } from '../ui/sound';
 
 const STATE: Record<string, string> = { unknown: 'Not tried yet', checking: 'Knocking', connected: 'Answers', failed: 'Does not answer', 'needs-auth': 'Needs a sign-in', off: 'Switched off' };
-const PIC: [RegExp, string][] = [[/blender/i, 'i_d_elephant'], [/roblox/i, 'i_d_home'], [/browser|playwright|chrome|puppeteer/i, 'i_d_tv'], [/file/i, 'i_d_drawers'], [/git/i, 'i_d_bookcase'], [/search|web|fetch/i, 'i_d_books'], [/term|shell|command/i, 'i_d_console'], [/image|photo|figma|draw/i, 'i_d_camera'], [/music|sound|audio/i, 'i_d_boombox']], pic = (n: string) => ui(PIC.find(([r]) => r.test(n))?.[1] || 'i_d_box'), nice = (n: string) => n.replace(/_/g, ' ');
+const PIC: [RegExp, string][] = [[/blender/i, 'cube'], [/roblox/i, 'parcel'], [/browser|playwright|chrome|puppeteer/i, 'screen'], [/file/i, 'library'], [/git/i, 'layers'], [/search|web|fetch/i, 'search'], [/term|shell|command/i, 'build'], [/image|photo|figma|draw/i, 'camera'], [/music|sound|audio/i, 'music']], pic = (n: string) => icon(PIC.find(([r]) => r.test(n))?.[1] || 'tools'), nice = (n: string) => n.replace(/_/g, ' ');
 
 export function ToolsRoom() {
   const [got, reload] = useLoad<{ servers: McpServer[]; presets: any[] }>(() => call('mcp'), [], ['mcp']), [sel, setSel] = useState(''), [form, setForm] = useState<any>(null), list = got?.servers || [], cur = list.find((s) => s.id === sel) || list[0], missing = (got?.presets || []).filter((p) => !list.some((s) => s.name.toLowerCase().replace(/[^a-z]/g, '').includes(p.name.toLowerCase().replace(/[^a-z]/g, '')) || JSON.stringify(s.config).includes(p.config.args.at(-1)))), [busy, setBusy] = useState('');
@@ -15,7 +16,7 @@ export function ToolsRoom() {
       {list.map((s) => <button type="button" key={s.id} className={cx('shelf server', s.status, cur?.id === s.id && 'on')} onClick={() => { sound('drawer'); setSel(s.id); }}><img src={pic(s.name)} alt="" /><span><b>{nice(s.name)}</b><small>{busy === s.id || busy === 'all' && s.enabled ? 'Knocking' : STATE[s.status]}{s.status === 'connected' && `, ${plural(s.tools.length, 'tool')}`}</small></span><i className="lamp" /></button>)}
       {missing.length > 0 && <h4>Ready to add</h4>}{missing.map((p) => <button type="button" key={p.name} className="shelf preset" title={p.about} onClick={() => setForm({ name: p.name, config: p.config, about: p.about })}><img src={ui(p.icon)} alt="" /><span><b>{nice(p.name)}</b></span><Ink n="plus" s={14} /></button>)}
       <Tag icon="plus" onClick={() => setForm({ name: '', config: { command: '', args: [] } })}>Another server</Tag></aside>
-    <section className="toolmain">{!cur ? <div className="blank"><img src={ui('i_d_box')} alt="" /><h2>No tools yet</h2><p>Reading and editing files, commands and web search are built in. Servers add more: Blender, Roblox Studio, a browser. Pick one on the left.</p></div> : <Server key={cur.id} s={cur} busy={busy === cur.id} check={() => check(cur)} edit={() => setForm({ id: cur.id, name: cur.name, config: cur.config, projectPath: cur.projectPath, secrets: cur.secrets, foreign: !cur.editable })} reload={reload} />}</section>
+    <section className="toolmain">{!cur ? <div className="blank"><Pose n="carry" /><h2>No tools yet</h2><p>Reading and editing files, commands and web search are built in. Servers add more: Blender, Roblox Studio, a browser. Pick one on the left.</p></div> : <Server key={cur.id} s={cur} busy={busy === cur.id} check={() => check(cur)} edit={() => setForm({ id: cur.id, name: cur.name, config: cur.config, projectPath: cur.projectPath, secrets: cur.secrets, foreign: !cur.editable })} reload={reload} />}</section>
     {form && <ServerTray f={form} close={(id?: string) => { setForm(null); reload(); if (id) { setSel(id); setTimeout(() => { setBusy(id); call('mcp.check', { id }).catch((e) => toast('bad', e.message)).finally(() => { setBusy(''); reload(); }); }, 50); } }} />}</div>;
 }
 function Server({ s, busy, check, edit, reload }: { s: McpServer; busy: boolean; check: () => void; edit: () => void; reload: () => void }) {

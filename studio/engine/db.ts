@@ -46,9 +46,16 @@ create table cloud(id text primary key, name text, about text default '', docs t
 `, /* 3: every session the studio ever held, so that its own work is never offered as work from elsewhere */ `
 create table own(ext text primary key);
 insert or ignore into own select sdk from convs where sdk is not null and sdk!='';
+`, /* 4: the shop's play money, the asset library, packs for sale, and videos */ `
+create table mon(id integer primary key, ts integer, key text unique, kind text, amount integer, projectId text default '', note text default '');
+create index mon_k on mon(kind, ts);
+create table assets(id text primary key, projectId text, kind text, title text, file text, thumb text default '', origin text default 'own', credit text default '{}', tags text default '[]', info text default '{}', created integer, updated integer);
+create index assets_f on assets(file);
+create table packs(id text primary key, projectId text, assets text default '[]', title text, body text default '', shop text default '', price text default '', dir text default '', sold text default '{}', created integer, updated integer);
+create table videos(id text primary key, projectId text, title text, doc text default '{}', thumb text default '', len real default 0, exported text default '', created integer, updated integer);
 `];
 
-const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used']);
+const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold']);
 const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled']);
 export const id = () => randomUUID();
 export const now = () => Date.now();

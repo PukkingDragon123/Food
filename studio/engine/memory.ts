@@ -1,4 +1,4 @@
-import { DB, id, now, ftsWords, isLatin } from './db';
+import { mend } from './craft'; import { DB, id, now, ftsWords, isLatin } from './db';
 import type { MemCat, Memory } from '../shared/types';
 import { tokensOf } from './models';
 
@@ -11,6 +11,8 @@ export function alike(a: string, b: string) { const x = grams(a), y = grams(b); 
 const TELLS: [RegExp, MemCat, 'confirmed' | 'inferred', number][] = [
   [/\b(from now on|remember (that|this|to)|always|never(?! mind)|every time|don'?t ever|must (always|never)|do not ever)\b/i, 'personal', 'confirmed', 0.9],
   [/\b(i (really |strongly )?(prefer|like|love|want|hate|dislike)|i don'?t (like|want)|my (favou?rite|style|taste))\b/i, 'personal', 'inferred', 0.7],
+  [/\b(old(er)? (one|ui|look|version|style|stuff|model|scene)s?\b.{0,30}\b(better|good|back)|bring back|go back to|use (the|my|our)? ?old|(new|this) (one|look|ui|style|version)s?\b.{0,24}\bworse)\b/i, 'artistic', 'inferred', 0.74],
+  [/\b((is|are|was|look(s|ed)?|so|straight|such|kinda|pretty|really)\s+(ass|trash|garbage|shit|mid|awful|terrible|horrible|disgusting|ugly|lazy|stupid|generic)|sucks?|never (this|that|again)|worst)\b/i, 'rejected', 'inferred', 0.72],
   [/\b(reject(ed)?|scrap(ped)?|we (decided|are) not|i (decided|chose) (not|against)|drop the idea|instead of|not (good|right|what i)|too (generic|plain|boring|bright|dark|slow|cartoony)|looks? (cheap|generic|lazy|ugly|bad))\b/i, 'rejected', 'inferred', 0.65],
   [/\b(art style|colou?r palette|palette|lighting|texture|material|silhouette|typography|composition|mood|aesthetic|visual (style|identity)|look and feel)\b/i, 'artistic', 'inferred', 0.55],
   [/\b(the (game|core|main) (loop|idea|concept|mechanic)|players? (can|will|should|must)|the (story|world|lore|setting)|game ?play)\b/i, 'project', 'inferred', 0.55],
@@ -23,7 +25,7 @@ export function listen(text: string): { text: string; category: MemCat; status: 
   const out: ReturnType<typeof listen> = []; if (text.length > 24000) text = text.slice(0, 24000); text = text.replace(/```[\s\S]*?```/g, ' ');
   for (const raw of text.split(/(?<=[.!?。])\s+|\n+/)) {
     const s = raw.replace(/^[\s*•\-–\d.)]+/, '').trim(); if (s.length < 14 || s.length > 420 || JUNK.test(s) || /\?$/.test(s)) continue;
-    for (const [re, category, status, confidence] of TELLS) if (re.test(s)) { out.push({ text: s, category, status, confidence }); break; }
+    const read = mend(s); for (const [re, category, status, confidence] of TELLS) if (re.test(read)) { out.push({ text: s, category, status, confidence }); break; }
   }
   return out;
 }
@@ -88,9 +90,9 @@ export class MemoryStore {
     const rows = this.db.all<Memory>("select * from memories where status!='disabled' and (projectId is null or projectId=?) and (status='confirmed' or confidence>=0.72) and category in ('personal','artistic','project','rejected','objective') order by status='confirmed' desc, projectId is not null desc, confidence desc, uses desc, updated desc limit 120", projectId), out: Memory[] = []; let n = 0;
     for (const m of rows) { const c = tokensOf(m.text) + 6; if (n + c > budget) continue; n += c; out.push(m); } return out;
   }
-  hear(text: string, src: { projectId: string | null; kind: string; ref: string; label: string; ts?: number }) {
+  hear(text: string, src: { projectId: string | null; kind: string; ref: string; label: string; ts?: number }, about = '') {
     let fresh = 0; const got: Memory[] = [];
-    for (const l of listen(text)) { const r = this.add({ ...l, projectId: l.category === 'personal' ? null : src.projectId, sourceKind: src.kind, sourceRef: src.ref, sourceLabel: src.label, quote: l.text, created: src.ts }); if (r.fresh) { fresh++; got.push(r.memory); } }
+    for (const l of listen(text)) { const r = this.add({ ...l, ...(about && (l.category === 'rejected' || l.category === 'artistic') ? { detail: `Said about: ${about}` } : {}), projectId: l.category === 'personal' ? null : src.projectId, sourceKind: src.kind, sourceRef: src.ref, sourceLabel: src.label, quote: l.text, created: src.ts }); if (r.fresh) { fresh++; got.push(r.memory); } }
     return { fresh, got };
   }
 }
