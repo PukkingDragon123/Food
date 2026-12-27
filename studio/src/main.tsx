@@ -1,4 +1,4 @@
-import { finish, say } from './ui/ink'; import { laid } from './ui/parcel'; import { Component, useEffect, useMemo, type ReactNode } from 'react';
+import { finish, say } from './ui/ink'; import { laid } from './ui/curtain'; import { Component, useEffect, useMemo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import './look.css';

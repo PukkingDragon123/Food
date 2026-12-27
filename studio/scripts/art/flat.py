@@ -137,6 +137,11 @@ for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
             try: me.attributes.remove(a)
             except Exception: pass
     names = ['build', 'muse', 'board', 'library', 'create', 'shop', 'tools']; k = STA.get(o.name); at = me.attributes.new('_STA', 'FLOAT', 'POINT'); at.data.foreach_set('value', np.full(len(me.vertices), (names.index(k) + 1) if k else 0, np.float32))
+if '--verts' in sys.argv:  # which point belongs to which object, for things.py
+    C.view_layer.update(); nm, vs, li = [], [], []
+    for o in objs():
+        v = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', v); M = np.array(o.matrix_world); w = v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; li.append(np.full(len(w), len(nm), np.int32)); nm.append(o.name); vs.append(w)
+    np.savez(arg('--verts', 'verts.npz'), v=np.concatenate(vs), l=np.concatenate(li), n=np.array(nm)); print('verts', len(nm), sum(map(len, vs))); sys.exit()
 bpy.ops.object.select_all(action='DESELECT'); [setattr(o, 'data', o.data.copy()) for o in objs() if o.data.users > 1]
 def merge(ms, name): bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in ms]; bpy.context.view_layer.objects.active = ms[0]; bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM'); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.ops.object.join(); bpy.context.object.name = name; return bpy.context.object
 glass = merge([o for o in objs() if o.get('glass')], 'glass'); glass.hide_render = '--nobake' not in sys.argv; ms = [o for o in objs() if o != glass]; bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in ms]; bpy.context.view_layer.objects.active = ms[0]; bpy.ops.object.parent_clear(type='CLEAR_KEEP_TRANSFORM'); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True); bpy.ops.object.join(); room = bpy.context.object; room.name = 'room'

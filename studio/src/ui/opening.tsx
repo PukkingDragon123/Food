@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'; import '../opening.css';
 import { S, call, go, host, openConv, openProject, prepare, seat, set, setSettings, toast, use, useLoad } from '../store';
 import { biscuits, tight, type Allowed, type Starter, type Whole } from '../../shared/allowance'; import type { Project } from '../../shared/types';
-import { clock, emblem, pay } from './accounts'; import { art, cover } from '../rooms/home'; import { Plate, Quiet, ago, cx, plural, ui, usd } from './kit'; import { Pose } from './him'; import { sound } from './sound'; import { liftCurtain } from './parcel';
+import { clock, emblem, pay } from './accounts'; import { art, cover } from '../rooms/home'; import { Plate, Quiet, ago, cx, plural, ui, usd } from './kit'; import { Pose } from './him'; import { sound } from './sound'; import { liftCurtain } from './curtain';
 
 /** Asked before anything is drawn, so the curtain is there from the first moment and not a moment later. */
 const first: Promise<{ opening: boolean; first: boolean; byLogin: boolean }> = host('start').catch(() => ({ opening: false, first: false, byLogin: false }));

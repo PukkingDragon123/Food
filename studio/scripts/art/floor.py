@@ -1,6 +1,6 @@
-"""Measures where the small helpers can run in the flat, and which tops they can sit on. python3 scripts/art/floor.py <room.glb before pressing> [--list] -> src/three/floor.json"""
+"""An older check of the free floor: prints a map with --list. The studio itself now works the floor out from shared/flat.json (see things.py). python3 scripts/art/floor.py <room.glb before pressing> --list, or --out file.json"""
 import bpy, sys, os, json; from mathutils import Vector
-A = sys.argv[1:]; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/three/floor.json'); bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=A[0]); sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get()
+A = sys.argv[1:]; OUT = A[A.index('--out') + 1] if '--out' in A else os.devnull; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=A[0]); sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get()
 X0, Z0, C, NX, NZ = -3.44, -1.36, .08, 86, 40
 def top(x, z, y):  # three's x, y, z are Blender's x, z, -y
     ok, p, n, *_ = sc.ray_cast(dg, Vector((x, -z, y)), Vector((0, 0, -1))); return (p.z, n.z) if ok else (None, 0)
