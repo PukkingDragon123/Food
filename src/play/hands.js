@@ -72,13 +72,18 @@ export class Hands {
     // the underside of the hand, felt out once: where the palm really is
     const hm = g.scene.getObjectByName('HD_Hand'), pos = hm.geometry.attributes.position, under = (x, z, r = 0.006) => { let y = 0; for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - x) < r && Math.abs(pos.getZ(i) - z) < r) y = Math.min(y, pos.getY(i)); return v(x, y, z); };
     this.palm = [[0, -0.034], [0.020, -0.044], [-0.016, -0.046], [0.002, -0.058], [0.022, -0.060], [-0.018, -0.062], [0.018, -0.022], [-0.026, -0.030]].map(([x, z]) => under(x * U, z * U)); this.palmY = this.palm[3].y; this.low = Math.min(...this.palm.map((p) => p.y));
-    this.game.engine.late.add((dt) => { try { this.update(dt); } catch (e) { if (!this.told) { this.told = true; console.error('hands', e); } } }); moving.on = (o, dur) => this.follow(o, dur); return this;
+    this.game.engine.late.add((dt) => { try { this.update(dt); } catch (e) { if (!this.told) { this.told = true; console.error('hands', e); } } }); moving.on = (o, dur) => this.follow(o, dur); moving.swing = (n) => this.swing(n); return this;
   }
 
   // ---------------------------------------------------------------- asked for by the room and the close-ups
   touch(p, { dur = 0.46 } = {}) { this._act('tip', p, dur); }
   take(p, { dur = 0.50 } = {}) { this._act('grab', p, dur); }
   _act(kind, p, dur) { if (p) this.acts = [{ kind, p: p.clone(), t: 0, dur, id: `act${(this.n = (this.n || 0) + 1)}` }]; }
+  /** A door opens or shuts: the hand that touched it goes along with the spot it touched. */
+  swing(node) {
+    const c = this.game.input.clicked, at = (this.grips ||= new Map()), mine = c && performance.now() - c.t < 1500 && c.hit?.point && this._child(c.hit.object, node); if (mine) { node.updateWorldMatrix(true, false); at.set(node, { l: node.worldToLocal(c.hit.point.clone()) }); }
+    if (at.has(node)) this.acts = [{ kind: 'swing', node, l: at.get(node).l, p: node.localToWorld(at.get(node).l.clone()), t: 0, dur: 0.85, id: `act${(this.n = (this.n || 0) + 1)}` }];
+  }
   /** Something is on its way somewhere: a hand goes with it. */
   follow(o, dur = 0.6) { if (o?.isObject3D) { const h = this.heat.get(o); this.heat.set(o, { ...h, t: h?.kept ? Infinity : Math.max(0.12, dur), arc: true, at: this.time }); } }
   /** Something the player really has hold of, however still it is, until it is dropped (or gone). as: how, a name in HOLD. */
@@ -269,7 +274,16 @@ export class Hands {
     const { game } = this, ray = game.input.rayFromPointer(), rc = this.rc ||= new THREE.Raycaster(); let best = null; rc.ray.copy(ray); rc.far = 1.15;
     for (const [x0, x1, z0, z1, h] of FLAT) { const t = (h - ray.origin.y) / ray.direction.y; if (t > 0 && t < 1.15) { const x = ray.origin.x + ray.direction.x * t, z = ray.origin.z + ray.direction.z * t; if (x > x0 && x < x1 && z > z0 && z < z1 && (!best || t < best.t)) best = { t, p: v(x, h, z), n: UP }; } }
     const list = this._loose().filter(([, o]) => o.visible && o.parent && o.getWorldPosition(_a).distanceTo(ray.origin) < 1.6).map(([, o]) => o); for (const h of rc.intersectObjects(list, true)) { const m = h.object.material; if (!h.object.isMesh || !m || m.visible === false || (m.transparent && m.opacity < 0.35) || h.object.userData.fx) continue; let vis = true; for (let q = h.object; q; q = q.parent) if (!q.visible) vis = false; if (!vis) continue; if (!best || h.distance < best.t) best = { t: h.distance, p: h.point.clone(), n: h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : UP, o: h.object }; break; }
+    const hv = input_(game), n = hv?.face ? hv.face.normal.clone().transformDirection(hv.object.matrixWorld) : null; if (hv && (!best || hv.distance < best.t + 0.02) && (!n || Math.abs(n.y) < 0.75)) best = { t: hv.distance, p: hv.point.clone(), n: n && n.dot(ray.direction) < 0 ? n : ray.direction.clone().negate(), o: hv.object, front: true };
     return best;
+  }
+  /** Fingers towards something in front of you: a door, a dial, a drawer. */
+  _toward(p, side, roll) { const S = this.B.at.clone().addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215), z = p.clone().sub(S).normalize().negate().addScaledVector(UP, 0.10).normalize(), up = UP.clone().addScaledVector(z, -UP.dot(z)).normalize(), x = v().crossVectors(up, z).normalize(); return new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(z, x), z)).multiply(_q.setFromEuler(_e.set(0, 0, roll * side))); }
+  /** Nothing to lean on and nothing to do: hands held loosely at the bottom of the view, swinging a little as you walk. */
+  _ready(hand, hit) {
+    const cam = this.B.cam, side = hand.side, w = this.game.walker, on = w?.on, D = on ? 0.34 : 0.36, th = Math.tan(cam.fov * Math.PI / 360) * D, ph = on ? w.stride * Math.PI + (side > 0 ? 0 : Math.PI) : 0, b = on ? w.bob : 0;
+    const l = v(side * Math.min(on ? 0.205 : 0.185, th * cam.aspect * (on ? 0.62 : 0.60)), -th * (on ? 1.02 : 0.96) + Math.abs(Math.cos(ph)) * 0.006 * b, -D - Math.sin(ph) * 0.030 * b), up = hand.lift = damp(hand.lift || 0, on && side > 0 && hit ? 1 : 0, 7, this.dt); l.y += up * 0.030; l.z -= up * 0.045; l.x -= up * 0.030;
+    const q = cam.getWorldQuaternion(new Q()).multiply(_q.setFromEuler(_e.set(0.26 + up * 0.10 + Math.sin(ph) * 0.05 * b, 0.30 * side, (0.42 + up * 0.15) * side))); return { p: l.applyMatrix4(cam.matrixWorld), q, pose: mix(mix(POSE.relaxed, POSE.closed, 0.10), POSE.reach, up), ready: true };
   }
   /** Palm down, fingers away from the elbow, tipped forward by dip. */
   _down(p, side, dip = 0.3, yaw = 0, ahead = 0) {
@@ -281,6 +295,10 @@ export class Hands {
     if (J) {
       const a = J.at; if (mood === 'pinch') { const g = pinchAt(this.pinch, J.w ?? 0.012); at = a; q = this._down(a, side, J.dip ?? 0.6, (J.yaw ?? 0.1) * side); pose = g.pose; spot = g.at.clone(); spot.x *= side; }
       else { at = a; q = this._down(a, side, J.dip ?? (mood === 'cup' ? 0.10 : 0.18), (J.yaw ?? (mood === 'cup' ? 0.30 : 0)) * side, mood === 'cup' ? 0 : 0.6); pose = J.pose || (mood === 'cup' ? mix(POSE.relaxed, POSE.closed, 0.12) : POSE.press); spot = v(0.002 * side, this.palmY, -0.046 * U); }
+    } else if (hit.front) {
+      const act = input.active, dial = act?.onDrag && act.obj; if (dial) { const c = dial.getWorldPosition(v()).addScaledVector(hit.n, 0.012), g = pinchAt(this.pinch, 0.026); at = c; q = this._toward(c, side, 0.55 + 0.75 * Math.sin(dial.rotation.z)); pose = g.pose; spot = g.at.clone(); spot.x *= side; }
+      else { at = hit.p.clone().addScaledVector(hit.n, 0.004 + 0.022 * (1 - F.press)); q = this._toward(at, side, 0.45); pose = mix(POSE.reach, POSE.point, 0.25 + 0.2 * F.press); this.S.at(pose, 0); spot = this.S.pad(0, v()).lerp(this.S.j[0][3], 0.6); spot.x *= side; }
+      return { p: at.clone().sub(spot.applyQuaternion(q)), q, pose, soft: true };
     } else if (mood === 'pinch') {
       const g = pinchAt(this.pinch, 0.030 - 0.020 * F.press); at = hit.p.clone().addScaledVector(hit.n, 0.003).addScaledVector(UP, 0.018 * (1 - F.press)); q = this._down(at, side, 0.60 + 0.08 * F.press, 0.10 * side); pose = g.pose; spot = g.at.clone(); spot.x *= side;
     } else if (mood === 'palm' || mood === 'cup') {
@@ -314,7 +332,7 @@ export class Hands {
   // ---------------------------------------------------------------- every frame
   update(dt) {
     if (!this.pair) return; const { game } = this, { engine: { camera: cam }, walker, input } = game; this.time += dt; { const ph = game.session?.phase, w = this.wish?.phase === ph ? this.wish : null, m = MOOD[ph]; if (ph !== this._ph) { this._ph = ph; if (!w) this.wish = null; } this.mood = w ? w.kind : m?.[0] || null; this.both = w ? w.both : !!m?.[1]; } this.dt = dt; cam.updateMatrixWorld(); this._body(cam); const [R, L] = this.pair, ses = game.session, table = !walker?.on && ses?.phase && this.mood !== 'off' && !document.querySelector('.board, .shop.on, .viewfinder');
-    const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool && !first?.kept ? this._under() : null; this.look = null;
+    const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool && !first?.kept ? this._under() : null, live = !this.off && this.mood !== 'off' && !!ses && !document.querySelector('.board, .shop.on, .viewfinder') && (walker?.on ? !walker.still : table); this.look = null;
     if (first) { const c = input.locked ? null : this._under(); if (HOLD[first.name]?.tool === 3 && c) this.look = c.p; }
     const lead = first && (HOLD[first.name]?.left ? L : R), Hf = first && (HOLD[first.name] || {}); this.lead = first || null; if (first) { plan.set(lead, { it: first }); if (Hf.two || Hf.ends || Hf.helper || Hf.halves || (!Hf.bar && !Hf.pen && !Hf.left && this._wide(first.o))) plan.set(lead === R ? L : R, { it: first, other: true }); }
     const spare = first ? (lead === R ? L : R) : null, next = spare && !plan.has(spare) && things.find((t) => t !== first && !this._child(t.o, first.o) && !this._wide(t.o) && t.tool < 3); if (next) plan.set(spare, { it: next });
@@ -327,6 +345,9 @@ export class Hands {
 
     if (table && this._job) for (const h of this.pair) { const J = this._job(h.side); if (J) plan.set(h, { free: { job: J, p: J.at, n: UP } }); }
 
+    if (live) for (const h of this.pair) if (!plan.has(h)) plan.set(h, { ready: true });
+    const aim = walker?.on && input.hovered;
+
     for (const h of this.pair) {
       const P = plan.get(h), side = h.side; let T = null, id = null, dur = 0.34; h.still = false;
       if (P?.act) { T = this._reach(h, P.act); id = P.act.id; dur = 0.16; }
@@ -334,7 +355,7 @@ export class Hands {
         const { o, name } = P.it, key = o.uuid + name + (P.other ? 'b' : ''); if (h.grip?.key !== key) { h.grip = this._plan(h, P.it, P.other); h.grip.key = key; h.fit = 0; }
         T = this._held(h, h.grip, dt); id = key; dur = h.root.visible ? 0.24 : 0.20; h.still = true; h.want = this._fingers(h, T, h.grip, dt); if (h.k < 0.55) h.want = mix(h.want, POSE.reach, 1 - h.k / 0.55);                            // open on the way, close on arrival
       } else if (P?.free) { T = this._freeHand(h, dt, P.free); id = 'free'; dur = 0.26; h.want = T.pose; h.grip = null; }
-      else if (P?.rest) { T = this._rest(h); id = 'rest'; dur = 0.42; h.grip = null; if (T) h.want = this._fingers(h, T, null, dt); }
+      else if (P?.rest || P?.ready) { T = P.rest ? this._rest(h) : null; id = 'rest'; dur = 0.42; h.grip = null; if (T) h.want = this._fingers(h, T, null, dt); else { T = this._ready(h, aim); id = 'ready'; dur = 0.45; h.want = T.pose; } }
       if (T && P.act) h.want = T.pose;
       const inv = _m.copy(cam.matrixWorld).invert().clone(), cq = cam.getWorldQuaternion(new Q());
       if (!T) { h.go(null, 0.34); h.grip = null; T = { p: v(0.26 * side, -0.52, -0.16).applyMatrix4(cam.matrixWorld), q: cq.clone().multiply(_q.setFromEuler(_e.set(0.5, 0.25 * side, 0))) }; h.want = POSE.relaxed; } else h.go(id, dur);
@@ -352,11 +373,14 @@ export class Hands {
   _float(h, wp, wq) { let lift = 0; for (const k of [v(0, -0.02, -0.12), v(0, -0.018, -0.05), v(-0.05 * h.side, -0.02, -0.05), v(0, -0.02, 0.02)]) { const w = k.applyQuaternion(wq).add(wp), f = this._floor(w.x, w.z, w.y); if (f != null) lift = Math.max(lift, f + 0.004 - w.y); } wp.y += lift; }
   /** Reaching for something in the room: out, touch or close, and back. */
   _reach(h, a) {
+    if (a.kind === 'swing') { const p = a.node.localToWorld(a.l.clone()), g = pinchAt(this.pinch, 0.030), q = this._toward(p, h.side, 0.55), s = g.at.clone(); s.x *= h.side; const S0 = this.B.at.clone().addScaledVector(this.B.r, 0.185 * h.side).addScaledVector(UP, -0.215), d = p.clone().sub(S0), L = d.length(); if (L > 0.66) p.copy(S0).addScaledVector(d, 0.66 / L); return { q, p: p.sub(s.applyQuaternion(q)), pose: mix(g.pose, POSE.closed, 0.35) }; }
     const side = h.side, S = this.B.at.clone().addScaledVector(this.B.r, 0.185 * side).addScaledVector(UP, -0.215), dir = a.p.clone().sub(S), far = dir.length(); dir.normalize(); const k = Math.min(1, a.t / a.dur), out = jerk(Math.min(1, k / 0.55)), at = S.clone().addScaledVector(dir, Math.min(far, 0.62) - (1 - out) * 0.12); const z = dir.clone().negate().addScaledVector(UP, 0.12).normalize(), up = UP.clone().addScaledVector(z, -UP.dot(z)).normalize(), x = v().crossVectors(up, z).normalize(), q = new Q().setFromRotationMatrix(_m.makeBasis(x, v().crossVectors(z, x), z));
     const tip = a.kind === 'tip'; q.multiply(_q.setFromEuler(_e.set(0, 0, (tip ? 0.25 : 0.7) * side))); const pose = tip ? mix(POSE.point, POSE.hover, 0.35) : k > 0.5 ? mix(POSE.reach, POSE.closed, 0.45 * smoothstep(k, 0.5, 0.75)) : POSE.reach; let g; if (tip) { this.S.at(pose, 0); g = this.S.j[0][3].clone(); } else g = pinchAt(this.pinch, 0.05).at.clone(); g.x *= side; return { q, p: at.sub(g.applyQuaternion(q)), pose };
   }
   _wide(o) { const s = this.shape(o).size; return !!s && Math.max(s.x, s.z) > 0.15 && s.y < Math.max(s.x, s.z) * 0.6; }
   _child(o, p) { for (let q = o; q; q = q.parent) if (q === p) return true; return false; }
 }
+/** What the pointer is over, or being dragged. */
+const input_ = (game) => { const i = game.input, a = i.active; if (a?.onDrag) { const p = a.obj.getWorldPosition(v()); return { point: p, distance: p.distanceTo(game.engine.camera.position), object: a.obj }; } return i.hovered && i.at?.item === i.hovered ? i.at : null; };
 const _nearest = v(), _hitp = v(), _mm = new M(), _one = v(1, 1, 1), _t3 = v(), _t4 = v();
 const _v3 = (a, b, k) => a.clone().lerp(b, k), _v3s = (at, wp) => (wp.lengthSq() && wp.distanceTo(at) < 0.35 ? _t3.copy(wp) : _t3.copy(at));

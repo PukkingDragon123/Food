@@ -130,7 +130,7 @@ export class Input {
     const moved = this._downPx ? this._downPx.distanceTo(this.px) : 0;
     if (a) {
       a.onUp?.(this._dragInfo());
-      if (moved < 6 && a.onClick) a.onClick(a._hit, e);
+      if (moved < 6 && a.onClick) { this.clicked = { hit: a._hit, t: performance.now() }; a.onClick(a._hit, e); }
     }
     this.emit('up', { e, moved, item: a });
   }
@@ -190,7 +190,7 @@ export class Input {
     this._last = now;
     if (!this.active) {
       const hit = this.enabled ? this.pick() : null;
-      const item = hit ? hit.item : null;
+      const item = hit ? hit.item : null; this.at = hit;
       if (item !== this.hovered) {
         this.hovered?.onLeave?.();
         this.hovered = item;

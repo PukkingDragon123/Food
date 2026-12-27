@@ -1,4 +1,5 @@
 import { wake } from '../core/activity.js';
+import { moving } from '../game/motion.js';
 import * as THREE from 'three';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import { loadGLTF, loadHDR, B } from '../core/assets.js';
@@ -24,7 +25,7 @@ class Hinge {
   set(a) { this.target = THREE.MathUtils.clamp(a, 0, this.max); }
   /** closed this instant, without a sound */
   shut() { this.target = this.angle = this.vel = 0; this.open = this.wide = false; this.node.rotation[this.axis] = this.base; }
-  toggle(force) { const o = force ?? this.target < this.max * 0.5; this.set(o ? this.max : 0); }
+  toggle(force) { const o = force ?? this.target < this.max * 0.5; this.set(o ? this.max : 0); moving.swing?.(this.node, o); }
   update(dt) {
     const k = 60, c = 13;
     const f = (this.target - this.angle) * k - this.vel * c;
