@@ -6,7 +6,7 @@ const HERE = __dirname, WEB = path.join(HERE, 'web'), ORIGIN = 'app://studio', I
 if (process.env.STUDIO_DATA) app.setPath('userData', process.env.STUDIO_DATA); else app.setPath('userData', path.join(app.getPath('appData'), 'Crumbcraft Studio')); app.setName('Crumbcraft Studio'); app.setAppUserModelId('studio.crumbcraft');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, codeCache: true } }]);
 const badge = new Badge(app.getPath('userData'), ICON), DATA = path.join(app.getPath('userData'), 'workshop'), STATE = path.join(app.getPath('userData'), 'window.json'); let win: BrowserWindow | null = null, tray: Tray | null = null, quitting = false, awake = 0; const roots = new Set<string>([DATA]);
-if (!app.requestSingleInstanceLock()) app.exit(0); app.on('second-instance', (_e, argv) => { if (!startup.started(argv)) show(); });
+app.disableDomainBlockingFor3DAPIs(); if (!app.requestSingleInstanceLock()) app.exit(0); app.on('second-instance', (_e, argv) => { if (!startup.started(argv)) show(); });
 function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
 const send = (ev: string, p: any = {}) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ev, p); };
 
