@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Meter } from '../ui/qte.js';
 import { rayHit, CHALF } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { TABLE_Y, yaw } from './kitchen.js';
@@ -69,7 +70,7 @@ export async function phaseShape(s) {
   const meshes = () => cs.map((c) => c.vol.mesh);
   const of = (m) => cs.find((c) => c.vol.mesh === m);
   let h = s.hint('click a circle: roll it into a ball', 'クリックで丸める', () => cs[0].holder.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), { offset: [30, -36], life: 6 });
-  let hNose = null, drag = null, finished = false;
+  let hNose = null, drag = null, finished = false; const meter = new Meter(s.ov, { icon: 'dish_hedgehog', beads: cs.length }); let made = -1;
   const offIn = s.input.on((t) => {
     if (t === 'down') {
       const hit = rayHit(s, meshes());
@@ -115,10 +116,11 @@ export async function phaseShape(s) {
   const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.nosed)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
+      const n = cs.filter((c) => c.nosed).length; if (n !== made) { made = n; meter.count(n); }
       if (finished || (cs.length && cs.every((c) => c.nosed))) { poll(); res(); }
     });
   });
-  offIn(); live(); trayOff(); h?.remove(); hNose?.remove();
+  offIn(); live(); trayOff(); h?.remove(); hNose?.remove(); meter.count(cs.length); meter.remove();
   // the ones you did not get to: same hands, faster
   for (const c of cs) {
     if (!c.domed) await roll(s, c);
@@ -166,7 +168,7 @@ export async function phaseAlmonds(s) {
   const meshes = () => cs.map((c) => c.vol.mesh);
   const of = (m) => cs.find((c) => c.vol.mesh === m);
   const h = s.hint('click or drag on the back', '背中をクリック・なぞる', () => cs[0].holder.getWorldPosition(new V3()).add(new V3(0, 0.03, 0)), { offset: [30, -40], life: 6 });
-  let hold = null, total = 0, warned = false, finished = false, nudged = false;
+  let hold = null, total = 0, warned = false, finished = false, nudged = false; const meter = new Meter(s.ov, { icon: 'i_almond', cap: `0 / ${cs.length}` });
   const put = (c, hit) => {
     const p = toLocal(c.vol, hit.point), n = hit.face.normal.clone();
     if (isFace(c, p)) {
@@ -175,7 +177,7 @@ export async function phaseAlmonds(s) {
     }
     if (!al.place(c, p, n)) return false;
     caramelUnder(c, p);
-    total++;
+    total++; meter.set(cs.reduce((a, q) => a + Math.min(36, q.almonds?.length || 0), 0) / (36 * cs.length), `${cs.filter((q) => (q.almonds?.length || 0) >= 36).length} / ${cs.length}`); if (total % 4 === 0) meter.bump();
     s.audio.play(total % 3 ? 'crumbs' : 'chocolate_snap', { vol: 0.12, rate: 1.7 + Math.random() * 0.3 });
     return true;
   };
@@ -200,7 +202,7 @@ export async function phaseAlmonds(s) {
       if (finished) { poll(); res(); }
     });
   });
-  offIn(); live(); trayOff();
+  offIn(); live(); trayOff(); meter.set(1, `${cs.length} / ${cs.length}`); meter.remove();
   // fill in any bald backs so no hedgehog leaves the board half dressed
   for (const c of cs) {
     const have = c.almonds?.length || 0;

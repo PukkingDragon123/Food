@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WhiskRing } from '../ui/qte.js';
+import { WhiskRing, SkillDial, Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { LAYER } from '../food/foodTextures.js';
 import { rayHit, squash, TRAY_HOME, traySlots, boardFrame } from './board.js';
@@ -366,7 +366,7 @@ export async function phaseChoux(s) {
   stream.visible = false;
   k.scene.add(stream);
   const tap = s.audio.loop('tap_water', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let flow = 0, said = false;
+  let flow = 0, said = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => aer, art: 'i_pan', max: WATER_ML * 1.8, zones: [['good', WATER_ML * 0.85, WATER_ML * 1.2], ['best', WATER_ML * 0.94, WATER_ML * 1.07], ['bad', WATER_ML * 1.35, WATER_ML * 1.8]] });
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const on = s.input.down;
@@ -381,12 +381,12 @@ export async function phaseChoux(s) {
         stream.scale.set(flow, Math.max(0.01, top.y - surf), flow);
         stream.userData.u.uT.value += dt;
       }
-      if (flow > 0.05) sim.setMl(sim.ml + dt * 26 * flow);
+      if (flow > 0.05) sim.setMl(sim.ml + dt * 26 * flow); dial.set(sim.ml, null, `${Math.round(sim.ml)} ml<small>${WATER_ML} ml</small>`);
       if (!said && sim.ml > WATER_ML * 1.35) { said = true; s.say('That is soup. Pour a little away... no, fine. Fine.', 'それはスープ。…まあいいか'); }
       if (!on && flow < 0.03 && sim.ml >= WATER_ML * 0.85) { off(); res(); }
     });
   });
-  tap.stop(0.2);
+  tap.stop(0.2); dial.cheer(sim.ml > WATER_ML * 1.2 ? 'oops' : dial.read(sim.ml)); dial.remove(900);
   stream.removeFromParent();
   mark.removeFromParent();
   h.remove();
@@ -515,7 +515,7 @@ async function panStir(s, sim, v) {
   await arc(tool, () => { const q = holdQ(0, 0); return { pos: tip.clone().sub(tipOff.clone().applyQuaternion(q)), quat: q }; }, { dur: 0.9, height: 0.15, squash: 0 });
   const h = s.hint('hold and beat · fast circles', '押したまま手早く', () => C.clone().add(new V3(0.1, 0.05, 0)), { offset: [10, -30] });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new V3(0, 0.02, 0)), size: 50 });
-  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, rim: 0.092, y: 0.045, bowl: false, speed: 5 });
+  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, rim: 0.092, y: 0.045, frames: 'dough', wsk: false, speed: 5 });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let done = 0, acc = new V3(), t = 0, gone = false, pending = false;
   const TRAVEL = 3.8;
@@ -608,7 +608,7 @@ export async function phasePipe(s) {
   for (let i = 0; i < 2; i++) {
     h = s.hint(i ? 'and the second' : 'hold to squeeze · release, then flick up', i ? 'もう1つ' : '押して絞る・はなしてキュッ', () => tray.localToWorld(spots[i].local.clone()).add(new V3(0.03, 0.03, 0)), { offset: [20, -30] });
     // the bag hovers where you point; pressing starts a puff there
-    let pressAt = null, held = 0, live = null, pend = false;
+    let pressAt = null, held = 0, live = null, pend = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => tray.localToWorld(spots[i].local.clone()), side: i ? 1 : -1, gap: 400, art: 'i_piping', max: 2.4, zones: [['good', 1.25, 2.02], ['best', 1.5, 1.82], ['bad', 2.02, 2.4]], read: '0 cm<small>4.5 cm</small>' });
     const pos = new V3();
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
@@ -629,7 +629,7 @@ export async function phasePipe(s) {
           puffs.push(live);
         }
         if (pressAt && s.input.down) {
-          held += dt;
+          held += dt; dial.set(held, null, `${((0.006 + 0.0165 * Math.min(1, held / 1.8) + Math.max(0, held / 1.8 - 1) * 0.012) * 200).toFixed(1)} cm<small>4.5 cm</small>`);
           loop.set(0.35, 0.05);
           bagFill(s, CHOUX, Math.max(0.1, 1 - (i + Math.min(1, held / 1.8)) / 2));
           const k2 = Math.min(1.25, held / 1.8);
@@ -643,7 +643,7 @@ export async function phasePipe(s) {
         if (pressAt && !s.input.down) { off(); res(); }
       });
     });
-    loop.set(0, 0.1);
+    loop.set(0, 0.1); dial.cheer(held > 2.02 ? 'oops' : dial.read(held) || 'soft'); dial.remove(800);
     h.remove();
     ghost[i].visible = false;
     // the little tail where the bag lifts away
@@ -700,14 +700,14 @@ export async function phaseCraquelin(s) {
   s.say('Rub it together. It turns to sand, then to dough.', '指先ですり合わせる');
   let h = s.hint('hold and rub', '押したまま、すり混ぜる', () => center.clone().add(new V3(0.05, 0.02, 0)), { offset: [10, -20] });
   let g = s.ov.gesture('circle', { anchor: () => center.clone().add(new V3(0, 0.01, 0)), size: 40 });
-  let done = 0, prev = null, pending = false;
+  let done = 0, prev = null, pending = false; let meter = new Meter(s.ov, { frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'] });
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
       const hit = s.input.planeHit(UP, new V3(0, top + 0.004, 0));
       if (!s.input.down || !hit) { prev = null; return; }
       if (prev) {
         const d = hit.distanceTo(prev);
-        done += d;
+        done += d; meter.set(done / 0.9);
         if (d > 0.002 && !pending) {
           g.remove();
           pending = true;
@@ -722,7 +722,7 @@ export async function phaseCraquelin(s) {
       if (done > 0.9 && !pending) { off(); res(); }
     });
   });
-  h.remove(); g.remove();
+  h.remove(); g.remove(); meter.remove(100); meter = new Meter(s.ov, { frames: ['slab_0', 'slab_1', 'slab_2', 'slab_3'], cap: '16 mm<small>2 mm</small>' });
   // press it into a thin sheet with the palm
   s.say('Press it flat. Thin, about two millimetres.', '手のひらで薄くのばす');
   h = s.hint('drag down to press', '下へドラッグで押す', () => center.clone().add(new V3(0.05, 0.02, 0)), { offset: [10, -20] });
@@ -734,7 +734,7 @@ export async function phaseCraquelin(s) {
       if (y0 == null) { y0 = s.input.px.y; g.remove(); }
       const want = Math.max(0.0022, 0.016 - (s.input.px.y - y0) / 260 * 0.014);
       if (want < thick - 0.0005 && !pending) {
-        thick = want; pending = true;
+        thick = want; pending = true; meter.set((0.016 - thick) / 0.0137, `${Math.round(thick * 1000)} mm<small>2 mm</small>`);
         const t = thick;
         v.ops([{ op: 'morph', parts: [{ c: [half, t / 2, half], r: [0.03 * Math.sqrt(0.016 / t) * 0.45, t / 2, 0.025 * Math.sqrt(0.016 / t) * 0.45], ax: [1, 0, 0, 0, 1, 0, 0, 0, 1], k: 0.002 }], t: 0.6, lump: 0.0002 }])
           .then(() => { pending = false; });
@@ -743,7 +743,7 @@ export async function phaseCraquelin(s) {
       if (thick <= 0.0025 && !pending) { off(); res(); }
     });
   });
-  h.remove(); g.remove();
+  h.remove(); g.remove(); meter.set(1); meter.bump(); meter.remove();
   // a round cutter, one disc for each puff
   const cutter = s.roundCutter;
   const ch = cutter.position.clone(), cq = cutter.quaternion.clone(), cs = cutter.scale.clone();
@@ -841,7 +841,7 @@ export async function phasePuffCut(s) {
     const at = (prog, saw) => c.holder.localToWorld(new V3(-0.030 + saw * 0.026, cutY - 0.0015, 0.075 - prog * 0.1));
     await arc(knife, { pos: at(0, 0), quat: c.holder.getWorldQuaternion(new THREE.Quaternion()).multiply(kq) }, { dur: 0.8, height: 0.1, squash: 0 });
     s.game.hands?.keep(knife, 'Knife'); s.game.hands?.keep(c.holder, 'Steady');
-    let prog = 0, saw = 0, lastX = null, dir = 0;
+    let prog = 0, saw = 0, lastX = null, dir = 0, leg = 0, combo = 0; const meter = new Meter(s.ov, { icon: 'i_knife' });
     await new Promise((res) => {
       const off = s.game.engine.add(() => {
         if (s.input.down) {
@@ -852,7 +852,8 @@ export async function phasePuffCut(s) {
             saw = THREE.MathUtils.clamp(saw + dx / 200, -1, 1);
             prog = Math.min(1, prog + Math.abs(dx) / 1400);
             const nd = Math.sign(dx);
-            if (nd && nd !== dir && Math.abs(dx) > 2) { dir = nd; s.audio.play('butter_knife', { vol: 0.25 + prog * 0.2, rate: 1.1 + Math.random() * 0.3 }); if (Math.random() < 0.5) s.audio.play('crumbs', { vol: 0.08, rate: 1.4 }); }
+            leg += Math.abs(dx); meter.set(prog);
+            if (nd && nd !== dir && Math.abs(dx) > 2) { combo = leg > innerWidth * 0.06 ? combo + 1 : 0; leg = 0; meter.combo(combo); if (combo) meter.bump(); dir = nd; s.audio.play('butter_knife', { vol: 0.25 + prog * 0.2, rate: 1.1 + Math.random() * 0.3 }); if (Math.random() < 0.5) s.audio.play('crumbs', { vol: 0.08, rate: 1.4 }); }
           }
           lastX = x;
         } else lastX = null;
@@ -860,7 +861,7 @@ export async function phasePuffCut(s) {
         if (prog >= 1) { off(); res(); }
       });
     });
-    h.remove(); g.remove(); ring.removeFromParent(); s.game.hands?.drop(knife); s.game.hands?.drop(c.holder);
+    meter.set(1); meter.remove(200); if (combo > 3) { const q = s.ov.project(P); s.ov.word(combo > 6 ? 'perfect' : 'nice', q.x, q.y - innerHeight * 0.24); } h.remove(); g.remove(); ring.removeFromParent(); s.game.hands?.drop(knife); s.game.hands?.drop(c.holder);
     await makeLid(s, c, cutY);
     // lid off and set down beside its shell, cut side up
     const lid = c.lid.pivot;
@@ -935,7 +936,7 @@ export async function phaseWhip(s) {
   lookFor(s.bowl.vol, { uWet: 0.95, uGloss: 0.25, uGrain: 0.02, uSpecks: 0, uSubK: 2.2 });
   // whip: the faster you go, the quicker it thickens; it swells as air goes in
   s.say('Whip. Fast. Until it stands up on its own.', '泡立てる。ツノが立つまで');
-  await stir(s, 'Whisk', { travel: 1.9, mix: 0.25, puff: 0.00011, r: 0.024, toward: [254, 252, 246], towardK: 0.02, hintText: 'hold and whip: fast circles', hintJp: '押したまま、はやく回す' });
+  await stir(s, 'Whisk', { frames: 'whip', travel: 1.9, mix: 0.25, puff: 0.00011, r: 0.024, toward: [254, 252, 246], towardK: 0.02, hintText: 'hold and whip: fast circles', hintJp: '押したまま、はやく回す' });
   // stiff peaks: lift the whisk and the cream follows it up and stays
   await s.bowl.ops([{ op: 'pinch', c: [0.105, 0.04, 0.105], r: 0.02, amt: 0.25 }, { op: 'smooth', c: [0.105, 0.02, 0.105], r: 0.06, s: 0.2 }]);
   lookFor(s.bowl.vol, { uWet: 0.4, uGloss: 0.05, uGrain: 0.15, uSubK: 2.4 });
@@ -994,13 +995,14 @@ export async function phasePuffFill(s) {
     await arc(bag, { pos: c.holder.localToWorld(new V3(0, c.lid.cutY + 0.04, 0)), quat: bag.quaternion.clone() }, { dur: 0.7, height: 0.05, squash: 0 });
     h = s.hint('hold to fill · keep going for the head', '押してつめる・そのまま頭まで', () => c.holder.localToWorld(new V3(0.04, c.lid.cutY + 0.03, 0)), { offset: [20, -20] });
     const floorY = 0.004, cut = c.lid.cutY;
-    let lvl = floorY, head = 0, pend = false, held = 0;
+    let lvl = floorY, head = 0, pend = false, held = 0; const fm = new Meter(s.ov, { icon: 'i_piping' });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
         loop.set(on ? 0.35 : 0, 0.05);
         const want = c.holder.localToWorld(new V3(0, (lvl < cut ? cut : cut + 0.0146 * head * 2) + 0.012, 0.002));
         bag.position.lerp(want, 1 - Math.exp(-dt * 10));
+        fm.set((lvl - floorY) / (cut - floorY) * 0.5 + head * 0.5);
         if (on) {
           held += dt;
           bagFill(s, [253, 250, 243], 1 - (i + Math.min(1, held / 3)) / puffs.length * 0.9);
@@ -1022,7 +1024,7 @@ export async function phasePuffFill(s) {
     });
     loop.set(0, 0.1);
     h.remove();
-    s.audio.play('squeeze', { vol: 0.3, rate: 1.3 });
+    fm.set(1); fm.bump(); fm.remove(300); s.audio.play('squeeze', { vol: 0.3, rate: 1.3 });
     await c.vol.ops([{ op: 'smooth', c: [PHALF, cut + 0.012, PHALF + 0.004], r: 0.03, s: 0.25 }]);
     // two paws over the front rim
     s.say(i ? 'Paws.' : 'Two little paws over the edge.', i ? '手も' : 'ふちに小さな手を2つ');
@@ -1051,7 +1053,7 @@ export async function phasePuffFill(s) {
     s.say('A swirl on top. Round and up.', 'うえにくるっと');
     const top = c.height - cut;
     const hs = s.hint('hold to pipe the swirl', '押して、くるっと', () => lp.localToWorld(new V3(0.03, top + 0.02, 0)), { offset: [20, -20] });
-    let sv = 0, s0 = 0, pend2 = false, last = null;
+    let sv = 0, s0 = 0, pend2 = false, last = null; const sm = new Meter(s.ov, { icon: 'i_piping' });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
         const on = s.input.down;
@@ -1064,12 +1066,12 @@ export async function phasePuffFill(s) {
           const a = pt(sv), b = pt(ns), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
           pend2 = true;
           c.lid.vol.ops([swirlOp(last || a, b, swirlR(sv), s0, len)]).then(() => { pend2 = false; });
-          s0 += len; last = b; sv = ns;
+          s0 += len; last = b; sv = ns; sm.set(sv);
         }
         if (sv >= 1 && !pend2) { off(); res(); }
       });
     });
-    hs.remove();
+    hs.remove(); sm.bump(); sm.remove(300);
     loop.set(0, 0.1);
     s.audio.play('squeeze', { vol: 0.25, rate: 1.4 });
     await c.lid.vol.ops([swirlSoft(cut, top)]);

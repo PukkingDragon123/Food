@@ -74,7 +74,9 @@ def rig(d=8, warm=1.0):
     def a(loc, size, e, col): l = bpy.data.lights.new('a', 'AREA'); l.size = size; l.energy = e; l.color = col; o = bpy.data.objects.new('a', l); sc.collection.objects.link(o); o.location = loc; o.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     a((-d * 0.62, -d * 0.55, d * 0.72), d * 0.42, 9.2 * d * d * warm, (1.0, 0.94, 0.84)); a((d * 0.8, -d * 0.25, d * 0.1), d * 0.7, 1.5 * d * d, (0.80, 0.87, 1.0)); a((d * 0.35, d * 0.8, d * 0.55), d * 0.4, 3.6 * d * d, (1.0, 0.86, 0.66))
 
+EXPO = {'whip': -0.62, 'butter': -0.40, 'yolk': -0.35, 'lemon': -0.50, 'choux': -0.25, 'honey': -0.2, 'dough': -0.38, 'slab': -0.42, 'bake': -0.30, 'p': -0.12}
 def snap(name, eye, span, px, look=(0, 0, 0), ortho=True, w=1, h=1):
+    sc.view_settings.exposure = EXPO.get(name.split('_')[0], 0)
     if not sc.camera: c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c
     cam = sc.camera; cam.data.type = 'ORTHO'; cam.data.ortho_scale = span; cam.location = eye; cam.rotation_euler = (Vector(look) - Vector(eye)).to_track_quat('-Z', 'Y').to_euler(); cam.data.clip_end = 200
     sc.render.resolution_x, sc.render.resolution_y = int(px * w), int(px * h); sc.render.filepath = os.path.join(U.OUT, name + '.png'); import time; t = time.time(); bpy.ops.render.render(write_still=True); print('SHOT', name, f'{time.time() - t:.1f}s', flush=True)
@@ -176,7 +178,131 @@ def cloud(i, seed, W=9.0, H=4.2, n=26):
 def clouds():
     for i, (s, W, H, n) in enumerate(((3, 9, 4.2, 26), (11, 9, 3.4, 22), (29, 7.4, 3.8, 18))): cloud(i, s, W, H, n)
 
+
+# ---------------------------------------------------------------- pictures for the kitchen games
+def lerp3(stops, t):
+    """colour along a list of (position, rgb), t an array"""
+    xs = [a for a, _ in stops]; return np.stack([np.interp(t, xs, [c[i] for _, c in stops]) for i in range(3)], -1)
+def fbm(P, k, seed=0.0, oct=5, h=0.9): return np.array([mnoise.fractal(Vector((p[0] * k + seed, p[1] * k - seed, p[2] * k + seed * 2)), h, 2.1, oct) for p in P])
+
+#          a (streaks)         b (the other)       both together        ribs   gloss
+MIXES = {'butter': ((0.97, 0.95, 0.90), (0.98, 0.72, 0.24), (0.97, 0.87, 0.62), 0.05, 0.30), 'yolk': ((0.97, 0.87, 0.62), (0.97, 0.46, 0.04), (0.97, 0.80, 0.42), 0.045, 0.34),
+         'whip': ((0.99, 0.97, 0.93), (0.95, 0.92, 0.86), (1.0, 0.975, 0.93), 0.15, 0.30), 'lemon': ((0.98, 0.96, 0.92), (0.98, 0.74, 0.12), (0.99, 0.91, 0.60), 0.05, 0.42),
+         'choux': ((0.90, 0.80, 0.60), (0.96, 0.58, 0.12), (0.93, 0.72, 0.34), 0.07, 0.42), 'honey': ((0.95, 0.88, 0.74), (0.84, 0.42, 0.05), (0.90, 0.64, 0.26), 0.035, 0.46)}
+def mixture(kind, t):
+    n = 320; y, x = np.mgrid[-1:1:n * 1j, -1:1:n * 1j]; r = np.hypot(x, y); a = np.arctan2(y, x); m = r <= 1.0; A, B_, M_, ribs, gloss = MIXES[kind]
+    sw = a + (3.4 * t + 0.6) * np.log(r + 0.22) * 2.2; q = np.stack([np.cos(sw) * r, np.sin(sw) * r, np.zeros_like(r)], -1).reshape(-1, 3)
+    f = fbm(q, 3.1, 4.5, 6).reshape(x.shape); st = np.clip(f * (2.6 - 1.9 * t) + 0.45, 0, 1); st = st * st * (3 - 2 * st)
+    c = np.array(A) * st[..., None] + np.array(B_) * (1 - st[..., None]); k = t ** 0.8; c = c * (1 - k) + np.array(M_) * (0.97 + 0.05 * st[..., None]) * k
+    lumps = fbm(np.stack([x, y, 0 * x], -1).reshape(-1, 3), 4.6, 2.0, 6).reshape(x.shape); wet = kind in ('whip',)
+    rib = (np.abs(np.cos(sw * 2.5 + r * 7)) ** 0.7 - 0.5) * ribs * (t if not wet else t ** 1.6) * np.clip(r * 4, 0, 1) * np.clip((1 - r) * 5, 0, 1)
+    z = (0.02 if wet else 0.15) * lumps * (1 - t) ** 1.1 * st + rib - 0.09 * (1 - r * r) * t + 0.08 * r ** 6
+    if wet: z += 0.40 * t ** 3 * np.exp(-((x - 0.10 * np.exp(-r * 3)) ** 2 + y * y) / 0.035) + 0.05 * lumps * t ** 2                          # it stands up in a peak at the end
+    if kind == 'butter': z += 0.10 * (1 - t) * (st > 0.5) * np.clip((0.75 - r) * 4, 0, 1)
+    idx = np.arange(n * n).reshape(n, n); g = m[:-1, :-1] & m[1:, 1:] & m[:-1, 1:] & m[1:, :-1]; F = np.stack([idx[:-1, :-1][g], idx[:-1, 1:][g], idx[1:, 1:][g], idx[1:, :-1][g]], 1)
+    return grid_mesh('Mix', np.stack([x, y, z], -1).reshape(-1, 3), F, c.reshape(-1, 3), (mat('Mix', (1, 1, 1), 0.70 - gloss * t, 0.25, (30, 0.22, 0.02), attr=True),))
+def mixes(only=None):
+    rig(8); g = U.ground(); obs = imported('props', 'Prop_Bowl', 3.1); bpy.context.view_layer.update(); hz = max((o.matrix_world @ Vector(b)).z for o in obs if o.type == 'MESH' for b in o.bound_box)
+    for kind in only or MIXES:
+        for i, t in enumerate((0.0, 0.34, 0.7, 1.0)): b = mixture(kind, t); b.scale = (1.17, 1.17, 1.0); b.location.z = hz * 0.62; snap(f'{kind}_{i}', (0, -3.4, 14), 3.7, 576); clear([b])
+    clear(obs); clear([g])
+
+DOUGH = (0.82, 0.56, 0.27)
+def sphere(n=6):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=n, radius=1); o = bpy.context.object; P = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', P); bpy.ops.object.shade_smooth(); return o, P.reshape(-1, 3)
+def paint(o, P, col, m):
+    o.data.vertices.foreach_set('co', P.ravel()); a = o.data.attributes.new('Col', 'FLOAT_COLOR', 'POINT'); a.data.foreach_set('color', np.c_[np.clip(col, 0, 1.2), np.ones(len(col))].astype(np.float32).ravel()); o.data.materials.append(m); o.data.update(); return o
+def dough():
+    """kneading: crumbs that hardly hold together, to a cushion as smooth as a cheek"""
+    rig(8); g = U.ground()
+    for i, t in enumerate((0.0, 0.36, 0.7, 1.0)):
+        o, P = sphere(7); D = P.copy(); f = fbm(D, 1.7, 3.1, 7, 0.75); f2 = fbm(D, 5.2, 9.0, 6, 0.6); fold = np.abs(fbm(D, 1.15, 14.2, 3)); crease = np.exp(-(fold / 0.035) ** 2)
+        R = 1 + (0.20 * f + 0.10 * f2) * (1 - t) ** 1.3 - crease * 0.13 * (1 - t) ** 0.7 + 0.018 * f * t; Z = np.array([1.0, 1.0, 0.70 + 0.03 * t]); Q = D * R[:, None] * Z; lo = -0.50; Q[:, 2] = np.where(Q[:, 2] < lo, lo + (Q[:, 2] - lo) * 0.14, Q[:, 2]); Q[:, 2] -= Q[:, 2].min()
+        flour = np.clip(f2 * 1.8 + 0.15, 0, 1) * (0.55 * (1 - t) + 0.10) * np.clip(D[:, 2] + 0.5, 0, 1); col = np.array(DOUGH) * (1 - 0.34 * crease[:, None] * (1 - t)) * (0.97 + 0.07 * f[:, None]); col = col * (1 - flour[:, None]) + np.array([0.97, 0.93, 0.85]) * flour[:, None]
+        paint(o, Q, col, mat('Dough', (1, 1, 1), 0.66 - 0.12 * t, 0.3, (34, 0.35 * (1 - t) + 0.10, 0.02), attr=True)); parts = [o]; r = np.random.default_rng(3)
+        for k in range(int(16 * (1 - t))):
+            q, T = sphere(3); a, d, w = r.uniform(0, 6.28), r.uniform(1.12, 1.55), r.uniform(0.03, 0.10); T = T * (1 + 0.35 * fbm(T, 1.6, k * 3.0, 3))[:, None] * w; T += [math.cos(a) * d, math.sin(a) * d * 0.8, w * 0.7]; paint(q, T, np.tile(np.array(DOUGH) * 1.02, (len(T), 1)), o.data.materials[0]); parts.append(q)
+        snap(f'dough_{i}', (0, -10, 7.4), 3.35, 576, look=(0, 0, 0.55)); clear(parts)
+    clear([g])
+
+def field(z, col, inside, span, material, base=0.0):
+    """a height field with a skirt down to the table: a biscuit, a slab, a cake"""
+    n = z.shape[0]; y, x = np.mgrid[-1:1:n * 1j, -1:1:n * 1j] * span; idx = np.arange(n * n).reshape(n, n); g = inside[:-1, :-1] | inside[1:, 1:] | inside[:-1, 1:] | inside[1:, :-1]
+    F = np.stack([idx[:-1, :-1][g], idx[:-1, 1:][g], idx[1:, 1:][g], idx[1:, :-1][g]], 1); used = np.unique(F); re = -np.ones(n * n, int); re[used] = np.arange(len(used)); P = np.stack([x, y, np.where(inside, z, base)], -1).reshape(-1, 3)
+    return grid_mesh('Field', P[used], re[F], col.reshape(-1, 3)[used], (material,))
+def rounding(d, w, h): k = np.clip(d / w, 0, 1); return h * np.sqrt(np.clip(1 - (1 - k) ** 2, 0, 1))
+
+def slab():
+    """rolling: the same dough, thick to thin"""
+    rig(8); g = U.ground(); n = 420; span = 1.75; y, x = np.mgrid[-1:1:n * 1j, -1:1:n * 1j] * span; P = np.stack([x, y, 0 * x], -1).reshape(-1, 3); f = fbm(P, 1.4, 2.0, 5).reshape(n, n); f2 = fbm(P, 7.0, 5.0, 5).reshape(n, n); a = np.arctan2(y, x); r = np.hypot(x, y)
+    for i, (h, R) in enumerate(((0.62, 0.86), (0.36, 1.12), (0.20, 1.40), (0.10, 1.60))):
+        edge = R * (1 + 0.022 * np.sin(a * 3 + 1) + 0.016 * np.sin(a * 7 + 2) + 0.03 * fbm(np.stack([np.cos(a), np.sin(a), 0 * a], -1).reshape(-1, 3), 3.2, 1.0, 4).reshape(n, n)); d = edge - r; z = rounding(d, h * 0.55, h) + f * 0.012
+        fl = np.clip(f2 * 2.2 - 0.1, 0, 1) * 0.42 * np.clip((z / h - 0.75) * 5, 0.10, 1); col = np.array(DOUGH) * (1 + 0.05 * f[..., None]); col = col * (1 - fl[..., None]) + np.array([0.98, 0.94, 0.86]) * fl[..., None]
+        o = field(z, col, d > 0, span, mat('Slab', (1, 1, 1), 0.64, 0.3, (30, 0.12, 0.02), attr=True)); snap(f'slab_{i}', (0, -10, 7.4), 3.5, 576, look=(0, 0, 0.15)); clear([o])
+    clear([g])
+
+BAKED = [(0.0, (0.95, 0.78, 0.50)), (0.5, (0.93, 0.68, 0.34)), (1.0, (0.80, 0.44, 0.15)), (1.35, (0.50, 0.21, 0.065)), (1.8, (0.13, 0.055, 0.028)), (2.4, (0.035, 0.022, 0.018))]
+def bakes(only=None):
+    """in the oven: raw, gold, brown, gone. The edges always go first."""
+    rig(8); g = U.ground(); n = 460; span = 1.6; y, x = np.mgrid[-1:1:n * 1j, -1:1:n * 1j] * span; P = np.stack([x, y, 0 * x], -1).reshape(-1, 3); f = fbm(P, 2.2, 3.0, 6).reshape(n, n); f2 = fbm(P, 11.0, 6.0, 5).reshape(n, n); r = np.hypot(x, y); a = np.arctan2(y, x)
+    circ = lambda cx, cy, rx, ry=None: (1 - np.hypot((x - cx) / rx, (y - cy) / (ry or rx))) * min(rx, ry or rx); smax = lambda p, q, k: np.logaddexp(p / k, q / k) * k; dot = lambda cx, cy, rx, ry, w=0.03: np.clip(circ(cx, cy, rx, ry) / w, 0, 1)
+    def bear():
+        d = smax(smax(circ(0, -0.10, 1.14, 1.0), circ(-0.80, 0.78, 0.40), 0.03), circ(0.80, 0.78, 0.40), 0.03); z = rounding(d, 0.16, 0.24); z += rounding(circ(0, -0.36, 0.42, 0.31), 0.12, 0.10); ears = np.maximum(circ(-0.80, 0.80, 0.21), circ(0.80, 0.80, 0.21)); z -= np.clip(ears / 0.08, 0, 1) * 0.05
+        ink = np.maximum.reduce([dot(-0.40, 0.03, 0.085, 0.10), dot(0.40, 0.03, 0.085, 0.10), dot(0, -0.24, 0.115, 0.08)]); m = np.abs(np.hypot(np.abs(x) - 0.10, y + 0.36) - 0.10); ink = np.maximum(ink, np.clip((0.026 - m) / 0.012, 0, 1) * (y < -0.36)); return d, z + ink * 0.02, ink
+    def hog():
+        d = smax(circ(0.16, 0, 1.10, 0.92), circ(-0.86, -0.22, 0.52, 0.36), 0.08); z = rounding(d, 0.62, 0.66); back = np.clip((x + 0.50 - 0.2 * y) * 6, 0, 1); q = np.cos(x * 15 + np.round(y * 4.4) * 1.7) * np.cos(y * 13.8); z += back * np.clip(q, 0, 1) ** 1.5 * 0.20 * np.clip(d * 5, 0, 1)
+        ink = np.maximum(dot(-0.62, 0.02, 0.07, 0.085), dot(-1.30, -0.22, 0.11, 0.10)); return d, z + ink * 0.03, ink
+    def puff():
+        d = circ(0, 0, 1.18) + 0.022 * np.sin(a * 5 + 1) + 0.018 * np.sin(a * 8); z = rounding(d, 0.95, 0.98) * (1 + 0.05 * f); cr = np.abs(fbm(P, 2.6, 8.0, 3).reshape(n, n)); k = np.exp(-(cr / 0.045) ** 2) * np.clip(d * 2.5, 0, 1); return d, z - k * 0.09 + f2 * 0.02, -k
+    def tart():
+        fl = 0.045 * np.abs(np.sin(a * 14)); d = 1.30 - fl - r; wall = np.clip((0.20 - np.abs(d - 0.12)) / 0.05, 0, 1); z = np.where(d > 0.24, 0.10, 0.0) + rounding(d, 0.05, 0.42) * np.clip((0.27 - d) / 0.06, 0, 1); z = np.maximum(z, np.where(d > 0, 0.10, 0)); holes = np.maximum(0, np.cos(x * 15) * np.cos(y * 15) - 0.93) * 14; return d, z - np.clip(holes, 0, 1) * 0.05 * (d > 0.3) + f * 0.012, np.clip(holes, 0, 1) * 0.0
+    def cake():
+        q = np.maximum.reduce([np.abs(x * math.cos(t) + y * math.sin(t)) for t in (math.pi / 6, math.pi / 2, math.pi * 5 / 6)]); d = 1.12 - q; z = rounding(d, 0.34, 0.62) + 0.10 * np.clip(1 - r, 0, 1) + f * 0.015
+        s3 = 0.44; hx = np.stack([np.cos(2 * math.pi / s3 * (x * math.cos(t) + y * math.sin(t))) for t in (0, 2 * math.pi / 3, 4 * math.pi / 3)]).sum(0); return d, z + np.clip(hx, -1.5, 3) * 0.016 * np.clip(d * 5, 0, 1), 0 * x
+    for name, fn in (('bear', bear), ('hog', hog), ('puff', puff), ('tart', tart), ('cake', cake)):
+        if only and name not in only: continue
+        d, z, ink = fn(); inside = d > 0; e = np.exp(-np.clip(d, 0, 9) / 0.16); top = np.clip(z / z.max(), 0, 1)
+        for i, b in enumerate((0.0, 0.78, 1.28, 1.95)):
+            T = b * (1 + 0.32 * e * (name != 'puff') + 0.20 * top * (name in ('puff', 'hog', 'cake')) + 0.16 * f + 0.10 * f2) if b else 0.05 * np.ones_like(d); col = lerp3(BAKED, T) * (1 + 0.05 * f2[..., None]); pos = np.clip(ink, 0, 1)[..., None]; neg = np.clip(-ink, 0, 1)[..., None]; col = col * (1 - pos) + np.array([0.055, 0.026, 0.018]) * pos; col = col * (1 - neg * 0.1) + np.array([0.05, 0.035, 0.012]) * neg * (0.4 if b < 1.5 else 0)
+            o = field(z, col, inside, span, mat('Baked', (1, 1, 1), 0.62 if b else 0.5, 0.22, (30, 0.45, 0.02), attr=True)); snap(f'bake_{name}_{i}', (0, -7.4, 10.4), 3.15, 480, look=(0, 0, 0.25)); clear([o])
+    clear([g])
+
+def pointer():
+    """the pointer: a palm-sized dorayaki who shows you what they mean, one small arm out, and says the rest with the face"""
+    rig(6); INK = mat('Ink', (0.035, 0.016, 0.012), 0.16, coat=0.6); SHINE = mat('Shine', (1, 1, 1), 0.2); BLUSH = mat('Blush', (0.93, 0.30, 0.22), 0.7, 0.3); TONGUE = mat('Tongue', (0.86, 0.22, 0.20), 0.35, 0.3); ANKO = mat('Anko', (0.075, 0.018, 0.016), 0.34, 0.1, (9, 0.9, 0.05), coat=0.25); CAKE = mat('CakeSkin', (1, 1, 1), 0.60, 0.22, (30, 0.40, 0.02), attr=True)
+    SHINE.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, 1, 1, 1); SHINE.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.8
+    def pan(y, flip):
+        o, D = sphere(7); r = np.hypot(D[:, 0], D[:, 2]); h = D[:, 1] * flip; f = fbm(D, 2.4, 2.0 + y, 6); f2 = fbm(D, 9, 5.0, 4); Q = D * [1.0, 0.36, 0.93]; Q[:, 1] = np.where(h < 0, Q[:, 1] * 0.45, Q[:, 1]); Q *= (1 + 0.012 * f)[:, None]; Q[:, 1] += y
+        k = np.clip((h - 0.30 + 0.05 * f) / 0.13, 0, 1); k = k * k * (3 - 2 * k); f3 = fbm(D, 21, 7.0, 2); pore = np.clip((f3 - 0.30) * 5, 0, 1) * k; Q[:, 1] -= pore * 0.010 * flip; toast = np.array([0.56, 0.215, 0.050]) * (1 + 0.34 * f[:, None] + 0.12 * f2[:, None]) * (1 - 0.30 * pore[:, None]); rim = np.array([0.88, 0.58, 0.215]) * (1 + 0.06 * f[:, None]); ring = np.exp(-((h - 0.42) / 0.05) ** 2)[:, None]; return paint(o, Q, (rim * (1 - k[:, None]) + toast * k[:, None]) * (1 - 0.26 * ring), CAKE)
+    front = pan(-0.17, -1); back = pan(0.27, 1); o, D = sphere(6); f = fbm(D, 4, 3.0, 5); paint(o, D * [0.985, 0.20, 0.915] * (1 + 0.035 * f)[:, None] + [0, 0.05, 0], np.ones((len(D), 3)), ANKO); body = [front, back, o]
+    def tube(pts, r0, r1, m, res=0.1):
+        c = bpy.data.curves.new('c', 'CURVE'); c.dimensions = '3D'; c.bevel_depth = 1; c.bevel_resolution = 8; c.use_fill_caps = True; sp = c.splines.new('NURBS'); sp.points.add(len(pts) - 1); sp.order_u = min(4, len(pts)); sp.use_endpoint_u = True; sp.resolution_u = 14
+        for i, p in enumerate(pts): sp.points[i].co = (*p, 1); sp.points[i].radius = r0 + (r1 - r0) * i / (len(pts) - 1)
+        q = bpy.data.objects.new('t', c); sc.collection.objects.link(q); c.materials.append(m); out = [q]
+        for p, r in ((pts[0], r0), (pts[-1], r1)): bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=r * 1.0, location=p); b = bpy.context.object; bpy.ops.object.shade_smooth(); b.data.materials.append(m); out.append(b)
+        return out
+    mitt = lambda pts, a, b: tube(pts, a, b, MITT)
+    LIMB = mat('Limb', (0.86, 0.55, 0.20), 0.58, 0.25, (26, 0.3, 0.02)); MITT = mat('Mitt', (0.60, 0.25, 0.062), 0.60, 0.2, (24, 0.4, 0.02)); body += tube([(-0.72, -0.04, 0.34), (-0.98, -0.10, 0.62), (-1.08, -0.14, 0.86), (-1.17, -0.18, 1.08)], 0.140, 0.112, LIMB); body += mitt([(-1.15, -0.17, 1.06), (-1.23, -0.20, 1.25), (-1.35, -0.24, 1.47)], 0.158, 0.108) + mitt([(-1.15, -0.24, 1.10), (-1.03, -0.28, 1.21)], 0.090, 0.074) + mitt([(1.07, -0.14, -0.30), (1.10, -0.22, -0.46)], 0.140, 0.150) + mitt([(-0.38, -0.05, -1.03), (-0.385, -0.18, -1.10)], 0.150, 0.160) + mitt([(0.38, -0.05, -1.03), (0.385, -0.18, -1.10)], 0.150, 0.160); body += tube([(0.86, -0.04, -0.12), (1.06, -0.12, -0.26), (1.10, -0.22, -0.46)], 0.135, 0.125, LIMB)
+    for sx in (-0.34, 0.34): body += tube([(sx, 0, -0.80), (sx * 1.05, -0.03, -1.02), (sx * 1.12, -0.16, -1.10)], 0.14, 0.145, LIMB)
+    fy = lambda x, z: -0.17 - 0.36 * math.sqrt(max(0.02, 1 - x * x - (z / 0.93) ** 2)) + 0.012
+    def ball(x, z, rx, rz, m, d=0.035, lift=0.0, rot=0): bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1, location=(x, fy(x, z) - lift, z)); b = bpy.context.object; b.scale = (rx, d, rz); b.rotation_euler = (0, rot, 0); bpy.ops.object.shade_smooth(); b.data.materials.append(m); return b
+    def line(pts, r=0.030): return tube([(x, fy(x, z) - 0.012, z) for x, z in pts], r, r, INK)
+    arcp = lambda cx, cz, rx, rz, a0, a1, n=9: [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / (n - 1))), cz + rz * math.sin(math.radians(a0 + (a1 - a0) * i / (n - 1)))) for i in range(n)]
+    def eye(x, rx=0.095, rz=0.125, z=0.12): return [ball(x, z, rx, rz, INK, 0.045), ball(x - rx * 0.30, z + rz * 0.36, rx * 0.34, rz * 0.30, SHINE, 0.02, 0.040), ball(x + rx * 0.30, z - rz * 0.38, rx * 0.16, rz * 0.14, SHINE, 0.015, 0.040)]
+    def cheeks(k=1.0): return [ball(sx * 0.55, -0.12, 0.125 * k, 0.075 * k, BLUSH, 0.016) for sx in (-1, 1)]
+    F = {'happy': lambda: eye(-0.33) + eye(0.33) + line(arcp(-0.075, -0.10, 0.075, 0.075, 180, 360), 0.024) + line(arcp(0.075, -0.10, 0.075, 0.075, 180, 360), 0.024) + cheeks(),
+         'excited': lambda: line(arcp(-0.34, 0.06, 0.125, 0.15, 170, 10), 0.036) + line(arcp(0.34, 0.06, 0.125, 0.15, 170, 10), 0.036) + [ball(0, -0.19, 0.155, 0.150, INK, 0.030), ball(0, -0.255, 0.095, 0.070, TONGUE, 0.020, 0.022)] + cheeks(1.15),
+         'focused': lambda: eye(-0.32, 0.085, 0.105, 0.09) + eye(0.32, 0.085, 0.105, 0.09) + line([(-0.47, 0.32), (-0.33, 0.30), (-0.20, 0.25)], 0.030) + line([(0.47, 0.32), (0.33, 0.30), (0.20, 0.25)], 0.030) + line([(-0.07, -0.17), (0, -0.155), (0.07, -0.17)], 0.024) + cheeks(0.9),
+         'confused': lambda: eye(-0.33, 0.115, 0.145) + eye(0.33, 0.075, 0.090) + line([(0.20, 0.33), (0.33, 0.39), (0.46, 0.35)], 0.028) + line([(-0.15, -0.19), (-0.08, -0.14), (0.0, -0.20), (0.08, -0.14), (0.15, -0.19)], 0.024) + cheeks(0.9),
+         'sleepy': lambda: line(arcp(-0.34, 0.13, 0.125, 0.10, 190, 350), 0.032) + line(arcp(0.34, 0.13, 0.125, 0.10, 190, 350), 0.032) + [ball(0.02, -0.17, 0.055, 0.065, INK, 0.025)] + cheeks(1.1),
+         'surprised': lambda: eye(-0.34, 0.130, 0.165, 0.13) + eye(0.34, 0.130, 0.165, 0.13) + [ball(0, -0.20, 0.070, 0.095, INK, 0.03)] + cheeks()}
+    for n, mk in F.items():
+        if (o := os.environ.get('FACE')) and n not in o.split(','): continue
+        q = mk(); snap('p_' + n, (4.6, -11, 2.6), 3.2, 420, look=(-0.05, 0, 0.16)); clear(q)
+    from bpy_extras.object_utils import world_to_camera_view as wv; print('TIP', [round(v, 4) for v in wv(sc, sc.camera, Vector((-1.38, -0.25, 1.53)))], flush=True); clear(body)
+
 for k in want:
     if k in globals() and callable(globals()[k if k != 'egg' else 'eggs']): globals()[k if k != 'egg' else 'eggs']()
     elif k == 'egg': eggs()
     elif k.startswith('i:'): icons(k[2:].split(','))
+    elif ':' in k: globals()[k.split(':')[0]](k.split(':')[1].split(','))

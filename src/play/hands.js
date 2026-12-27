@@ -29,6 +29,8 @@ const HOLD = {
   Bowl: { wall: 0.052, two: true }, Tray: { edge: 0.012, two: true, tool: 1 }, Board: { edge: 0.010, two: true }, PlateRinka: { edge: 0.018, two: true }, GlassPlate: { edge: 0.016, two: true }, SquarePlate: { edge: 0.008, two: true },
   Steady: { steady: 0.022 }, Treat: { treat: true, tool: 2 }, Egg: { tool: 2 }, Shell: { tool: 2, halves: true },
 };
+// Hands come in for what takes a whole hand; everything finer is the tool itself, the pointer and its dial.
+const BIG = new Set(['Tray', 'Basket', 'RollingPin', 'Board', 'Treat', 'PlateRinka', 'GlassPlate', 'SquarePlate']);
 const REST = [[0.60, -0.58], [0.74, -0.68], [0.48, -0.74], [0.86, -0.80], [0.36, -0.84], [0.62, -0.92], [0.24, -0.95]];
 const U = 0.84, L1 = 0.225, L2 = 0.215, REACH = 0.43;                 // U: how big this hand is, next to a grown-up's
 
@@ -60,7 +62,7 @@ class Hand {
 }
 
 export class Hands {
-  constructor(game) { this.game = game; this.POSE = POSE; this.heat = new Map(); this.last = new WeakMap(); this.shapes = new WeakMap(); this.rests = new WeakMap(); this.acts = []; this.wish = null; this.time = 0; this.near = []; game.hands = this; }
+  constructor(game) { this.game = game; this.POSE = POSE; this.heat = new Map(); this.last = new WeakMap(); this.shapes = new WeakMap(); this.rests = new WeakMap(); this.acts = []; this.few = true; this.wish = null; this.time = 0; this.near = []; game.hands = this; }
 
   async load() {
     const g = await loadGLTF('/assets/models/hands.glb'), { clone } = await import('three/addons/utils/SkeletonUtils.js'), mats = {};
@@ -352,8 +354,8 @@ export class Hands {
   update(dt) {
     if (!this.pair) return; const { game } = this, { engine: { camera: cam }, walker, input } = game; this.time += dt; { const ph = game.session?.phase, w = this.wish?.phase === ph ? this.wish : null, m = MOOD[ph]; if (ph !== this._ph) { this._ph = ph; if (!w) this.wish = null; } this.mood = w ? w.kind : m?.[0] || null; this.both = w ? w.both : !!m?.[1]; } this.dt = dt; cam.updateMatrixWorld(); this._body(cam); const [R, L] = this.pair, ses = game.session, table = !walker?.on && (ses?.phase || this.awake) && this.mood !== 'off' && !document.querySelector('.board, .shop.on, .viewfinder');
     const things = this.off || this.mood === 'off' ? [] : this._busy(dt), act = this.acts[0], first = things[0], plan = new Map(), hit = table && !first?.tool && !first?.kept ? this._under() : null, live = !this.off && this.mood !== 'off' && !!ses && !document.querySelector('.board, .shop.on, .viewfinder') && (walker?.on ? !walker.still : table); this.look = null;
-    if (first) { const c = input.locked ? null : this._under(); if (HOLD[first.name]?.tool === 3 && c) this.look = c.p; }
-    const lead = first && (HOLD[first.name]?.left ? L : R), Hf = first && (HOLD[first.name] || {}); this.lead = first || null; if (first) { plan.set(lead, { it: first }); if (Hf.two || Hf.ends || Hf.helper || Hf.halves || (!Hf.bar && !Hf.pen && !Hf.left && this._wide(first.o))) plan.set(lead === R ? L : R, { it: first, other: true }); }
+    this.tools = things.filter((t) => t.tool === 3 || HOLD[t.name]?.tool === 3 || t.name === 'Cutter'); if (first) { const c = input.locked ? null : this._under(); if (HOLD[first.name]?.tool === 3 && c) this.look = c.p; }
+    game.input.cursorEl.classList.toggle('tool', !!table && !!this.tools?.length); const lead = first && (HOLD[first.name]?.left ? L : R), Hf = first && (HOLD[first.name] || {}); this.lead = first || null; if (first) { plan.set(lead, { it: first }); if (Hf.two || Hf.ends || Hf.helper || Hf.halves || (!Hf.bar && !Hf.pen && !Hf.left && this._wide(first.o))) plan.set(lead === R ? L : R, { it: first, other: true }); }
     const spare = first ? (lead === R ? L : R) : null, next = spare && !plan.has(spare) && things.find((t) => t !== first && !this._child(t.o, first.o) && !this._wide(t.o) && t.tool < 3); if (next) plan.set(spare, { it: next });
     if (table && !plan.has(L)) { const b = ses.k?.p?.Bowl, w = first ? first.o.getWorldPosition(_a) : hit?.p; if (b?.visible && w && first?.o !== b && first?.tool === 3) { const c = b.getWorldPosition(_b); if (Math.hypot(w.x - c.x, w.z - c.z) < 0.2 && w.y - c.y < 0.36 && w.y > c.y - 0.05) plan.set(L, { it: { o: b, name: 'Bowl' }, other: true }); } }     // steady the bowl
     if (act) { act.t += dt; if (act.t > act.dur) this.acts.shift(); else plan.set(first && lead === R ? L : R, { act }); }
@@ -364,7 +366,8 @@ export class Hands {
 
     if (table && this._job) for (const h of this.pair) { const J = this._job(h.side); if (J) plan.set(h, { free: { job: J, p: J.at, n: UP } }); }
 
-    if (live) for (const h of this.pair) if (!plan.has(h)) plan.set(h, { ready: true });
+    if (this.few) for (const [h, P] of [...plan]) if (!(P.act && (P.act.kind === 'swing' || walker?.on) || P.it && BIG.has(P.it.name) || P.free && (P.free.job || this.both && this.mood === 'palm' && input.down))) plan.delete(h);
+    if (live && !this.few) for (const h of this.pair) if (!plan.has(h)) plan.set(h, { ready: true });
     const aim = walker?.on && input.hovered;
 
     for (const h of this.pair) {

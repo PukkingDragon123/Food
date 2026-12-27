@@ -21,7 +21,7 @@ async function clean(file) {
 }
 for (const f of readdirSync(SRC)) {
   const name = f.replace('.png', ''); if (!f.endsWith('.png') || (only.length && !only.includes(name))) continue;
-  const im = await clean(SRC + f), { width } = await im.metadata(), k = K[name] ?? (name.startsWith('w_') ? 0.7 : name.startsWith('g_') ? 0.42 : name.startsWith('i_') ? 0.6 : name.startsWith('cloud') ? 1 : 0.8);
+  const im = await clean(SRC + f), { width } = await im.metadata(), k = K[name] ?? (name.startsWith('w_') ? 0.7 : /^(p|dough|slab|bake|butter|yolk|whip|lemon|choux|honey)_/.test(name) ? 0.64 : name.startsWith('g_') ? 0.42 : name.startsWith('i_') ? 0.6 : name.startsWith('cloud') ? 1 : 0.8);
   const r = await im.resize(Math.round(width * k)).webp({ quality: 90, alphaQuality: 92, effort: 5 }).toFile(OUT + name + '.webp'); sum += r.size; n++;
 }
 console.log(n, 'pictures', (sum / 1024 | 0) + ' KB');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import {
   SHALF, COCOA_DOUGH, boardFrame, rayHit, clickOn, makeSheet, traySlots, trayToTable, squash, toLocal as boardLocal,
@@ -138,6 +139,7 @@ export async function phaseDivide(s) {
   s.ov.keepClear(SLOTS.map((i) => () => k.p.Tray.localToWorld(slots[i].local.clone())));
   await s.view(k.frame(center.clone().lerp(tc, 0.5), { back: 0.44, up: 0.5, fov: 40 }), { duration: 1.2 });
   s.say('Pinch off three pieces. Twenty-five grams each, roughly.', '3つにちぎって。ひとつ25gくらい');
+  const meter = new Meter(s.ov, { icon: 'i_scale', beads: PIECES + CHICKS, cap: `${PIECE_G} g` });
   let h = s.hint('pinch off a piece', 'ちぎる', () => s.sheetPivot.position.clone().add(new V3(0.03, 0.035, 0.02)), { offset: [20, -30] });
   for (let i = 0; i < PIECES; i++) {
     const hit = await clickOn(s, () => rayHit(s, [v.mesh]));
@@ -152,7 +154,7 @@ export async function phaseDivide(s) {
     squash(s.sheetPivot, 0.12, 0.45);
     const c = await piece;
     if (i === 0) s.say('Like that. A bit of a stretch as it lets go.', 'そう。ちぎるとき少しのびるでしょ');
-    c.weight = PIECE_G;
+    c.weight = PIECE_G; meter.count(i + 1);
   }
   // black sesame through the rest: a dab, then fold and press until the streaks are gone
   const kg = k.p.KuroGoma;
@@ -192,8 +194,9 @@ export async function phaseDivide(s) {
     await v.ops([{ op: 'carve', a: [pL.x, pL.y - 0.006, pL.z], b: [pL.x, pL.y + 0.006, pL.z], r: 0.015, k: 0.005 }]);
     await v.ops([{ op: 'regather', c: [SHALF, 0, SHALF], lump: 0.0007 }, { op: 'smooth', c: [SHALF, 0.008, SHALF], r: 0.06, s: 0.3 }]);
     squash(s.sheetPivot, 0.12, 0.45);
-    (await piece).weight = CHICK_G;
+    (await piece).weight = CHICK_G; meter.count(PIECES + i + 1);
   }
+  meter.remove();
   // what is left goes back in the jar for another day
   const g = s.sheetPivot;
   s.audio.play('squeeze', { vol: 0.25, rate: 0.9 });
@@ -326,7 +329,7 @@ export async function phaseSealShape(s) {
   const of = (m) => cs.find((c) => c.vol.mesh === m);
   const above = (c) => () => c.holder.getWorldPosition(new V3()).add(new V3(0, 0.032, 0));
   let h = s.hint('click: roll it round', 'クリックで丸める', above(cs[0]), { offset: [30, -36], life: 6 });
-  let hFace = null, finished = false;
+  let hFace = null, finished = false; const meter = new Meter(s.ov, { icon: 'dish_seal', beads: cs.length }); let made = -1;
   const offIn = s.input.on((t) => {
     if (t !== 'down') return;
     const hit = rayHit(s, meshes());
@@ -350,10 +353,11 @@ export async function phaseSealShape(s) {
   const trayOff = k.clickable(tray.parts.Tray || tray, { label: 'shape the rest', jp: '残りもまとめて', lift: 0, behind: () => s.state.cookies.map((c) => c.vol.mesh), onClick: () => { if (cs.some((c) => c.muzzled)) finished = true; } });
   await new Promise((res) => {
     const poll = s.game.engine.add(() => {
+      const n = cs.filter((c) => c.muzzled).length; if (n !== made) { made = n; meter.count(n); if (n) { const c = cs.filter((q) => q.muzzled).pop(), q = s.ov.project(c.holder.getWorldPosition(new V3())); s.ov.burst(q.x, q.y, 'star', 5, 70); } }
       if (finished || (cs.length && cs.every((c) => c.muzzled && !c.busy))) { poll(); res(); }
     });
   });
-  offIn(); trayOff(); h?.remove(); hFace?.remove();
+  offIn(); trayOff(); h?.remove(); hFace?.remove(); meter.count(cs.length); meter.remove();
   while (cs.some((c) => c.busy)) await wait(0.05);
   for (const c of cs) await autoSeal(s, c);
   s.game.profile.stat('seals_shaped', cs.length);

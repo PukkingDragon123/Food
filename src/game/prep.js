@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { EggDial, WhiskRing } from '../ui/qte.js';
+import { EggDial, WhiskRing, SkillDial } from '../ui/qte.js';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { Bowl } from './bowl.js';
@@ -46,6 +46,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
   const h = s.hint(`hold to pour · ${target}g`, `長押しで注ぐ · ${target}g`, () => rest.clone().add(new THREE.Vector3(0.02, 0.1, 0)), { offset: [10, -20] });
   const g = s.ov.gesture('tilt', { anchor: () => rest.clone().add(new THREE.Vector3(0, 0.05, 0)), size: 46 });
   const start = s.bowl.parts[kind] || 0;
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_' + kind, max: target * 1.7, zones: [['good', target * 0.85, target * 1.18], ['best', target * 0.95, target * 1.06], ['bad', target * 1.4, target * 1.7]] });
   s.bowl.startPour(kind, () => bag.localToWorld(mouthLocal.clone().add(new THREE.Vector3(0, 0, 0))).add(new THREE.Vector3(0, 0, 0)),
     () => (st.tilt.x < 1.25 ? 0 : (st.tilt.x - 1.25) / 0.6 * (kind === 'flour' ? 34 : 24)));
   const offIn = s.input.on((t) => {
@@ -62,13 +63,14 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
       const p = pose(st.tilt.x);
       bag.position.copy(p.pos); bag.quaternion.copy(p.quat);
       const got = (s.bowl.parts[kind] || 0) - start;
+      dial.set(got, null, `${Math.round(got)} g<small>${target} g</small>`);
       settled = !st.holding && got >= target * 0.85 ? settled + dt : 0;
       if (settled > 1.0) { off(); res(); }
     });
   });
   offIn(); h.remove(); g.remove();
   s.bowl.stopPour();
-  const got = Math.round((s.bowl.parts[kind] || 0) - start);
+  const got = Math.round((s.bowl.parts[kind] || 0) - start), how = dial.set(got).cheer(dial.read(got) === 'bad' || got > target * 1.18 ? 'oops' : dial.read(got)); dial.remove(900); if (how === 'best') s.game.profile.stat('pour_perfect');
   if (got > target * 1.3) s.say(`${got} grams. I said ${target}. We will see.`, `${got}g？ ${target}gって言ったのに`);
   await arc(bag, home, { dur: 0.8, height: 0.08, squash: 0.04 });
   s.k.scene.attach(bag);
@@ -79,7 +81,7 @@ export async function pourInto(s, name, target, { kind, label, jp }) {
  * Stirring tool in the bowl. Hold the button to dip it in; the stroke you draw is the stroke that
  * happens to the batter, scaled by how fast you move. Resolves when `travel` metres of work are done.
  */
-export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towardK = 0.04, flourKeep = 0.9, r = 0.02, sound = 'whisk', onFirst, hintText, hintJp, flow = 0 }) {
+export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towardK = 0.04, flourKeep = 0.9, r = 0.02, sound = 'whisk', onFirst, hintText, hintJp, flow = 0, frames = 'bowl' }) {
   travel *= 2.4;                                  // six or seven good seconds of it: long enough to find the rhythm
   const tool = s.k.p[name];
   const home = { pos: tool.position.clone(), quat: tool.quaternion.clone(), parent: tool.parent };
@@ -102,7 +104,7 @@ export async function stir(s, name, { travel, mix = 0.3, puff = 0, toward, towar
   await arc(tool, () => { const q = holdQ(new THREE.Vector2(), 0); return { pos: tip.clone().sub(tipOff.clone().applyQuaternion(q)), quat: q }; }, { dur: 0.9, height: 0.15, squash: 0 });
   s.audio.play('wood_tap', { vol: 0.2, rate: 1.4 });
   const h = s.hint(hintText || 'hold and stir', hintJp || '押したまま混ぜる', () => C.clone().add(new THREE.Vector3(0.17, 0.06, 0)), { offset: [10, -30] });
-  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, speed: isWhisk ? 4.6 : 3.4 });
+  const ring = new WhiskRing(s.ov, s.game.engine, s.audio, { center: C, speed: isWhisk ? 4.6 : 3.4, frames, wsk: isWhisk });
   const g = s.ov.gesture('circle', { anchor: () => C.clone().add(new THREE.Vector3(0, 0.03, 0)), size: 46 });
   const loop = s.audio.loop(sound === 'whisk' ? 'whisk' : 'spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   let flung = 0, done = 0, first = true, acc = new THREE.Vector3(), lean = new THREE.Vector2(), spin = 0, hintGone = false;
@@ -183,16 +185,17 @@ export async function phaseCream(s) {
   const guide = new THREE.Mesh(new THREE.PlaneGeometry(0.0012, (bb.max.z - bb.min.z) * 1.06), new THREE.MeshBasicMaterial({ color: 0x3a2a1c, transparent: true, opacity: 0.75, depthTest: false }));
   guide.rotation.x = -Math.PI / 2; guide.position.y = bb.max.y + 0.0006; guide.renderOrder = 5;
   block.add(guide);
-  const tag = s.hint('', '', () => block.localToWorld(guide.position.clone()), { offset: [14, -46] });
+  const tag = s.hint('click to cut', 'ここで切る', () => block.localToWorld(guide.position.clone()), { offset: [14, -46] });
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_butter', max: 120, zones: [['good', 38, 62], ['best', 46, 54]], read: '0 g<small>50 g</small>' });
   let frac = 0.25;
   const off = s.game.engine.add(() => {
     const p = s.input.planeHit(UP, holdPos);
     if (p) frac = THREE.MathUtils.clamp(0.5 + (block.worldToLocal(p.clone()).x - (bb.min.x + bb.max.x) / 2) / L, 0.08, 0.6);
     guide.position.x = bb.max.x - frac * L;
-    tag.el.innerHTML = `≈ ${Math.round(frac * 200)}g<small>ここで切る · click to cut</small>`;
+    dial.set(frac * 200, null, `${Math.round(frac * 200)} g<small>50 g</small>`);
   });
   await s.anyClick();
-  off(); tag.remove(); guide.removeFromParent();
+  off(); tag.remove(); guide.removeFromParent(); dial.cheer(dial.read(Math.round(frac * 200)) || 'oops'); dial.remove(900);
   s.audio.play('butter_knife', { vol: 0.6 });
   const grams = Math.round(frac * 200);
   const slab = new THREE.Mesh(block.geometry, block.material);
@@ -223,7 +226,7 @@ export async function phaseCream(s) {
   s.state.sugar = await pourInto(s, 'Sugar', 40, { kind: 'sugar' });
   // cream
   s.say('Now cream it. Pale and fluffy, not just mixed.', 'ふんわり白っぽくなるまで混ぜて');
-  await stir(s, 'Whisk', { travel: 1.6, mix: 0.32, puff: 0.00006, toward: [251, 239, 206], towardK: 0.05, r: 0.02 });
+  await stir(s, 'Whisk', { frames: 'butter', travel: 1.6, mix: 0.32, puff: 0.00006, toward: [251, 239, 206], towardK: 0.05, r: 0.02 });
   s.say('See how it lightened? That is air. Air is flavour.', '白っぽくなった。空気がおいしさ');
   s.game.profile.stat('creamed');
 }

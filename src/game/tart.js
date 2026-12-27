@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { boardFrame, sheetMiddle, rayHit, squash, toLocal, trayToTable, traySlots, TRAY_HOME } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
@@ -184,7 +185,7 @@ export async function phaseTartLine(s) {
   h = s.hint('drag round the rim', 'ふちをなぞる', () => T0.clone().add(new V3(0.05, 0.03, 0)), { offset: [20, -20] });
   const bins = new Float32Array(32);
   const rimY = T0.y + TIN.base + TIN.H;
-  let last = null, pend = false;
+  let last = null, pend = false; let meter = new Meter(s.ov, { icon: 'i_tin' });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   await new Promise((res) => {
     const off = s.game.engine.add(() => {
@@ -205,13 +206,13 @@ export async function phaseTartLine(s) {
             const dd = Math.atan2(Math.sin(ba - (last + da / 2)), Math.cos(ba - (last + da / 2)));
             if (Math.abs(dd) < Math.abs(da) / 2 + 0.12) bins[b] = Math.min(2, bins[b] + 1);
           }
-          last = a;
+          last = a; meter.set(bins.reduce((x, y) => x + Math.min(1.5, y), 0) / 48);
           if (bins.every((x) => x >= 1.5)) { off(); res(); }
         }
       } else if (last === null) last = a;
     });
   });
-  loop.stop(0.2);
+  loop.stop(0.2); meter.set(1); meter.bump(); meter.remove(300);
   g.remove(); h.remove();
   await c.vol.ops([shellOp({ flap: 0.007 })]);            // whatever the finger missed settles too
   s.say('Good. Now the pin across the top: it trims itself.', 'いいね。麺棒を上でころがすと、ふちが切れる');
@@ -242,7 +243,7 @@ export async function phaseTartLine(s) {
   const sk = k.p.Skewer;
   const skHome = sk ? { pos: sk.position.clone(), quat: sk.quaternion.clone() } : null;
   h = s.hint('click the base, a few times', '底を何回かクリック', () => T0.clone().add(new V3(0.0, 0.02, 0)), { offset: [30, -30] });
-  let holes = 0;
+  let holes = 0; meter = new Meter(s.ov, { icon: 'i_skewer', beads: 7 });
   await new Promise((res) => {
     const off = s.input.on(async (t) => {
       if (t !== 'up') return;
@@ -250,14 +251,14 @@ export async function phaseTartLine(s) {
       if (!r) return;
       const q = c.vol.mesh.worldToLocal(r.point.clone());
       if (Math.hypot(q.x - THALF, q.z - THALF) > 0.026 || q.y > T + 0.002) return;
-      holes++;
+      holes++; meter.count(holes);
       if (sk) { sk.position.copy(r.point).add(new V3(0, 0.06, 0)); sk.quaternion.setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2 * 0); k.scene.attach(sk); tween(0.18, (e) => { sk.position.y = r.point.y + 0.06 - e * 0.012; }, ease.out); }
       s.audio.play('knead', { vol: 0.15, rate: 2.2 });
       c.vol.ops([{ op: 'carve', a: [q.x, 0.0003, q.z], b: [q.x, T + 0.001, q.z], r: 0.00055, k: 0.0002 }]);
       if (holes >= 7) { off(); res(); }
     });
   });
-  h.remove();
+  h.remove(); meter.remove();
   if (sk && skHome) arc(sk, skHome, { dur: 0.7, height: 0.08, squash: 0 }).then(() => k.scene.attach(sk));
   s.say('Into the oven it goes. Tray.', '天板にのせて、オーブンへ');
   await trayToTable(s);
@@ -333,13 +334,13 @@ export async function phaseTartFill(s) {
   await arc(bag, { pos: c.holder.localToWorld(new V3(0, 0.06, 0)), quat: bag.quaternion.clone() }, { dur: 0.7, height: 0.05, squash: 0 });
   h = s.hint('hold to pipe', '押して絞る', () => c.holder.localToWorld(new V3(0.045, 0.04, 0)), { offset: [20, -20] });
   const loop = s.audio.loop('knead_loop', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let kk = 0.3, pend = false, held = 0;
+  let kk = 0.3, pend = false, held = 0; const meter = new Meter(s.ov, { icon: 'i_piping' });
   c.vol.ops([{ op: 'snap' }]);
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const on = s.input.down;
       loop.set(on ? 0.35 : 0, 0.05);
-      const top = MOUND.c[1] + MOUND.r[1] * kk;
+      const top = MOUND.c[1] + MOUND.r[1] * kk; meter.set((kk - 0.3) / 0.7);
       bag.position.lerp(c.holder.localToWorld(new V3(Math.sin(held * 5) * 0.01 * (1 - kk), top + 0.016, Math.cos(held * 5) * 0.01 * (1 - kk))), 1 - Math.exp(-dt * 10));
       if (on) {
         held += dt;
@@ -349,7 +350,7 @@ export async function phaseTartFill(s) {
       if (kk >= 1 && !pend) { off(); res(); }
     });
   });
-  loop.stop(0.2);
+  loop.stop(0.2); meter.set(1); meter.bump(); meter.remove(300);
   h.remove();
   lookFor(c.vol, { uSubK: 2.4 });                   // cream again after the oven's settings: light carries through it
   await c.vol.ops([{ op: 'smooth', c: [THALF, 0.03, THALF], r: 0.03, s: 0.2 }]);
@@ -384,7 +385,7 @@ export async function phaseTartBerries(s) {
   }
   c.vol.mesh.add(guides);
   const h = s.hint('click round the cream', 'クリームのまわりをクリック', () => P.clone().add(new V3(0.05, 0.05, 0)), { offset: [20, -20] });
-  let placed = 0, done = false, turning = false;
+  let placed = 0, done = false, turning = false; const meter = new Meter(s.ov, { icon: { grape: 'i_muscat', mango: 'i_mango' }[kindOf(s)] || 'i_strawberry', beads: F.n });
   const tin = k.p.TartTin;
   // a turntable: after each berry the widest gap swings round to the front, so the back of the dome is never out of reach
   const NEAR = F.near;                                       // radians: closer than this and two berries squash each other
@@ -431,13 +432,13 @@ export async function phaseTartBerries(s) {
       c.vol.ops([{ op: 'press', c: at, r: F.press, amt: 0.08, floor: 0 }]);
       if (placed < F.n) turnToGap(); else turning = false;
     });
-    placed++;
+    placed++; meter.count(placed);
     if (placed === 3) s.say('Lovely. Keep going round.', 'いいね。ぐるっと');
     if (placed >= F.n) done = true;
   });
   await new Promise((res) => { const poll = s.game.engine.add(() => { if (done && !turning) { poll(); res(); } }); });
   await wait(0.7);
-  offIn(); doneOff(); h.remove(); guides.removeFromParent();
+  offIn(); doneOff(); h.remove(); guides.removeFromParent(); meter.remove();
   // face the bear's side to the front again
   const r0 = tin.rotation.y, r1 = Math.round(r0 / (Math.PI * 2)) * Math.PI * 2;
   if (Math.abs(r1 - r0) > 1e-3) await tween(0.6, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; }, ease.inOut);
@@ -472,7 +473,7 @@ async function phaseCatBerries(s) {
   await s.view(k.frame(P.clone().add(new V3(0, 0.03, 0)), { back: 0.24, up: 0.2, fov: 36 }), { duration: 1.0 });
   s.say('Blueberries all round the cream. Hold and drag; they tumble on.', 'クリームのまわりにブルーベリー。押したままなぞって');
   const left = () => Object.values(bowl.parts).filter((o) => /Blueberries_B\d/.test(o.name) && o.visible);
-  const slots = bbSlots(), free = new Set(slots.map((_, i) => i));
+  const slots = bbSlots(), free = new Set(slots.map((_, i) => i)), many = slots.length, bm = new Meter(s.ov, { icon: 'i_blueberry' });
   const h = s.hint('hold and drag round the cream', '押したままクリームをなぞる', () => P.clone().add(new V3(0.05, 0.04, 0)), { offset: [20, -20] });
   let placed = 0, cool = 0, flying = 0;
   await new Promise((res) => {
@@ -500,10 +501,10 @@ async function phaseCatBerries(s) {
           if (placed === 6) s.say('Pile them up. Row on row.', 'どんどん重ねて');
         }
       }
-      if (!free.size && !flying) { off(); res(); }
+      bm.set(1 - free.size / many); if (!free.size && !flying) { off(); res(); }
     });
   });
-  h.remove();
+  h.remove(); bm.bump(); bm.remove();
   s.say('A blueberry skirt.', 'ブルーベリーのスカート');
   const r0 = tin.rotation.y, r1 = Math.round(r0 / (Math.PI * 2)) * Math.PI * 2;
   await tween(0.7, (e) => { tin.rotation.y = r0 + (r1 - r0) * e; }, ease.inOut);

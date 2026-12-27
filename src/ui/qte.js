@@ -11,7 +11,7 @@ const v4 = new THREE.Vector4(), m4 = new THREE.Matrix4();
 
 class Dial {
   constructor(ov, { art = true } = {}) {
-    this.ov = ov; this.root = el('qte'); ov.world.prepend(this.root); this.in = el('in', this.root); el('l base', this.in);
+    this.ov = ov; (ov.gauges ||= new Set()).add(this); this.root = el('qte'); ov.world.prepend(this.root); this.in = el('in', this.root); el('l base', this.in);
     this.zones = el('', this.in); if (art) this.artEl = el('art idle', this.in); this.pinEl = el('pin', this.in); this.pin(-135);
   }
   /** zones: [{ kind: good|best|bad, a: from, w: width }] in degrees, 0 at the top, clockwise */
@@ -29,7 +29,9 @@ class Dial {
     const u = col(metresPerPx, 0, 0, 0), v = col(0, 0, metresPerPx, 0), t = col(c.x, c.y, c.z, 1), n = 1 / t[2], f = (q) => (q * n).toFixed(8);
     this.root.style.transform = `matrix3d(${f(u[0])},${f(u[1])},0,${f(u[2])},${f(v[0])},${f(v[1])},0,${f(v[2])},0,0,1,0,${f(t[0])},${f(t[1])},0,1)`;
   }
-  remove() { this.root.classList.add('hide'); setTimeout(() => this.root.remove(), 320); }
+  /** The dish was left: gone at once. */
+  drop() { this.ov.gauges.delete(this); this.gone = true; this.off?.(); this.root.remove(); }
+  remove() { this.ov.gauges.delete(this); this.root.classList.add('hide'); setTimeout(() => this.root.remove(), 320); }
 }
 
 /** How hard to hit the egg: the brass knob runs up and down the dial, press while it is on the amber. */
@@ -58,14 +60,61 @@ export class EggDial extends Dial {
   remove() { this.off(); super.remove(); }
 }
 
+/**
+ * A dial for one job: pours, pushes, thickness, colour in the oven. The picture in the middle is the food itself, changing as you go.
+ *   zones: [[kind, from, to]] in the units of `max`; frames: pictures that melt into one another, or art: one picture.
+ */
+export class SkillDial extends Dial {
+  constructor(ov, engine, { anchor, side = -1, frames = null, art = null, max = 1, zones = [], read = '', size = 1, gap = 330 }) {
+    super(ov); this.engine = engine; this.max = max; this.v = 0; this.shown = 0; this.p = 0; ov.dial = this; this.artEl.classList.toggle('icon', !!art);
+    if (frames) { this.artEl.remove(); this.artEl = el('art idle frames', this.in, frames.map((f, i) => `<i style="background-image:url(${url(f)});opacity:${i ? 0 : 1}"></i>`).join('')); this.in.insertBefore(this.artEl, this.pinEl); this.fr = [...this.artEl.children]; } else this.art(art);
+    this.readEl = el('read tag dark', this.in); this.text(read); this.zone(zones);
+    this.off = engine.add((dt) => {
+      const s = ov.project(anchor()), k = Math.min(0.68, innerHeight / 1080 * 0.72) * size, r = 262 * k, U = ov.k || 1, x = Math.max(r + 14, Math.min(innerWidth - r - 14, s.x + side * gap * k / 0.68)), y = Math.max(r + 128 * U, Math.min(innerHeight - r - 34 * U, s.y + 10)); this.at(x, y, k);
+      this.shown += (this.v - this.shown) * (1 - Math.exp(-dt * 16)); this.pin(this._deg(Math.max(0, Math.min(this.max, this.shown))), this.beat ? 1 + Math.sin((this.bt = (this.bt || 0) + dt) * 10) * 0.05 : 1);
+      if (this.fr) { const f = this.p * (this.fr.length - 1); this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); }); }
+    });
+  }
+  _deg(v) { return -135 + v / this.max * 270; }
+  zone(list) { this.z = list; this.setZones(list.map(([kind, a, b]) => ({ kind, a: this._deg(a), w: Math.max(0, this._deg(b) - this._deg(a)) }))); }
+  text(html) { if (html === this._html) return; this._html = html; this.readEl.innerHTML = html; this.readEl.style.display = html ? '' : 'none'; }
+  /** the pin, how far the picture has got (0..1), what the plate says */
+  set(v, p = null, html = null) { this.v = v; if (p != null) this.p = p; if (html != null) this.text(html); return this; }
+  /** Which zone a value lies in: the narrow amber wins over the green around it. */
+  read(v = this.v) { let how = null; for (const [k, a, b] of this.z) if (v >= a && v <= b && (how == null || k === 'best' || (k === 'bad' && how !== 'best'))) how = k; return how; }
+  cheer(how, h = 84) {
+    const y = this.y - 190 * 0.7; this.artEl.classList.remove('idle', 'hit'); void this.artEl.offsetWidth; this.artEl.classList.add('hit'); setTimeout(() => { this.artEl.classList.remove('hit'); this.artEl.classList.add('idle'); }, 330);
+    if (how === 'best' || how === 'good') { this.ov.word(how === 'best' ? 'perfect' : 'nice', this.x, y, h); this.ov.burst(this.x, this.y, 'star', how === 'best' ? 12 : 6, 150); } else if (how) this.ov.word(how, this.x, y, h * 0.9); return how;
+  }
+  remove(wait = 0) { if (this.gone) return; this.gone = true; setTimeout(() => { this.off(); super.remove(); }, wait); }
+}
+
+/** A long brass bar along the bottom with the work itself at its left end; beads count pieces, a number counts a streak. */
+export class Meter {
+  constructor(ov, { frames = null, icon = null, beads = 0, cap = '' }) {
+    this.ov = ov; this.n = beads; this.root = el('meter off' + (beads ? ' count' : ''), ov.hud, `<div class="bowl${icon ? ' one' : ''}">${(frames || [icon]).map((f, i) => `<i style="background-image:url(${url(f)});opacity:${i ? 0 : 1}"></i>`).join('')}</div><div class="bar">${beads ? `<div class="beads">${'<b></b>'.repeat(beads)}</div>` : '<span></span>'}<div class="combo"></div></div>`);
+    this.fr = [...this.root.querySelectorAll('.bowl i')]; this.barEl = this.root.querySelector('.bar'); this.comboEl = this.root.querySelector('.combo'); this.pic = this.root.querySelector('.bowl'); if (cap) { this.capEl = el('cap tag dark', this.root, cap); }
+    requestAnimationFrame(() => this.root.classList.remove('off')); this.set(0); (ov.gauges ||= new Set()).add(this);
+  }
+  set(p, cap = null) {
+    p = THREE.MathUtils.clamp(p, 0, 1); this.p = p; if (!this.n) this.barEl.style.setProperty('--p', (5 + p * 91) + '%'); const f = p * (this.fr.length - 1); this.fr.forEach((e, i) => { e.style.opacity = i === 0 ? 1 : THREE.MathUtils.clamp(f - i + 1, 0, 1); });
+    if (cap != null && cap !== this._cap) { this._cap = cap; (this.capEl ||= el('cap tag dark', this.root)).innerHTML = cap; }
+  }
+  count(k) { this.root.querySelectorAll('.beads b').forEach((b, i) => b.classList.toggle('on', i < k)); this.bump(); }
+  bump() { this.pic.classList.remove('hit'); void this.pic.offsetWidth; this.pic.classList.add('hit'); }
+  combo(n) { this.comboEl.textContent = n > 1 ? 'x' + n : ''; this.comboEl.classList.remove('hit'); void this.comboEl.offsetWidth; if (n > 1) this.comboEl.classList.add('hit'); }
+  drop() { this.ov.gauges.delete(this); this.root.remove(); }
+  remove(wait = 500) { this.ov.gauges.delete(this); setTimeout(() => this.root.classList.add('off'), wait); setTimeout(() => this.root.remove(), wait + 700); }
+}
+
 /** Keep the whisk inside the amber arc as it runs round the bowl: the closer you follow, the faster it comes together. */
 export class WhiskRing {
-  constructor(ov, engine, audio, { center, rim = 0.083, y = 0.082, bowl = true, speed = 4.4 }) {
-    ov.ring = this; this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
+  constructor(ov, engine, audio, { center, rim = 0.083, y = 0.082, bowl = true, speed = 4.4, frames = 'bowl', wsk = true }) {
+    ov.ring = this; (ov.gauges ||= new Set()).add(this); this.ov = ov; this.audio = audio; this.engine = engine; this.dial = new Dial(ov, { art: false }); this.c = center; this.mpp = rim * 1.1 / R_IN; this.y = y; this.a = 0; this.dir = 1; this.sync = 0; this.turn = 0; this.combo = 0; this.inside = 0; this.total = 0; this.base = speed; this.lost = 0; this.prev = null; this.p = 0;
     this.dial.pinEl.remove(); this.heart = el('pin3', ov.world); ov.world.prepend(this.heart); ov.world.prepend(this.dial.root);
     if (bowl) {
-      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url('bowl_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"><span></span></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
-      requestAnimationFrame(() => this.meter.classList.remove('off'));
+      this.meter = el('meter off', ov.hud, `<div class="bowl">${[0, 1, 2, 3].map((i) => `<i style="background-image:url(${url(frames + '_' + i)});opacity:${i ? 0 : 1}"></i>`).join('')}<i class="wsk" style="background-image:url(${url('i_whiskicon')})"></i></div><div class="bar"><span></span></div><div class="cap tag">Follow the amber</div><div class="combo stick"></div>`);
+      requestAnimationFrame(() => this.meter.classList.remove('off')); if (!wsk) this.meter.querySelector('.wsk').style.display = 'none';
       this.fr = [...this.meter.querySelectorAll('.bowl i:not(.wsk)')]; this.wsk = this.meter.querySelector('.wsk'); this.barEl = this.meter.querySelector('.bar'); this.comboEl = this.meter.querySelector('.combo');
     }
   }
@@ -94,11 +143,12 @@ export class WhiskRing {
     if (n) this.audio.play('ceramic_clink', { vol: 0.14, rate: 1 + Math.min(1, n * 0.09) });
     if (n === 3 || n === 7) { const s = this.ov.project(this.c); this.ov.word(n === 7 ? 'perfect' : 'nice', s.x, s.y - innerHeight * 0.3, 84); }
   }
+  drop() { this.ov.gauges.delete(this); this.dial.drop(); this.heart.remove(); this.meter?.remove(); }
   /** 'best' | 'good' | 'ok' */
   finish(x) {
     const q = this.total > 0.4 ? this.inside / this.total : 0, how = q > 0.72 ? 'best' : q > 0.4 ? 'good' : 'ok'; this.dial.remove(); this.heart.remove();
     if (this.meter) { const m = this.meter; setTimeout(() => m.classList.add('off'), 500); setTimeout(() => m.remove(), 1200); }
-    const s = this.ov.project(this.c); this.ov.word(how === 'best' ? 'perfect' : 'done', s.x, s.y - innerHeight * 0.28, 96); if (how !== 'ok') this.ov.burst(s.x, s.y, 'star', how === 'best' ? 14 : 7, 200);
+    this.ov.gauges.delete(this); const s = this.ov.project(this.c); this.ov.word(how === 'best' ? 'perfect' : 'done', s.x, s.y - innerHeight * 0.28, 96); if (how !== 'ok') this.ov.burst(s.x, s.y, 'star', how === 'best' ? 14 : 7, 200);
     return how;
   }
 }

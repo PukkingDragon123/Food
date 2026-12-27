@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SkillDial, Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { squash, trayToTable, traySlots } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
@@ -127,7 +128,7 @@ export async function phaseHoney(s) {
   k.scene.add(stream);
   h = s.hint('hold to drizzle, move to swirl', '押したまま、まわしながら', () => hover.clone(), { offset: [40, -30] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.1 });
-  let grams = 0, pend = false, flow = 0, t = 0;
+  let grams = 0, pend = false, flow = 0, t = 0; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => C, art: 'i_honey', max: 78, zones: [['good', 38, 56], ['best', 43, 50], ['bad', 66, 78]], read: '0 g<small>45 g</small>' });
   const ndc0 = s.input.ndc.clone();
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
@@ -153,20 +154,21 @@ export async function phaseHoney(s) {
         const at = s.bowl.vol.group.worldToLocal(new V3(tipW.x, C.y, tipW.z));
         s.bowl.addLiquid('honey', 3, HONEY.slice(0, 3), new V3(at.x, 0, at.z), { density: 1.4, r: 0.012, tan: 0.16 }).then(() => { pend = false; });
         grams += 3;
-        h.el.innerHTML = `${Math.round(grams)} g<small>${Math.round(grams)}g</small>`;
+        dial.set(grams, null, `${Math.round(grams)} g<small>45 g</small>`);
       }
-      if (grams >= 45 && flow < 0.05) { off(); res(); }
+      if (grams >= 38 && !on && flow < 0.05) { off(); res(); }
     });
   });
   loop.stop(0.3);
   h.remove();
   stream.removeFromParent();
-  s.say('Forty-five grams. A spoonful for me later.', '45g。あとでひとさじ、わたしに');
+  dial.cheer(grams > 56 ? 'oops' : dial.read(grams)); dial.remove(900);
+  s.say(grams > 56 ? `${grams} grams. The bees are flattered.` : 'Forty-five grams. A spoonful for me later.', grams > 56 ? `${grams}g。はちもびっくり` : '45g。あとでひとさじ、わたしに');
   // the dipper rests across the jar mouth
   await arc(dip, { pos: jarTop.clone().add(new V3(-0.03, 0.012, 0)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.08) }, { dur: 0.8, height: 0.06, squash: 0 });
   coat.scale.setScalar(0.45);
   s.say('Whisk. Pale and thick, like ribbon.', '泡立て器で。白っぽく、もったりするまで');
-  await stir(s, 'Whisk', { travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
+  await stir(s, 'Whisk', { frames: 'honey', travel: 1.3, mix: 0.45, r: 0.022, toward: [242, 214, 146], towardK: 0.05, flow: 0.24 });
   s.bowl.level(0.14, 5);
   s.game.profile.stat('honey_drizzled');
 }
@@ -237,7 +239,7 @@ export async function phasePour(s) {
   k.scene.attach(bowlObj);
   h = s.hint('hold to pour', '押したまま流す', () => cellW(order[0]).add(new V3(0, 0.03, 0)), { offset: [30, -20] });
   const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
-  let n = 0, tilt = 0.55, pouring = 0, glide = null;
+  let n = 0, tilt = 0.55, pouring = 0, glide = null; const meter = new Meter(s.ov, { icon: 'i_hexmold', beads: order.length });
   const g0 = s.bowl.grams;
   const tgt = cellW(order[0]);
   await new Promise((res) => {
@@ -264,14 +266,14 @@ export async function phasePour(s) {
         c.vol.ops([batterOp(s, M, c.level[ci], [ci], { men: 0.0012 * Math.min(1, c.level[ci] / full) })]);
         if (c.level[ci] >= full) {
           s.audio.play('squeeze', { vol: 0.2, rate: 0.8 + n * 0.05 });
-          n++;
+          n++; meter.count(n);
           if (n >= order.length) { /* all seven */ } else glide = cellW(order[n]);
         }
       }
       if (n >= order.length && pouring < 0.05) { off(); res(); }
     });
   });
-  loop.stop(0.2);
+  loop.stop(0.2); meter.remove();
   h.remove();
   stream.removeFromParent();
   await arc(bowlObj, { pos: home.pos.clone().applyMatrix4(home.parent.matrixWorld), quat: home.quat }, { dur: 1.0, height: 0.1, squash: 0.02 });
@@ -330,7 +332,7 @@ export async function phaseTrim(s) {
   k.scene.attach(knife);
   h = s.hint('drag the knife across', 'ナイフをすべらせる', () => at(x0 + 0.02), { offset: [-20, -40] });
   const g = s.ov.gesture('drag-right', { anchor: () => at(0), size: 40 });
-  let x = x0, cut = x0, pend = false, saw = 0, grip = null;
+  let x = x0, cut = x0, pend = false, saw = 0, grip = null; const meter = new Meter(s.ov, { icon: 'i_knife' });
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       // the blade follows the hand's sideways travel from where the press began; it only goes forward
@@ -340,7 +342,7 @@ export async function phaseTrim(s) {
         x = Math.max(x, x + (want - x) * Math.min(1, dt * 10));
         saw += dt;
       } else grip = null;
-      knife.position.copy(at(x)).add(new V3(0, 0, Math.sin(saw * 22) * 0.006));
+      meter.set((x - x0) / (x1 - x0)); knife.position.copy(at(x)).add(new V3(0, 0, Math.sin(saw * 22) * 0.006));
       if (x > cut + 0.004 && !pend) {
         pend = true;
         const cx = x + HX;
@@ -351,7 +353,7 @@ export async function phaseTrim(s) {
       if (x >= x1 && !pend) { off(); res(); }
     });
   });
-  h.remove(); g.remove();
+  h.remove(); g.remove(); meter.remove();
   await c.vol.ops([{ op: 'clip', c: [HX, M.depth, HX], n: [0, 1, 0] }]);
   await arc(knife, { pos: B(1.3, 2.74, 0.85 + (knife.tags?.thick ?? 0.005)), quat: new THREE.Quaternion() }, { dur: 0.9, height: 0.1, squash: 0 });
   s.game.hedgehog?.react('happy');

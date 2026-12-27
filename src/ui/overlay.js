@@ -196,6 +196,7 @@ export class Overlay {
   // ------------------------------------------------------------ cheers
   /** A word in enamel letters: perfect nice oops ready done soft unlock */
   word(name, x = innerWidth / 2, y = innerHeight * 0.36, h = 92, root = this.world) {
+    this.pointer?.feel(name === 'oops' ? 'surprised' : name === 'soft' ? 'confused' : 'excited', 1.3);
     const e = div('word', root, `<img src="${url('w_' + name)}" alt="">`); e.style.height = h + 'px'; e.style.left = x + 'px'; e.style.top = y - h / 2 + 'px'; e.style.translate = '-50% 0';
     setTimeout(() => e.remove(), 960);
   }

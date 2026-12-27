@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SkillDial, Meter } from '../ui/qte.js';
 import { DoughVolume } from '../food/dough.js';
 import { boardFrame, rayHit, squash } from './board.js';
 import { tween, wait, arc, ease } from './motion.js';
@@ -91,7 +92,7 @@ export async function phaseHalve(s) {
   k.scene.add(guide);
   h = s.hint('hold and saw back and forth', '押したまま前後に動かして切る', () => new V3(at.x + 0.06, top + 0.01, at.z), { offset: [16, -30] });
   const g = s.ov.gesture('tap', { anchor: () => knife.getWorldPosition(new V3()).add(new V3(0, 0.02, 0)), size: 36 });
-  let lastX = null, lastDir = 0, strokes = 0;
+  let lastX = null, lastDir = 0, strokes = 0, leg = 0, combo = 0; const meter = new Meter(s.ov, { icon: 'i_lemon' });
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
       const p = s.input.planeHit(new V3(0, 0, 1), at);
@@ -103,13 +104,14 @@ export async function phaseHalve(s) {
           depth = Math.min(1, depth + Math.abs(dx) * 3.4 + Math.max(0, (top - p.y) - depth * H) * dt * 2);
           const dir = Math.sign(dx);
           if (dir && dir !== lastDir && Math.abs(dx) > 0.0004) {
+            if (strokes) { combo = leg > 0.02 ? combo + 1 : 0; meter.combo(combo); if (combo) meter.bump(); } leg = 0;      // long, even strokes keep the streak
             lastDir = dir; strokes++;
             if (strokes === 2) { h.remove(); guide.visible = false; }
             s.audio.play('butter_knife', { vol: 0.35 + depth * 0.25, rate: 0.95 + Math.random() * 0.2 });
             if (strokes % 2 === 0) squash(lemon, 0.03, 0.25);
           }
         }
-        lastX = x;
+        if (lastX !== null) leg += Math.abs(x - lastX); lastX = x; meter.set(depth);
         slide += (x - slide) * (1 - Math.exp(-dt * 18));
         g.remove();
       } else lastX = null;
@@ -118,6 +120,7 @@ export async function phaseHalve(s) {
     });
   });
   h.remove(); guide.removeFromParent(); guide.geometry.dispose();
+  meter.set(1); meter.remove(); { const c = s.ov.project(at); s.ov.word(combo >= 5 ? 'perfect' : 'nice', c.x, c.y - innerHeight * 0.22); s.ov.burst(c.x, c.y, 'star', 8, 150); }
   // through: two halves fall open, cut faces up
   s.game.hands?.drop(knife); s.game.hands?.drop(lemon);
   const [A, Bc] = await halves;
@@ -172,7 +175,7 @@ export async function phaseHollow(s) {
   s.audio.play('ceramic_clink', { vol: 0.2, rate: 1.7 });
   let h = s.hint('hold and drag through the flesh', '押したまま果肉をすくう', () => cups[0].cup.getWorldPosition(new V3()).add(new V3(0, 0.05, 0)), { offset: [20, -40] });
   const meshes = () => cups.map((c) => c.vol.mesh);
-  let hold = null, busy = false, left = [1, 1], finished = false, scoops = 0;
+  let hold = null, busy = false, left = [1, 1], finished = false, scoops = 0; const meter = new Meter(s.ov, { icon: 'i_spoon', cap: '0 / 2' });
   const offIn = s.input.on((t) => {
     if (busy) return;
     if (t === 'down') {
@@ -200,6 +203,7 @@ export async function phaseHollow(s) {
     busy = false;
     const inf = await Promise.all(cups.map((c) => c.vol.info()));
     left = inf.map((x, i) => x.volume / Math.max(1e-9, info0[i].volume));
+    meter.set(left.reduce((a, x) => a + THREE.MathUtils.clamp((1 - x) / 0.68, 0, 1), 0) / left.length, `${left.filter((x) => x < 0.32).length} / 2`); meter.bump();
     if (scoops === 2) { h.remove(); h = null; }
     if (left.every((x) => x < 0.32)) finished = true;
     if (scoops === 6 && !finished) s.say('Scrape right to the walls. The pith stays.', 'かべまでこそげて。わたは残す');
@@ -225,7 +229,7 @@ export async function phaseHollow(s) {
   // after enough, you can call it done; scraping clean finishes the last bits
   const doneOff = k.clickable(k.p.Board, { label: 'scrape the rest', jp: 'のこりをこそげる', lift: 0, onClick: () => { if (left.every((x) => x < 0.6)) finished = true; } });
   await new Promise((res) => { const poll = s.game.engine.add(() => { if (finished && !busy) { poll(); res(); } }); });
-  offIn(); live(); doneOff(); h?.remove(); s.game.hands?.drop(spoon);
+  offIn(); live(); doneOff(); h?.remove(); s.game.hands?.drop(spoon); meter.set(1, '2 / 2'); meter.remove();
   s.audio.play('squeeze', { vol: 0.4, rate: 0.9 });
   await Promise.all(cups.map((c) => c.vol.ops([{ op: 'fill', empty: true }])));
   s.state.lemonJuice = scoops;
@@ -268,7 +272,7 @@ export async function phaseLemonMix(s) {
   h.remove();
   s.state.sugar = await pourInto(s, 'Sugar', 20, { kind: 'sugar' });
   s.say('Beat it smooth. No lumps, or the face goes bumpy.', 'なめらかに。だまがあると顔がでこぼこに');
-  await stir(s, 'Spatula', { travel: 1.5, mix: 0.36, toward: CAKE, towardK: 0.08, r: 0.022, flow: 0.34, sound: 'spoon', hintText: 'hold and beat', hintJp: '押したまま混ぜる' });
+  await stir(s, 'Spatula', { frames: 'lemon', travel: 1.5, mix: 0.36, toward: CAKE, towardK: 0.08, r: 0.022, flow: 0.34, sound: 'spoon', hintText: 'hold and beat', hintJp: '押したまま混ぜる' });
   await s.bowl.ops([{ op: 'tint', color: CAKE, t: 0.92, seed: 5 }]);
   s.bowl.level(0.1, 7);
   s.say('Silky. Taste it. No? Fine, I will.', 'なめらか。味見する？ じゃあ私が');
@@ -321,11 +325,11 @@ export async function phaseFill(s) {
     await arc(bowlObj, pose(0.55), { dur: 1.0, height: 0.1, squash: 0 });
     k.scene.attach(bowlObj);
     const h = s.hint('hold to pour', '押したまま流す', () => target.clone().add(new V3(0, 0.03, 0)), { offset: [30, -20] });
-    let level = c.level ?? bottom, tilt = 0.55, pouring = 0;
+    let level = c.level ?? bottom, tilt = 0.55, pouring = 0, lets = 0, was = false; const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => target, art: 'i_lemon', max: 1, zones: [['good', 0.8, 1], ['best', 0.92, 1]], read: `${i + 1} / ${cups.length}` });
     const loop = s.audio.loop('spoon_stir', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
     await new Promise((res) => {
       const off = s.game.engine.add((dt) => {
-        const on = s.input.down && level < full;
+        const on = s.input.down && level < full; if (was && !on && level < full) lets++; was = on; dial.set(Math.min(1, (level - bottom) / (full - bottom)));
         pouring += ((on ? 1 : 0) - pouring) * (1 - Math.exp(-dt * 10));
         tilt += ((on ? 0.95 : 0.55) - tilt) * (1 - Math.exp(-dt * 6));
         const p = pose(tilt); bowlObj.position.copy(p.pos); bowlObj.quaternion.copy(p.quat);
@@ -349,7 +353,7 @@ export async function phaseFill(s) {
       });
     });
     loop.stop(0.2);
-    h.remove();
+    h.remove(); dial.cheer(lets ? 'good' : 'best'); dial.remove(700);
     c.level = level;
     stream.visible = false;
   }

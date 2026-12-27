@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SkillDial } from '../ui/qte.js';
 import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
@@ -97,7 +98,10 @@ export async function phaseBake(s) {
   h = s.hint('drag the timer round', 'タイマーを回す', tc, { offset: [26, -40] });
   const g2 = s.ov.gesture('circle', { anchor: tc, size: 26 });
   const MAXA = (300 * Math.PI) / 180, PER = MAXA / (puff || honey ? 42 : 26);
-  let ang = 0, minutes = 0;
+  let ang = 0, minutes = 0; const eq = (m) => (puff ? m * 12 / 25 : honey ? m * 12 / 20 : m), look = puff ? 'puff' : tart ? 'tart' : honey ? 'cake' : s.recipe === 'hedgehog' ? 'hog' : 'bear';
+  const tone = (b) => { const X = [0, 0.78, 1.28, 1.95]; let i = 0; while (i < 2 && b > X[i + 1]) i++; return Math.min(1, (i + (b - X[i]) / (X[i + 1] - X[i])) / 3); };
+  // the dial shows the colour the timer will give; then the colour they really have
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => door.getWorldPosition(new THREE.Vector3()), side: -1, gap: 420, frames: [0, 1, 2, 3].map((i) => `bake_${look}_${i}`), max: 2.1, zones: [['good', 0.55, 1.30], ['best', 0.74, 1.04], ['bad', 1.45, 2.1]], read: '0 min' });
   const screenAngle = () => {
     const c = s.ov.project(tc());
     return Math.atan2(s.input.px.y - c.y, s.input.px.x - c.x);
@@ -115,7 +119,7 @@ export async function phaseBake(s) {
         const m0 = Math.round(ang / PER), m1 = Math.round(na / PER);
         if (m1 !== m0) s.audio.play('knob', { vol: 0.3, rate: 1 + m1 * 0.015 });
         ang = na; timer.rotation.z = -ang;
-        h.el.innerHTML = `${m1} min<small>${m1}分</small>`;
+        h.el.innerHTML = `${m1} min<small>${m1}分</small>`; const b = bakeAmount(eq(m1)); dial.set(b, tone(b), `${m1} min`);
       },
       onUp: () => {
         a0 = null;
@@ -137,6 +141,7 @@ export async function phaseBake(s) {
   const tick = s.audio.loop('timer_tick', { vol: 0.22, bus: 'sfx' });
   if (bits.lamp) bits.lamp.emissiveIntensity = 2.5;
   tidyTable(s); s.loose.tidy();
+  dial.set(0, 0);
   const dur = 4 + eqMin * 0.55 + (puff ? 3 : honey ? 2 : 0);
   let spread = false, sniffed = false, smoked = false, rises = 0, risePend = false, at = 0;
   // the door is yours the whole time. Whether you should is another matter
@@ -149,6 +154,7 @@ export async function phaseBake(s) {
     timer.rotation.z = -ang * (1 - t);
     at = t;
     const b = amt * Math.pow(t, 1.2);
+    dial.set(b, tone(b), `${Math.max(0, Math.ceil(minutes * (1 - t)))} min`);
     if (heat > 0.8 && Math.random() < 0.05) s.game.puffs.spawn('steam', vent(), 1, 0.02, { scale: 1.6, a: 0.6 });
     if (b > 1.3) {
       if (Math.random() < 0.12 + (b - 1.3) * 0.8) s.game.puffs.spawn('smoke', vent(), 1, 0.03, { a: Math.min(1, (b - 1.2) * 1.6) });
@@ -179,6 +185,7 @@ export async function phaseBake(s) {
     fault(s, 'collapsed');
     await Promise.all(s.state.cookies.map((c, i) => c.vol.ops([{ op: 'collapse', amt: Math.min(0.68, 0.5 + (0.86 - at) * 0.4), seed: i + 2 }])));
   } else if (honey && at < 0.75) { fault(s, 'collapsed'); await s.state.cookies[0].vol.ops([{ op: 'smooth', c: [0.06, 0.03, 0.06], r: 0.2, s: 0.4 }]); }
+  dial.set(got, tone(got), ''); dial.cheer(got < 0.34 ? 'soft' : got > 1.45 ? 'oops' : dial.read(got) || 'done', 92); dial.remove(1500);
   if (got < 0.34) fault(s, 'raw'); else if (got > 1.45) fault(s, 'burnt');
   if (!puff && !tart && !honey) { const m = mood(s); if (m > 0.3) fault(s, 'dry'); if (m < -0.35) fault(s, 'greasy'); }
   if (apt.ovenElement) apt.ovenElement.emissiveIntensity = 0;

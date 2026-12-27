@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SkillDial, Meter } from '../ui/qte.js';
 import { DoughVolume, DOUGH_COLORS } from '../food/dough.js';
 import { outline, sd2 } from '../food/shapes.js';
 import { B } from '../core/assets.js';
@@ -158,7 +159,8 @@ async function turnOut(s) {
 
 // ------------------------------------------------------------------ knead
 /** One knead: press with the heel of the hand and push away; on release the far half folds back over. */
-async function kneadCycle(s, i) {
+async function kneadCycle(s, i, dial) {
+  const mid = [0.080, 0.092, 0.070, 0.098, 0.084][i % 5], tight = i * 0.0008; dial?.zone([['good', mid - 0.028, mid + 0.028], ['best', mid - 0.012 + tight, mid + 0.012 - tight]]);
   const v = s.sheet, pv = s.sheetPivot;
   const at = () => pv.position.clone().add(new THREE.Vector3(0, (v.top || 0.03) + 0.01, 0.03));
   const g = i < 2 ? s.ov.gesture('drag-up', { anchor: at, size: 42 }) : null;
@@ -177,7 +179,7 @@ async function kneadCycle(s, i) {
       }
       if (!down && was && on) {
         on = false;
-        if (pushed > 0.03) { off(); res(); return; }
+        if (pushed > 0.03) { off(); res(); if (dial) { const how = dial.read(pushed); dial.p = Math.min(1, (i + 1) / 5); dial.cheer(how || (pushed > mid ? 'oops' : 'soft')); if (how === 'best') dial.best = (dial.best || 0) + 1; } return; }
       }
       was = down;
       if (!down || !on) { loop.set(0, 0.1); return; }
@@ -185,6 +187,7 @@ async function kneadCycle(s, i) {
       if (!p) return;
       const d = p.clone().sub(last); d.y = 0;
       if (-d.z > 0) pushed += -d.z;                 // only pushing away stretches the dough
+      dial?.set(pushed, (i + Math.min(1, pushed / mid) * 0.6) / 5);
       acc.add(d); last.copy(p); pressT += dt;
       loop.set(Math.min(0.8, d.length() / Math.max(dt, 1e-3) * 2.5), 0.05);
       if (!v.busy) {
@@ -200,7 +203,7 @@ async function kneadCycle(s, i) {
     });
   });
   loop.stop(0.2);
-  await foldOver(s);
+  await foldOver(s); dial?.set(0);
   await recenter(s, true);
 }
 
@@ -334,7 +337,8 @@ export async function phaseKnead(s) {
   await s.view(s.k.frame(boardFrame(s).center.clone().add(new THREE.Vector3(0, 0.01, 0.01)), { back: 0.36, up: 0.40, fov: 40 }), { duration: 0.9 });
   s.say('Knead. Heel of your hand: push it away, fold it back.', 'こねて。押して、たたむ');
   const v = s.sheet; v.V0 = (await v.info()).volume;
-  for (let i = 0; i < 5; i++) await kneadCycle(s, i);
+  const dial = new SkillDial(s.ov, s.game.engine, { anchor: () => boardFrame(s).center, side: -1, gap: 560, frames: ['dough_0', 'dough_1', 'dough_2', 'dough_3'], max: 0.15 });
+  for (let i = 0; i < 5; i++) { dial.text(`${i + 1} / 5`); await kneadCycle(s, i, dial); }
   // gathered up: both hands go round it and tuck it into a smooth cushion
   { const H = s.game.hands, at = s.sheetPivot.position; let turn = 0, end = 0;
     const stop = H?.job((side) => { if (side > 0) turn += H.dt; const a = Math.sin(turn * 4.2) * 0.42 * (1 - end), R = halfWidth(v) + 0.016; return { at: new THREE.Vector3(at.x + side * Math.cos(a) * R, at.y + 0.020, at.z + side * Math.sin(a) * R), kind: 'cup', press: 1, yaw: 0.42, dip: 0.12 }; });
@@ -344,6 +348,7 @@ export async function phaseKnead(s) {
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.06, amt: 0.22, floor: 0 }, { op: 'smooth', c: [SHALF, 0.01, SHALF], r: 0.1, s: 0.25 }]);
   await v.ops([{ op: 'press', c: [SHALF, 0, SHALF], r: 0.07, amt: 0.18, floor: 0 }, ...(s.recipe === 'seal' ? [] : [{ op: 'flour', c: [SHALF, 0.02, SHALF], r: 0.08, amt: 0.25 }])]);
   await v.ops([{ op: 'conserve', V: v.V0 }]);
+  dial.set(0, 1); dial.cheer((dial.best || 0) >= 3 ? 'best' : 'good', 96); dial.remove(1100); if (dial.best >= 5) s.game.profile.stat('knead_perfect');
   s.say('Smooth. You can feel it, right?', 'なめらか。わかるでしょ？');
   s.game.profile.stat('kneaded');
   if (s.base !== 'tart') await faceDough(s);
@@ -380,6 +385,7 @@ async function rollOut(s, { quick = false } = {}) {
   s.audio.play('wood_tap', { vol: 0.3, rate: 0.9 });
   const h = quick ? null : s.hint('hold and roll', '押したまま転がす', () => pin.position.clone().add(new THREE.Vector3(0.14, 0.04, 0)), { offset: [10, -28] });
   const g = quick ? null : s.ov.gesture('drag-down', { anchor: () => pin.position.clone().add(new THREE.Vector3(0, 0.03, -0.06)), size: 44 });
+  const meter = new Meter(s.ov, { frames: ['slab_0', 'slab_1', 'slab_2', 'slab_3'] }), mm = (x) => (x * 1000).toFixed(x < 0.0095 ? 1 : 0); let combo = 0, legT = 0, legD = 0;
   const loop = s.audio.loop('rolling_pin', { vol: 0, bus: 'sfx', fadeIn: 0.05 });
   const st = { tz: z0, y: pin.position.y, py: Math.max(sheetT(s), (v.top || 0.03) * 0.8), dir: 0, passes: 0, sinceTurn: 0, lastU: null, axis: null, top: v.top || 0.03, p90: v.top || 0.03, turning: false, travel: 0 };
   const lineMax = (z) => {
@@ -402,8 +408,10 @@ async function rollOut(s, { quick = false } = {}) {
       if (out && out.top != null) { st.top = out.top; st.p90 = out.p90; }
     });
   };
+  const t0 = st.p90;
   await new Promise((res) => {
     const off = s.game.engine.add((dt) => {
+      { const thin = Math.max(sheetT(s), st.p90); meter.set((t0 - thin) / Math.max(1e-4, t0 - sheetT(s)), `${mm(thin)} mm<small>${mm(sheetT(s))} mm</small>`); }
       if (st.turning) return;
       const holding = s.input.down;
       const p = s.input.planeHit(UP, new THREE.Vector3(0, boardY + 0.01, 0));
@@ -419,10 +427,11 @@ async function rollOut(s, { quick = false } = {}) {
       pin.spin.rotation.x += dz / pin.R;
       const rolling = holding && Math.abs(dz) > 1e-4 && hU > 0.001;
       loop.set(rolling ? Math.min(0.9, Math.abs(dz) / dt * 3) : 0, 0.05);
+      if (holding) { legT += dt; legD += Math.abs(dz); }
       if (holding && Math.abs(dz) > 2e-4) {
         g?.remove(); h?.remove();
         const sg = Math.sign(dz);
-        if (st.dir && sg !== st.dir) { st.passes++; st.sinceTurn++; st.py = Math.max(sheetT(s), Math.min(st.py, st.p90) * 0.77); }
+        if (st.dir && sg !== st.dir) { const even = legD > 0.07 && legD / Math.max(legT, 0.01) < 0.75; combo = even ? combo + 1 : 0; meter.combo(combo); if (even) { meter.bump(); s.audio.play('wood_tap', { vol: 0.12, rate: 1.2 + Math.min(1, combo * 0.08) }); } if (combo === 5) s.ov.word('nice', innerWidth / 2, innerHeight * 0.3); legT = legD = 0; st.passes++; st.sinceTurn++; st.py = Math.max(sheetT(s), Math.min(st.py, st.p90) * 0.77); }
         st.dir = sg;
         st.travel += Math.abs(dz);
         if (!v.busy) sendPass(pin.position.z);
@@ -437,7 +446,7 @@ async function rollOut(s, { quick = false } = {}) {
       }
     });
   });
-  loop.stop(0.2);
+  loop.stop(0.2); meter.set(1); if (!quick) { const c = s.ov.project(center); s.ov.word(combo >= 5 ? 'perfect' : 'done', c.x, c.y - innerHeight * 0.2, 92); s.ov.burst(c.x, c.y, 'star', 8, 170); } meter.remove(900);
   h?.remove(); g?.remove();
   await v.ops([{ op: 'tidy' }, { op: 'conserve', V: V0 }]);
   await arc(pin, home, { dur: 0.9, height: 0.14, squash: 0 });
@@ -666,7 +675,7 @@ export async function phaseCut(s) {
     take(c);
     if (!hintCut) hintCut = s.hint('click to cut · wheel turns', 'クリックで型抜き · ホイールで回転', () => c.position.clone().add(new THREE.Vector3(0.05, 0.03, 0)), { offset: [24, -20], life: 6 });
   } }));
-  let rerolls = 0, done = false;
+  let rerolls = 0, done = false; const meter = new Meter(s.ov, { icon: 'i_cutter', beads: slots.length }); meter.count(s.state.cookies.length);
   const trayOff = k.clickable(k.p.Tray.parts.Tray || k.p.Tray, { label: 'finished cutting', jp: '型抜きおわり', lift: 0, onClick: () => { if (s.state.cookies.length && !hand.busy) done = true; } });
   const offWheel = s.input.on((t, d) => {
     if (t === 'wheel' && hand.c) hand.yaw -= d * 0.22;
@@ -701,6 +710,7 @@ export async function phaseCut(s) {
         const ck = await cutCookie(s, hand.c, slot);
         if (hand.ghost) hand.ghost.visible = true;
         hand.busy = false;
+        if (ck) { meter.count(s.state.cookies.length); const c = s.ov.project(ck.holder.getWorldPosition(new THREE.Vector3())); s.ov.burst(c.x, c.y, 'star', 5, 70); s.ov.pointer?.feel('excited', 0.7); }
         if (ck && s.state.cookies.length === 1) s.say('Cute. Keep going.', 'かわいい。どんどん');
         if (!slots.some((q) => !q.used)) { done = true; }
       } else if (!hand.c && !hand.busy && !s.state.cookies.length) {     // nothing cut yet: the dough is still whole, a cutter comes first
@@ -721,7 +731,7 @@ export async function phaseCut(s) {
     });
     const poll = s.game.engine.add(() => { if (done && !hand.busy) { poll(); offDown(); res(); } });
   });
-  offs.forEach((f) => f()); trayOff(); offWheel(); follow();
+  meter.remove(); offs.forEach((f) => f()); trayOff(); offWheel(); follow();
   hintCut?.remove();
   if (hand.c) putBack(hand.c);
   s.say(s.state.cookies.length >= 9 ? 'Tray is full. Lovely.' : 'That will do.', s.state.cookies.length >= 9 ? '天板いっぱい' : 'じゅうぶん');

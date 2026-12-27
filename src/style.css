@@ -40,14 +40,16 @@ button { all: unset; cursor: none; }
 
 /* ---------------------------------------------------------------- pointer: a kuromoji sweet pick */
 #cursor { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 90; transition: opacity .25s; }
-#cursor .paw { position: absolute; left: -35px; top: -7px; width: 70px; height: 70px; background: url('/assets/ui/paw.webp') center / contain no-repeat; transform-origin: 50% 10%; transition: scale .25s var(--soft), rotate .25s var(--give); rotate: -34deg; filter: drop-shadow(2px 5px 4px rgba(24, 12, 5, .5)); }
-#cursor.hover .paw { rotate: -24deg; scale: 1.08; }
-#cursor.grab .paw { scale: .9; rotate: -46deg; transition-duration: .08s; }
-/* on your feet the paw waits, small, in the middle of the view, and opens up for things it can touch */
-.walking #cursor .paw { scale: .34; translate: 0 -10px; opacity: .72; }
-.walking #cursor.hover .paw { scale: .92; translate: 0 0; opacity: 1; }
+#cursor .paw { --s: calc(88px * var(--k, 1)); position: absolute; left: calc(var(--s) * -.087); top: calc(var(--s) * -.063); width: var(--s); height: var(--s); transform-origin: 8.7% 6.3%; transition: scale .22s var(--soft), opacity .2s; }
+#cursor .who { position: absolute; inset: 0; transform-origin: 8.7% 6.3%; filter: drop-shadow(2px 7px 5px rgba(24, 12, 5, .45)); will-change: transform; }
+#cursor .who i { position: absolute; inset: 0; background: center / contain no-repeat; opacity: 0; } #cursor .who i.on { opacity: 1; }
+#cursor.hover .paw { scale: 1.1; } #cursor.grab .paw { scale: .94; }
+#cursor.tool .paw { scale: .62; }
+/* on your feet a brass bead waits in the middle of the view; the little one hops out for things it can touch */
+.walking #cursor .paw { scale: 0; } .walking #cursor.hover .paw { scale: .86; }
+#cursor::before { content: ''; position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; background: url('/assets/ui/dot.webp') center / contain no-repeat; opacity: 0; transition: opacity .2s; } .walking #cursor:not(.hover)::before { opacity: .85; }
 #cursor.hidden { opacity: 0; }
-#cursor .label { position: absolute; left: 34px; top: 14px; opacity: 0; translate: -8px 0; transition: opacity .16s, translate .22s var(--soft); }
+#cursor .label { position: absolute; left: calc(76px * var(--k, 1)); top: calc(20px * var(--k, 1)); opacity: 0; translate: -8px 0; transition: opacity .16s, translate .22s var(--soft); }
 #cursor.hover .label.on { opacity: 1; translate: 0 0; }
 
 /* ---------------------------------------------------------------- loader */
@@ -78,7 +80,7 @@ button { all: unset; cursor: none; }
 .spot, .bead, .guide { position: absolute; left: 0; top: 0; pointer-events: none; background: center / contain no-repeat; will-change: transform; transition: opacity .3s; }
 .spot { background-image: url('/assets/ui/spot.webp'); filter: drop-shadow(0 3px 3px rgba(24, 12, 5, .45)); }
 .bead { width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; background-image: url('/assets/ui/dot.webp'); filter: drop-shadow(0 2px 1px rgba(24, 12, 5, .45)); }
-.guide { width: 64px; height: 64px; margin: -6px 0 0 -32px; background-image: url('/assets/ui/paw.webp'); filter: drop-shadow(0 5px 4px rgba(24, 12, 5, .45)); }
+.guide { width: 72px; height: 72px; margin: -5px 0 0 -6px; background-image: url('/assets/ui/p_focused.webp'); filter: drop-shadow(0 5px 4px rgba(24, 12, 5, .45)); }
 .hide { opacity: 0 !important; }
 
 /* ---------------------------------------------------------------- steps: glazed counters threaded on a brass rail */
@@ -176,6 +178,12 @@ button { all: unset; cursor: none; }
 .meter .bar { position: relative; width: 420px; aspect-ratio: 460 / 74; background: url('/assets/ui/bar.webp') center / 100% 100%; }
 .meter .bar span { position: absolute; inset: 0; background: url('/assets/ui/bar_fill.webp') center / 100% 100%; clip-path: inset(0 calc(100% - var(--p, 6%)) 0 0); }
 .meter .cap { position: absolute; left: 124px; top: 94px; } .meter .combo { position: absolute; right: -8px; top: -30px; font: 400 40px/1 var(--big); color: var(--brass); } .meter .combo.hit { animation: thud .3s; }
+.qte .frames i { position: absolute; inset: 0; background: center / contain no-repeat; } .qte .art.icon { width: 250px; height: 250px; margin: -125px; }
+.qte .read { position: absolute; left: 50%; bottom: -62px; translate: -50% 0; font-size: 50px; padding: 26px 48px 28px; text-align: center; font-variant-numeric: tabular-nums; } .qte .read small { font-size: 31px; margin-top: 7px; }
+.qte .read.dark::before { inset: 18px; } .qte .read.dark::after { border-width: 46px; border-image-width: 46px; }
+.meter .bowl.hit { animation: thump .32s var(--give); } .meter .bowl.one i { inset: 14px; }
+.meter .beads { position: absolute; inset: 0 34px 0 44px; display: flex; justify-content: space-evenly; align-items: center; } .meter .beads b { width: 25px; height: 25px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, rgba(8, 3, 1, .85), rgba(40, 20, 10, .5)); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 220, 160, .16); position: relative; }
+.meter .beads b::after { content: ''; position: absolute; inset: -7px; background: url('/assets/ui/heart.webp') center / contain no-repeat; scale: 0; transition: scale .35s var(--give); } .meter .beads b.on::after { scale: 1; }
 
 /* ---------------------------------------------------------------- camera: viewfinder, flash, the developed print */
 .viewfinder { position: absolute; inset: 7vh 9vw; pointer-events: none; opacity: 0; transition: opacity .6s ease; }
