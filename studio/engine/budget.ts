@@ -25,7 +25,7 @@ export class Budget {
   }
   /** While a turn runs: which line has been crossed, and which is close. `mine` is what this turn has cost so far and is already in the ledger. */
   crossed(convId: string, projectId: string, mine: number) {
-    const j = this.jobs(convId); if (j) return j.spent >= j.purse ? { stop: 'big job', limit: j.purse, spent: j.spent } : j.mine >= j.most ? { stop: 'one step', limit: j.most, spent: j.mine } : j.spent >= j.purse * .9 ? { near: 'big job', limit: j.purse, spent: j.spent } : null;
+    const j = this.jobs(convId); if (j) { const all = j.spent + mine, here = j.mine + mine; return all >= j.purse ? { stop: 'big job', limit: j.purse, spent: all } : here >= j.most ? { stop: 'one step', limit: j.most, spent: here } : all >= j.purse * .9 ? { near: 'big job', limit: j.purse, spent: all } : null; }
     const l = this.limits(projectId), s = this.spent(convId, projectId); let near = '';
     const cap = this.caps.get(convId); if (cap && mine >= cap) return { stop: 'repeated task', limit: cap, spent: mine };
     if (l.message > 0 && mine >= l.message) return { stop: 'message', limit: l.message, spent: mine };
@@ -36,10 +36,10 @@ export class Budget {
   room(convId: string, projectId: string) { const j = this.jobs(convId); if (j) return Math.max(.01, Math.min(j.purse - j.spent, j.most - j.mine)); const l = this.limits(projectId), s = this.spent(convId, projectId); const r = (['session', 'project', 'daily'] as const).filter((k) => l[k] > 0).map((k) => l[k] - s[k]), cap = this.caps.get(convId); if (cap) r.push(cap - s.session); return r.length ? Math.max(0.01, Math.min(...r)) : undefined; }
 
   /** One turn has one set of rows per model: estimates while it runs, replaced by what the SDK reports at the end. */
-  record(o: { turn: string; convId: string | null; projectId: string | null; model: string; t: Tokens; cost: number; source: 'sdk' | 'estimate'; purpose: string; account?: string }) {
+  record(o: { turn: string; convId: string | null; projectId: string | null; model: string; t: Tokens; cost: number; source: 'sdk' | 'estimate'; purpose: string; account?: string; job?: string }) {
     this.db.run('delete from usage where turn=? and model=? and source=?', o.turn, o.model, 'estimate');
     if (!o.cost && !o.t.output && !o.t.input && !o.t.read) return;
-    this.db.insert('usage', { ts: now(), day: day(), convId: o.convId, projectId: o.projectId, turn: o.turn, model: o.model, input: o.t.input, output: o.t.output, read: o.t.read, write: o.t.write, cost: o.cost, source: o.source, purpose: o.purpose, account: o.account || '', job: this.jobs(o.convId)?.id || '' });
+    this.db.insert('usage', { ts: now(), day: day(), convId: o.convId, projectId: o.projectId, turn: o.turn, model: o.model, input: o.t.input, output: o.t.output, read: o.t.read, write: o.t.write, cost: o.cost, source: o.source, purpose: o.purpose, account: o.account || '', job: o.job || '' });
   }
   settle(turn: string) { this.db.run("delete from usage where turn=? and source='estimate'", turn); }
 

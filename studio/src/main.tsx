@@ -31,6 +31,7 @@ import { sound, soundInit } from './ui/sound';
 const BUSY = ['starting', 'running', 'waiting', 'paused'];
 const stopOne = () => { const all = Object.values(S.convs).flat(), c = all.find((x) => x.id === S.open[S.room === 'muse' ? 'creative' : 'dev'] && BUSY.includes(x.status)) || all.find((x) => BUSY.includes(x.status)); if (!c) return; sound('stop'); go(() => call('conv.stop', { id: c.id })); };
 const acts = () => [ { id: 'door', label: 'Magic door', sub: 'Choose where home is', icon: 'right', go: () => { enter('shop'); set({ dialog: { kind: 'door' } }); } },
+  { id: 'job', label: 'Big job', sub: 'One budget for a whole game', icon: 'flag', off: !S.pid, go: () => set({ dialog: { kind: 'job', tasks: true } }) },
   { id: 'new', label: 'New work', sub: 'On the workbench', icon: 'plus', off: !S.pid, go: () => go(() => newConv('dev')) },
   { id: 'muse', label: 'New brainstorm', icon: 'bulb', off: !S.pid, go: () => go(() => newConv('creative')) },
   { id: 'idea', label: 'Jot down an idea', icon: 'edit', off: !S.pid, go: () => set({ dialog: { kind: 'idea' } }) },

@@ -1,6 +1,6 @@
 import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
 import { S, call, go, openConv, project, set, toast, use, useLoad } from '../store';
-import { Repeated } from '../desk/repeated';
+import { Repeated } from '../desk/repeated'; import { JobStrip, bigJob } from './job';
 import type { Conv, Idea, Task, Tier } from '../../shared/types';
 import { Slip, NoProject } from './bench';
 import { Md } from '../ui/md';
@@ -40,7 +40,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
       {t.status === 'review' || t.status === 'failed' ? <p>{t.result.replace(/[#*`>_]/g, '').slice(0, 220) || 'It ended without a word.'}</p> : t.body && <p>{t.body}</p>}
       <small>
         {t.status === 'checkpoint' ? 'Taken in at the next step' : t.status === 'running' ? <><i className="ring" />{live?.label || 'Working'}{live && `, ${span(Date.now() - t.started)}`}</> : t.status === 'failed' ? <em>Did not finish</em> : t.finished ? ago(t.finished) : ago(t.created)}
-        {t.tier !== 'auto' && t.status === 'queued' && `, ${TIERS.find((x) => x.id === t.tier)?.label.toLowerCase()} model`}{t.cost > 0.004 && <b>{usd(t.cost)}</b>}
+        {t.job && t.status === 'queued' && ', part of the big job'}{t.tier !== 'auto' && t.status === 'queued' && `, ${TIERS.find((x) => x.id === t.tier)?.label.toLowerCase()} model`}{t.cost > 0.004 && <b>{usd(t.cost)}</b>}
       </small>
     </button>
     <div className="row">
@@ -55,7 +55,7 @@ function Card({ t, first }: { t: Task; first: boolean }) {
 export function BoardRoom() {
   const [side, setSide] = useState<'tasks' | 'repeated'>('tasks'), sides = <Seg value={side} onChange={setSide} options={[{ id: 'tasks', label: 'Tasks' }, { id: 'repeated', label: 'Repeated' }]} />;
   const p = use((s) => project(s)), box = use((s) => s.tasks[s.pid]), ideas = (use((s) => s.ideas[s.pid]) || none) as Idea[], [see, setSee] = useState<'open' | 'later' | 'gone'>('open'), [t, setT] = useState(''), [over, setOver] = useState('');
-  const tasks = box?.tasks || none, on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => st.includes(x.status)).length;
+  const tasks = box?.tasks || none, on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => !x.job && st.includes(x.status)).length;
   const shown = ideas.filter((i) => (see === 'open' ? i.status === 'inbox' : see === 'later' ? i.status === 'saved' : ['queued', 'applied', 'dropped'].includes(i.status)));
   if (!p) return <NoProject />;
   const jot = async () => { if (!t.trim()) return; const [title, ...b] = t.trim().split('\n'); if (await go(() => call('idea.add', { projectId: p.id, title, body: b.join('\n').trim() }))) { setT(''); setSee('open'); sound('tape'); } };
@@ -71,8 +71,8 @@ export function BoardRoom() {
       <span className="queueword">{on ? `Working through ${plural(count(['queued', 'running', 'checkpoint']), 'task')}, one after another` : count(['queued']) ? `${plural(count(['queued']), 'task')} waiting` : ''}</span>
       {on ? <Tag icon="pause" onClick={() => go(() => call('queue.set', { projectId: p.id, on: false }))} title="The task in hand is finished; the next one is not started">Stop after this one</Tag>
         : <Plate small tone="matcha" disabled={!count(['queued'])} why="Nothing is waiting" onClick={() => go(async () => { await call('queue.set', { projectId: p.id, on: true }); toast('good', 'Working through the queue. Your limits still hold.'); })}>Work through it</Plate>}
-      <Tag icon="plus" onClick={() => set({ dialog: { kind: 'task', task: null } })}>New task</Tag>
-    </header>
+      <Tag icon="flag" title="One budget for a whole game. It works through every step by itself." onClick={() => bigJob({ tasks: count(['queued']) > 1 })}>Big job</Tag><Tag icon="plus" onClick={() => set({ dialog: { kind: 'task', task: null } })}>New task</Tag>
+    </header><JobStrip pid={p.id} />
     <div className="boardcols">
       <section className="ideacol maple"><header><h2>Idea inbox</h2><Seg value={see} onChange={setSee} options={[{ id: 'open', label: 'New', n: ideas.filter((i) => i.status === 'inbox').length }, { id: 'later', label: 'Later' }, { id: 'gone', label: 'Settled' }]} /></header>
         <div className="jot"><Field area rows={2} value={t} onChange={setT} onEnter={jot} placeholder="Jot an idea. First line is its name, Ctrl+Enter keeps it." /><Round icon="plus" title="Keep it" disabled={!t.trim()} onClick={jot} /></div>
