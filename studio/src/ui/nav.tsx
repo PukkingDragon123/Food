@@ -15,8 +15,8 @@ const last: Record<string, Room> = {}; const idle = ['idle', 'finished', 'stoppe
 export const visit = (r: Room) => { sound('page'); enter(r); };
 /** The bar on top: who works here, which game is open, what you have and what it cost. */
 export function Bar() {
-  const p = use((s) => project(s)), ps = use((s) => s.projects), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', setup = use((s) => s.settings.setup);
-  return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="Home" onClick={() => visit('shop')}><img src="/assets/logo.webp" alt="Home" draggable={false} /></button>
+  const logo = use((s) => s.logo), p = use((s) => project(s)), ps = use((s) => s.projects), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', setup = use((s) => s.settings.setup);
+  return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="Home" onClick={() => visit('shop')}><img src={logo || '/assets/logo.webp'} alt="Home" draggable={false} /></button>
     {setup && <Tabs />}
     {setup && <><button type="button" className="finder" title="Find anything (Ctrl+K)" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button><Purse /><Till /></>}</header>;
 }

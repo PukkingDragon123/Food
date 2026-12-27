@@ -29,7 +29,7 @@ export type Slot = keyof typeof WARDROBE; export const SLOTS: { id: Slot; name: 
 /** What he has on; anything unknown falls back to what he came with. */
 const OWN = new Map<string, Made>(), dark = (h: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 /** What he made himself, told to the wardrobe by whoever keeps the records. */
-export const tailor = (l: Made[] | undefined) => { OWN.clear(); for (const m of l || []) OWN.set(m.id, m); }; export const made = (id: string) => OWN.get(id);
+export const tailor = (l: Made[] | undefined) => { OWN.clear(); for (const m of l || []) OWN.set(m.id, m); }; export const made = (id: string) => OWN.get(id); /** His own pieces that fit in one place of the wardrobe. */ export const ownFor = (slot: string) => [...OWN.values()].filter((m) => (m.kind === 'cloth' ? slot === 'kimono' || slot === 'obi' : slot === 'hat' || slot === 'hand'));
 /** Anything that can be worn, bought or made. */
 export function piece(slot: Slot, id: string): any {
   const w = (WARDROBE as any)[slot]?.[id]; if (w) return w; const m = OWN.get(id); if (!m) return null; const base = { name: m.name, price: 0, level: 1, own: true, v: m.ts }; if (m.kind === 'thing') return slot === 'hat' || slot === 'hand' ? { ...base, thing: true } : null; if (slot !== 'kimono' && slot !== 'obi') return null;
