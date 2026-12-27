@@ -34,3 +34,6 @@ assets_src/sky/*.png
 
 # helpers' private working copies of this same repository
 .claude/worktrees/
+
+# built by tools/blender/build_diver*.py and build_sea.py
+assets_src/diver/
