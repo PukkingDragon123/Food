@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadGLTF, loadTex, B } from '../core/assets.js';
+import { makeSky } from './sky.js';
 
 /**
  * The street at dusk. Its lantern light is baked into the points of the model (tools/blender/build_market.py -- bake):
@@ -35,7 +36,7 @@ const MADE = {
     lit: `{ reflectedLight.indirectDiffuse += lamp * material.diffuseColor * vec3(1., 1.12, .34) * .34 * (1. - vein_ * .4) * smoothstep(-.3, .9, dot(-normal, d_)); }` },
 };
 /** uniforms every surface shares */
-export const U = { uT: { value: 0 }, uLamp: { value: 1.75 }, uDusk: { value: C3(0.55, 0.62, 1.05) }, uDuskI: { value: 1.6 }, uWalk: { value: new THREE.Vector3(0, -9, 0) }, uGust: { value: 0 } };
+export const U = { uT: { value: 0 }, uLamp: { value: 1.75 }, uDusk: { value: C3(0.42, 0.56, 1.05) }, uDuskI: { value: 0.95 }, uWalk: { value: new THREE.Vector3(0, -9, 0) }, uGust: { value: 0 } };
 
 /** Turns a standard material into one lit by what was baked. `cloth`: it hangs and moves; `lift`: a picked-up thing comes into your own light. */
 function baked(m, { packed = false, cloth = 0, wet = 0, damp = 1, own = null, made = '' } = {}) {
@@ -73,29 +74,15 @@ function baked(m, { packed = false, cloth = 0, wet = 0, damp = 1, own = null, ma
   m.customProgramCacheKey = () => ['mk', packed, cloth, wet, damp, !!m.normalMap, made].join(); return m;
 }
 
-const SKY = {
-  vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position.z = gl_Position.w * .99999; }',
-  fragmentShader: `varying vec3 vD; uniform float uT; ${NOISE}
-    void main() {
-      vec3 d = normalize(vD); float h = max(0., d.y); vec3 c = mix(vec3(.95, .43, .25), vec3(.80, .42, .40), smoothstep(0., .13, h)); c = mix(c, vec3(.36, .33, .58), smoothstep(.10, .34, h)); c = mix(c, vec3(.105, .155, .40), smoothstep(.30, .78, h)); c *= .66;
-      // long thin clouds, lit from below by what is left of the sun
-      vec2 p = d.xz / (h + .16); float n = mn(vec3(p.x * 1.1 + uT * .004, p.y * 3.2, 2.)) * .55 + mn(vec3(p.x * 2.6 - uT * .006, p.y * 8., 5.)) * .30 + mn(vec3(p.x * 6., p.y * 17., 9.)) * .15; float k = smoothstep(.50, .78, n) * smoothstep(.02, .12, h) * smoothstep(.95, .35, h);
-      c = mix(c, mix(vec3(.92, .40, .28), vec3(.42, .30, .46), smoothstep(.10, .45, h)) * (.55 + .5 * n), k * .75);
-      vec3 q = floor(d * 190.); float s = step(.9975, mh(q)) * smoothstep(.34, .75, h) * (1. - k); vec3 f = fract(d * 190.) - .5; c += vec3(.9, .92, 1.) * s * smoothstep(.28, .0, length(f)) * (.5 + .4 * sin(uT * 2. + mh(q + 3.) * 40.));
-      vec3 M = normalize(vec3(.30, .52, -.62)); float m = distance(d, M), bite = distance(d, normalize(M + vec3(.016, .012, .004))); c += vec3(1., .90, .70) * (smoothstep(.026, .0245, m) * smoothstep(.0245, .027, bite) * 1.5 + .05 * exp(-m * 16.));
-      gl_FragColor = vec4(c, 1.);
-    }`,
-};
-
 export class Street {
   constructor(engine) { this.engine = engine; this.scene = new THREE.Scene(); this.goods = new Map(); this.own = new Map(); this.mats = new Map(); }
 
   async load() {
     const [g, w, bin] = await Promise.all([loadGLTF('/assets/models/market.glb'), loadGLTF('/assets/models/walls.glb'), fetch(D + 'floor.bin').then((r) => r.arrayBuffer())]);
-    this.floor = new Uint8Array(bin); const root = this.root = g.scene, S = this.scene; S.name = 'Market'; S.add(root, w.scene); this.walls = w.scene; S.fog = new THREE.FogExp2(C3(0.215, 0.135, 0.165), 0.021); S.userData.bloom = 0.42; this._dress(root); this._dress(w.scene); root.updateMatrixWorld(true);
+    this.floor = new Uint8Array(bin); const root = this.root = g.scene, S = this.scene; S.name = 'Market'; S.add(root, w.scene); this.walls = w.scene; S.fog = new THREE.FogExp2(C3(0.040, 0.044, 0.078), 0.021); S.userData.bloom = 0.42; this._dress(root); this._dress(w.scene); root.updateMatrixWorld(true);
     root.traverse((o) => { if (/^Sell_[a-z]+$/.test(o.name)) this.goods.set(o.name.slice(5), o); });
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(40, 48, 32), new THREE.ShaderMaterial({ ...SKY, uniforms: { uT: U.uT }, side: THREE.BackSide, depthWrite: false, fog: false })); sky.frustumCulled = false; sky.renderOrder = -10; S.add(sky);
-    this._motes(); S.add(new THREE.HemisphereLight(C3(0.42, 0.40, 0.72), C3(0.42, 0.22, 0.12), 0.9)); this._reflections(); return this;
+    this.sky = await makeSky(S, U, NOISE);
+    this._motes(); S.add(new THREE.HemisphereLight(C3(0.26, 0.32, 0.66), C3(0.42, 0.22, 0.12), 0.85)); this._reflections(); return this;
   }
 
   /** every surface gets the material its name asks for */
@@ -172,5 +159,5 @@ export class Street {
     const fx = (x + 2.2) / 0.04 - 0.5, fy = (y + 0.2) / 0.04 - 0.5, i = Math.floor(fx), j = Math.floor(fy); if (i < 0 || j < 0 || i >= 109 || j >= 424) return 0; const u = fx - i, v = fy - j, F = this.floor, k = j * 110 + i;
     return ((F[k] * (1 - u) + F[k + 1] * u) * (1 - v) + (F[k + 110] * (1 - u) + F[k + 111] * u) * v) / 100;
   }
-  update(dt) { U.uT.value += dt; U.uGust.value = Math.max(0, Math.sin(U.uT.value * 0.21) * Math.sin(U.uT.value * 0.083 + 1)) ** 2; this.moteM.uniforms.uH.value = this.engine.renderer.domElement.height; }
+  update(dt) { U.uT.value += dt; U.uGust.value = Math.max(0, Math.sin(U.uT.value * 0.21) * Math.sin(U.uT.value * 0.083 + 1)) ** 2; const h = this.moteM.uniforms.uH.value = this.engine.renderer.domElement.height; this.sky.update(dt, h); }
 }

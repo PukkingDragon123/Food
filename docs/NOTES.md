@@ -31,3 +31,9 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - Surfaces are named `Mk_*`; `MADE` in street.js holds the shaders of Wax, Honey, Gold, Silk, Leaf; `_moon()` draws the hare pounding rice. Shop meshes are `Zone_<keeper>__Mk_*`, so a shop you do not face is not drawn.
 - Bees: `tools/blender/build_bee.py`; 56, instanced; goals are comb cells (extras `cells`), pot rims, honey jars, Kuma's hat; one visits you every 15-28 s (`visit`). Drops fall from extras `drips`.
 - Keepers' fur: `detail(d)` halves the layers beyond 3.4 m and quarters them beyond 6.5 m.
+
+## The market's sky (src/market/sky.js)
+- Night, with another earth hanging upside down far away. Real land (Fuji to Tokyo Bay), limb at 31 deg above the street; Fuji (y = 15 units up the street) hangs off its edge into the stars, right over the gate.
+- Rebuild: `fetch_terrain.py` -> `make_sky_map.py` (system python) -> `blender -b --factory-startup --python tools/blender/build_sky.py -- 4096 20` (~7 min, also writes lamps.json) -> `pack_sky.py`. `-- 1400 14 out.png` is a one-minute look.
+- Moves in the shader / points: weather + shadows, town lamps, 2600 stars (the Dipper over the gate, Orion behind you), falling stars (`sky.fall()`), geese (`sky.geese()`), paper lanterns. Stars read the earth's alpha so none shines through it.
+- The street's bake has the sky in its own channel: `uDusk` / `uDuskI` in street.js are the moonlight. No moon up there on purpose: he lives with Usu.
