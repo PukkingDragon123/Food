@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'; import '../opening.css';
 import { S, call, go, host, openConv, openProject, prepare, seat, set, setSettings, toast, use, useLoad } from '../store';
 import { biscuits, tight, type Allowed, type Starter, type Whole } from '../../shared/allowance'; import type { Project } from '../../shared/types';
-import { clock, emblem, pay } from './accounts'; import { art, cover } from '../rooms/home'; import { Plate, Quiet, ago, cx, plural, ui, usd } from './kit'; import { Pose } from './him'; import { sound } from './sound';
+import { clock, emblem, pay } from './accounts'; import { art, cover } from '../rooms/home'; import { Plate, Quiet, ago, cx, plural, ui, usd } from './kit'; import { Pose } from './him'; import { sound } from './sound'; import { liftCurtain } from './parcel';
 
 /** Asked before anything is drawn, so the curtain is there from the first moment and not a moment later. */
 const first: Promise<{ opening: boolean; first: boolean; byLogin: boolean }> = host('start').catch(() => ({ opening: false, first: false, byLogin: false }));
@@ -33,6 +33,7 @@ function headline(w: Whole): [string, string] {
 const hello = () => { const h = new Date().getHours(); return h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 export function Opening() {
   const was = useRef(S.settings.setup).current, how = use((s) => s.settings.opening), closing = use((s) => s.dialog?.kind === 'closing'), [on, setOn] = useState<'' | 'shut' | 'away'>(was && how !== 'off' ? 'shut' : ''), [ok, setOk] = useState(false), touched = useRef(false), byLogin = useRef(false);
+  useEffect(() => { if (on !== 'shut') { const t = setTimeout(liftCurtain, on ? 260 : 0); return () => clearTimeout(t); } }, [on]);
   const leave = (then?: () => void) => { setOn((o) => { if (o !== 'shut') return o; sound('cloth'); setTimeout(() => setOn(''), document.documentElement.classList.contains('still') ? 0 : 640); return 'away'; }); then?.(); };
   useEffect(() => { if (!was) return; first.then((f) => { byLogin.current = f.byLogin; if (f.opening && S.settings.opening !== 'off') setOk(true); else setOn('');
     if (S.settings.openProjects) call('start.list').then(async (l: Starter[]) => { const ids = l.filter((p) => p.on).map((p) => p.id); set((s) => ({ row: ids.reduce(seat, s.row) })); for (const k of ids) await prepare(k).catch(() => {}); if (f.first) call('start.ready', { ids }).catch(() => {}); }, () => {}); }); }, []);

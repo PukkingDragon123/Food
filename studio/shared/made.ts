@@ -1,0 +1,15 @@
+/** Things made in the studio by hand. One small drawing is either woven into cloth, or becomes a solid object: pulled forward, spun like clay, or cut the same from two sides. */
+export type How = 'pull' | 'spin' | 'both'; export type Stuff = 'felt' | 'wood' | 'knit' | 'paper' | 'straw' | 'teddy' | 'cotton';
+export interface Made { id: string; kind: 'cloth' | 'thing'; name: string; ts: number; n: number; px: string; pal: string[]; how: How; deep: number[]; soft: number; stuff: Stuff; tall: number }
+export const COLOURS = ['#fbf3e4', '#d8c39a', '#c08a50', '#7a4a28', '#2b2224', '#8f8a86', '#c8372c', '#e2703a', '#f0b93c', '#5f9a50', '#2f5d46', '#5d93bd', '#27406e', '#6e4f94', '#e3a1b4', '#8e2420'];
+export const HOWS: { id: How; name: string; line: string }[] = [{ id: 'pull', name: 'Pull', line: 'Pulls every colour forward. Each one can be as thick as you like.' }, { id: 'spin', name: 'Spin', line: 'Turns the right half around, like clay on a wheel.' }, { id: 'both', name: 'Two sides', line: 'Looks the same from the front and from the side. Good for tables and houses.' }];
+export const STUFFS: { id: Stuff; name: string }[] = [{ id: 'felt', name: 'Felt' }, { id: 'wood', name: 'Wood' }, { id: 'knit', name: 'Knit' }, { id: 'teddy', name: 'Teddy' }, { id: 'straw', name: 'Straw' }, { id: 'paper', name: 'Paper' }];
+export const blank = (n: number) => '0'.repeat(n * n);
+const HEX = /^#[0-9a-f]{6}$/i, clamp = (v: any, a: number, b: number, d: number) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d);
+/** Whatever arrives is made safe and complete, or refused. */
+export function tidy(a: any): Made {
+  const n = a?.n === 24 ? 24 : 16, px = String(a?.px || ''), pal = (Array.isArray(a?.pal) ? a.pal : []).slice(0, 16).map(String); if (px.length !== n * n || !/^[0-9a-g]+$/.test(px)) throw new Error('That drawing is damaged.'); if (!pal.length || pal.some((c: string) => !HEX.test(c))) throw new Error('One of the colours is not a colour.'); if ([...px].some((c) => parseInt(c, 17) > pal.length)) throw new Error('That drawing uses a colour it does not have.'); if (!/[1-9a-g]/.test(px)) throw new Error('Draw something first.');
+  return { id: /^my-[\w-]{4,40}$/.test(a.id) ? a.id : '', kind: a.kind === 'cloth' ? 'cloth' : 'thing', name: String(a.name || '').trim().slice(0, 40) || 'Something of mine', ts: 0, n, px, pal, how: ['pull', 'spin', 'both'].includes(a.how) ? a.how : 'pull', deep: pal.map((_: any, i: number) => Math.round(clamp(a.deep?.[i], 1, n, 4))), soft: Math.round(clamp(a.soft, 0, 10, 3)), stuff: STUFFS.some((s) => s.id === a.stuff) ? a.stuff : 'felt', tall: clamp(a.tall, .1, 2.2, .6) };
+}
+/** Making costs a little material: cloth by the bolt, things by how much is in them. */
+export function cost(m: Pick<Made, 'kind' | 'px' | 'deep' | 'how' | 'n'>) { if (m.kind === 'cloth') return 90; let v = 0; for (const c of m.px) { const i = parseInt(c, 17); if (i) v += m.how === 'pull' ? m.deep[i - 1] || 1 : m.n * .5; } return Math.round((40 + (v / m.n ** 2) * (16 / m.n) * 22) / 10) * 10; }
