@@ -19,10 +19,15 @@ To run it from this folder instead, double-click `Start Crumbcraft Studio.cmd`. 
 | Board | Ideas you had, tasks to build, finished work to look at |
 | Library | Your models, pictures and sounds, a million free Sketchfab models, references, memory, the project book |
 | Create | A video editor that cuts your takes by itself, takes any video apart and cuts yours the same way, a slop check for films and posts, a playbook read out of 54 Roblox videos, and packs of your own assets ready to sell |
+| Kamishibai (in Create) | Films go out by themselves. **The show** is the line: one film a day to TikTok, Instagram, YouTube and more, over one free Buffer key. **Make many** thinks up several films that really differ, says the price, makes missing shots with Blender, Roblox Studio or your running game under a limit you set, and cuts, checks and saves them on this computer for free. Comments and numbers come back here |
 | Tools | Blender, Roblox Studio and other servers. Claude Duet has its own page here: switch a game on and Duet can work on it, also from your phone. That uses Anthropic's Remote Control and your Claude plan, never the API key, and the studio shows each step and keeps its own agents out of the files Duet is editing |
 | Shop | Mon, the studio's play money, comes from finished work and buys clothes for Clawd and things for the flat. It has nothing to do with real spending |
 
 Downloading from Sketchfab needs a free account: paste its API token once under **Library, Assets, Sketchfab**. Every model keeps its maker and license in `CREDITS`, and only what you made yourself can go into a pack.
+
+New here? Type `tutorial` into the search (Ctrl and K): eleven short chapters with the real things, and a stamp for each.
+
+When Claude uses your mouse, a red slip stays on top: **Wait** makes him pause, **Give it back** lets him go on, **Stop**, Escape twice or a move of the mouse ends it.
 
 ## Who pays
 
