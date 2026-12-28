@@ -1,4 +1,4 @@
-/** The loading screen: Clawd at his desk, drawn in black and white (scripts/art/ink). When everything is ready a dark sheet sweeps up over the window, and the studio is behind it. */
+/** The loading screen: Clawd at his desk, drawn in black and white (scripts/art/ink). When everything is ready the drawing is lifted off, and the studio is behind it. */
 const T0 = performance.now(), box = () => document.getElementById('ink'), still = () => document.documentElement.classList.contains('still') || matchMedia('(prefers-reduced-motion: reduce)').matches; let ended = false, open: () => void = () => {}, hurry: () => void = () => {}; const rush = new Promise<void>((r) => (hurry = r));
 /** Kept once the sheet has begun to leave. */
 export const inked = new Promise<void>((r) => (open = r));
@@ -14,5 +14,7 @@ const run = (ms: number, f: (k: number) => void) => new Promise<void>((done) => 
 export async function finish(ready: Promise<unknown> = Promise.resolve(), least = 2400) {
   const b = box(); if (!b || ended) return; ended = true; b.addEventListener('pointerdown', () => hurry()); addEventListener('keydown', () => hurry(), { once: true }); await Promise.race([ready.catch(() => {}), new Promise((r) => setTimeout(r, 15000))]); b.style.setProperty('--at', '1'); if (!still()) await Promise.race([rush, new Promise((r) => setTimeout(r, Math.max(0, least - (performance.now() - T0))))]);
   if (still() || document.hidden) { b.style.transition = 'opacity .25s'; b.style.opacity = '0'; open(); setTimeout(() => b.remove(), 260); return; }
-  const w = sweep(), soft = (k: number) => (k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2); await run(620, (k) => w.draw(soft(k), 0)); b.remove(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); open(); await run(720, (k) => w.draw(1, soft(k))); w.end();
+// the drawing itself is lifted off the room, with a dark edge under it: there is never a moment with nothing to see
+  const w = sweep(), soft = (k: number) => (k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2); open(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await run(900, (k) => { const at = soft(k) * 1.1, W = innerWidth, H = innerHeight, y = H * (1.01 - at * 1.02), c = y - H * Math.sin(Math.min(1, at) * Math.PI) * .26; b.style.clipPath = `path('M0 0H${W}V${y + 2}Q${W / 2} ${c + 2} 0 ${y + 2}Z')`; w.draw(Math.min(1, at), Math.max(0, at - .1)); }); b.remove(); w.end();
 }
