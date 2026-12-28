@@ -451,6 +451,7 @@ export async function phaseEat(s) {
     const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', (guest.wants(s.recipe) ? 'take it to ' : 'offer it to ') + guest.L.name], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
     all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
   }), served = who === 'guest' ? await guest.serve(s) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
+  if (served && who === 'guest') s.game.book?.ate(guest.L.key, s.recipe, served.wanted);
   if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
   const card = bounce(s), up = new THREE.Vector3(), offCard = eng.add(() => card.aim(cam.position, cam.localToWorld(up.set(0, -0.02, -0.19)), 0.8));
