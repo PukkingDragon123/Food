@@ -60,7 +60,8 @@ function arrange(s, plate, P, from) {
     spots.push({ x: -0.018, z: 0.03, lift: 0, tilt: 0, yaw: 0 }, { x: 0.022, z: -0.032, lift: 0, tilt: 0, yaw: 0 });
   } else if (cookies.some((c) => c.face)) {
     spots.length = 0;
-    if (s.recipe === 'seal' && cookies.length > 3) for (const [x, z] of [[-0.047, 0.004], [-0.024, 0.030], [-0.017, -0.010], [0.018, 0.019], [0.047, 0.002], [0.020, -0.024]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
+    if (cookies.length === 1) spots.push({ x: 0, z: 0, lift: 0, tilt: 0, yaw: 0 });
+    else if (s.recipe === 'seal' && cookies.length > 3) for (const [x, z] of [[-0.047, 0.004], [-0.024, 0.030], [-0.017, -0.010], [0.018, 0.019], [0.047, 0.002], [0.020, -0.024]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
     else if (cookies.length <= 3) for (const [x, z] of [[-0.037, 0.008], [0.0, -0.016], [0.037, 0.01]]) spots.push({ x, z, lift: 0, tilt: 0, yaw: 0 });
     else {
       for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3; spots.push({ x: Math.cos(a) * R, z: Math.sin(a) * R, lift: 0, tilt: 0, yaw: 0 }); }
@@ -105,7 +106,7 @@ export async function phasePlate(s) {
   s.state.plateObj = plate;
   const [pen, pjp] = glass ? ['pale blue glass plate', '水色のガラス皿'] : ['kohiki rinka plate', '粉引きの輪花皿'];
   if (glass) s.say('The blue glass one. Seals belong on ice.', 'あざらしには、水色のガラス');
-  else s.say('Plate them. Something pretty.', 'かわいいお皿にのせよう');
+  else s.say(s.state.cookies.length > 1 ? 'Plate them. Something pretty.' : 'Plate it. Something pretty.', 'かわいいお皿にのせよう');
   await s.station('plates', { duration: 1.7 });
   const h = s.hint(pen, pjp, () => plate.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.03, 0)), { circle: 60 });
   await s.click(plate, pen, pjp);
@@ -515,16 +516,17 @@ export async function phaseEat(s) {
       const big = press.held > 0.32;
       if (cup) {
         // a spoonful: scoop down and toward you from where you clicked; the cut shows the smooth set filling
-        const r = big ? 0.0105 : 0.0072;
+        const r = (big ? 0.0135 : 0.0096) * (c.scoop || 1.5);
         await tween(0.1, (e) => { hold.pull = e * 0.03; }, ease.in);
         s.audio.play('squeeze', { vol: big ? 0.5 : 0.36, rate: big ? 0.75 : 0.9 });
-        await v.ops([{ op: 'bite', c: [L.x, L.y - r * 0.3, L.z], dir: [0, -1, 0], r, spoon: true }]);
+        await v.ops([{ op: 'bite', c: [L.x, L.y - r * (c.scoop ? 0.15 : 0.3), L.z], dir: [0, -1, 0], r, spoon: true }]);
         tween(0.25, (e) => { hold.pull = 0.03 * (1 - e); }, ease.out);
         bites++;
-        if (bites === 1 && eaten === 0) setTimeout(() => s.say('Cold, tangy, smooth. The lemon smell. Yes.', 'ひんやり、さわやか。レモンの香り'), 900);
+        if (c.nibble?.(L, r)) { s.audio.play('squelch', { vol: 0.35, rate: 1.5 }); s.say(['Sour. Chewy. Good.', 'Strawberry. I knew it.', 'It stuck to my tooth.'][bites % 3]); }
+        else if (bites === 1 && eaten === 0) setTimeout(() => s.say(...(s.recipe === 'dirt' ? ['Crunchy, then cold, then crunchy. Very good dirt.', ''] : ['Cold, tangy, smooth. The lemon smell. Yes.', 'ひんやり、さわやか。レモンの香り'])), 900);
         h?.remove();
         const inf = await v.info();
-        if (inf.volume < info0.volume * 0.12) { await v.ops([{ op: 'fill', empty: true }]); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.8 }); break; }
+        if (inf.volume < info0.volume * (c.enough || 0.30)) { await v.ops([{ op: 'fill', empty: true }]); c.clear?.(); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.8 }); break; }
         continue;
       }
       const r = (big ? 0.0118 : 0.0078) * (tall ? 1.3 : 1), biteY = tall ? THREE.MathUtils.clamp(L.y, bb.min.y + r * 0.35, bb.max.y - r * 0.35) : midY;
@@ -599,7 +601,7 @@ export async function phaseEat(s) {
   const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10 + (served?.extra || 0);
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
-  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
+  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', dirt: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
   prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };

@@ -9,17 +9,17 @@ import { verdict } from '../game/fails.js';
  */
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, TOP = 0.3425, SIT = B(6.02, 1.60, 1.00), ACROSS = B(4.62, 1.63, 0.47), PLACE = B(5.09, 1.615, TOP);
 const FIRST = {
-  dorayaki: ['Warm. The edges are soft.', 'You have been practising.'], bear: ['It looked at me until the end.', 'Butter. Real butter.'], hedgehog: ['Crunchy uncle.', 'The spines are the best part.'], seal: ['Smooth. Quiet. A good seal.', 'I almost could not.'], lemon: ['Cold. Sour. Good morning.', 'My whiskers stood up.'],
+  dirt: ['Jelly. Good. I had to ask.', 'Biscuit, cocoa, cream. That is not dirt. That is a plan.'], dorayaki: ['Warm. The edges are soft.', 'You have been practising.'], bear: ['It looked at me until the end.', 'Butter. Real butter.'], hedgehog: ['Crunchy uncle.', 'The spines are the best part.'], seal: ['Smooth. Quiet. A good seal.', 'I almost could not.'], lemon: ['Cold. Sour. Good morning.', 'My whiskers stood up.'],
   puff: ['There is a lot of cream in there. Good.', 'It said something when I bit it.'], honey: ['I can hear the bees.', 'Sticky. I am not sharing.'], tart: ['The strawberries are still thinking about summer.', 'Crisp. Then soft. Then gone.'], tartgrape: ['Pop. Pop. Pop.', 'Better than the glass.'], tartcat: ['Do not tell the third floor.', 'Very good cat.'], tartmango: ['So this is 1974.', 'Sunny.'],
 };
 
 /** `bite(n)`: the nth bite out of piece `c`, from its -z side: the shell, the filling, the fruit and the almonds all lose their share. */
 export function biter(s, c, mid, rad, { vol = 0.5, lowpass = 0, puff = null } = {}) {
-  const cup = !!c.container, soft = /seal|puff|dorayaki|honey|lemon/.test(s.recipe); return async (n) => {
+  const cup = !!c.container, soft = /seal|puff|dorayaki|honey|lemon|dirt/.test(s.recipe); return async (n) => {
     const a = [-0.55, 0.6, 0][n] ?? 0, out = new V3(Math.sin(a), 0, -Math.cos(a)), r = rad * (0.62 + 0.10 * n), bc = mid.clone().addScaledVector(out, rad * (0.86 - 0.42 * n)); s.audio.play(soft ? 'squeeze' : 'cookie_bite', { vol, rate: soft ? 0.62 : 0.8, ...(lowpass ? { lowpass } : {}) });
     if (c.cherry) c.cherry.visible = false; if (c.decor) for (const o of c.decor) if (o.visible && o.position.distanceTo(bc) < r * 1.2) o.visible = false;
     for (const xv of c.extra || []) { const l = xv.mesh.worldToLocal(c.vol.mesh.localToWorld(bc.clone())), d = out.clone().negate().transformDirection(c.vol.mesh.matrixWorld).transformDirection(xv.mesh.matrixWorld.clone().invert()); xv.ops([{ op: 'bite', c: l.toArray(), dir: d.toArray(), r }]); }
-    s.almonds?.bite(c, bc, r); await c.vol.ops([{ op: 'bite', c: bc.toArray(), dir: [-out.x, 0, -out.z], r, ...(cup ? { spoon: true } : {}) }]); if (puff) s.game.puffs?.spawn('flour', puff(), 3, 0.02, { a: 0.35, scale: 0.5 });
+    if (c.nibble?.(bc, r)) s.audio.play('squelch', { vol: vol * 0.6, rate: 1.3, ...(lowpass ? { lowpass } : {}) }); s.almonds?.bite(c, bc, r); await c.vol.ops([{ op: 'bite', c: bc.toArray(), dir: [-out.x, 0, -out.z], r, ...(cup ? { spoon: true } : {}) }]); if (puff) s.game.puffs?.spawn('flour', puff(), 3, 0.02, { a: 0.35, scale: 0.5 });
   };
 }
 

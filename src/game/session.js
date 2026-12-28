@@ -21,6 +21,7 @@ import { AlmondSpines } from './almonds.js';
 import { phaseScoop, phaseDivide, phaseSealShape, skipSeal } from './seal.js';
 import { phasePlate, phasePhoto, phaseEat } from './finish.js';
 import { phaseHalve, phaseHollow, phaseLemonMix, phaseFill, phaseChill, phaseLemonDecorate, skipLemon } from './lemon.js';
+import { phaseOpen, phaseCrush, phaseCocoa, phaseLayer, phaseWorms, skipDirt } from './dirt.js';
 import { phaseChoux, phasePipe, phaseCraquelin, phasePuffCut, phaseWhip, phasePuffFill, phasePuffDecorate, skipPuff } from './puff.js';
 import { phaseTartLine, phaseTartFill, phaseTartBerries, phaseTartDecorate } from './tart.js';
 import { phaseSugar, phaseGriddle, phaseAnko, phaseFace, skipDora } from './dorayaki.js';
@@ -37,6 +38,8 @@ const FLOW = {
 FLOW.tartcat = FLOW.tartgrape = FLOW.tartmango = FLOW.tart;
 FLOW.honey = ['recipe', 'gather', 'unpack', 'cream', 'egg', 'honey', 'batter', 'pour', 'bake', 'trim', 'unmold', 'bees', 'photo', 'eat'];
 FLOW.dorayaki = ['recipe', 'gather', 'unpack', 'sugar', 'egg', 'honey', 'batter', 'griddle', 'anko', 'face', 'plate', 'photo', 'eat'];
+FLOW.dirt = ['recipe', 'gather', 'unpack', 'open', 'crush', 'cocoa', 'whip', 'layer', 'worms', 'plate', 'photo', 'eat'];
+const NOTE_OF_DIRT = { recipe: 0, gather: 0, unpack: 0, open: 1, crush: 2, cocoa: 3, whip: 4, layer: 5, worms: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_DORA = { recipe: 0, gather: 0, unpack: 0, sugar: 1, egg: 1, honey: 2, batter: 3, griddle: 4, anko: 5, face: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 2, flour: 3, knead: 4, roll: 4, cut: 4, shape: 4, almonds: 5, decorate: 5, bake: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_HH = { ...NOTE_OF, decorate: 6 };
@@ -45,7 +48,7 @@ const NOTE_OF_LEMON = { recipe: 0, gather: 0, unpack: 0, halve: 1, hollow: 2, mi
 const NOTE_OF_PUFF = { recipe: 0, gather: 0, unpack: 0, choux: 1, egg: 2, pipe: 3, craquelin: 3, bake: 4, cut: 5, whip: 5, fill: 6, decorate: 6, plate: 7, photo: 7, eat: 7 };
 const NOTE_OF_TART = { recipe: 0, gather: 0, unpack: 0, cream: 0, egg: 0, flour: 0, knead: 0, roll: 1, line: 1, bake: 2, whip: 3, fill: 3, berries: 4, decorate: 5, plate: 5, photo: 5, eat: 5 };
 const NOTE_OF_HONEY = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 1, honey: 2, batter: 3, pour: 4, bake: 5, trim: 6, unmold: 6, bees: 7, photo: 7, eat: 7 };
-const NOTES = { dorayaki: NOTE_OF_DORA, honey: NOTE_OF_HONEY, bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON, puff: NOTE_OF_PUFF, tart: NOTE_OF_TART, tartcat: NOTE_OF_TART, tartgrape: NOTE_OF_TART, tartmango: NOTE_OF_TART };
+const NOTES = { dirt: NOTE_OF_DIRT, dorayaki: NOTE_OF_DORA, honey: NOTE_OF_HONEY, bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON, puff: NOTE_OF_PUFF, tart: NOTE_OF_TART, tartcat: NOTE_OF_TART, tartgrape: NOTE_OF_TART, tartmango: NOTE_OF_TART };
 
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
@@ -53,6 +56,7 @@ export const HOME = {
   Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
   ShiroAn: [1.6, 1.53, 8], Lemon: [1.36, 1.43, 10], CreamCheese: [1.74, 1.44, -6], KuroGoma: [1.48, 1.56, 5],
   CreamJug: [1.76, 1.42, 200], Cherries: [1.36, 1.44, 0], FreshStrawberries: [1.36, 1.43, 8], FreshBlueberries: [1.36, 1.43, -6], FreshMuscat: [1.205, 1.40, 12], FreshMango: [1.27, 1.40, 4], HoneyJar: [1.40, 1.40, 0], Anko: [1.565, 1.545, 8],
+  RationTin: [1.23, 1.42, 6], WormPack: [1.60, 1.53, 0],
 };
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
@@ -65,6 +69,7 @@ const NEEDS = {
   tartmango: { fridge: ['Butter', 'Eggs', 'CreamJug', 'FreshMango'], pantry: ['Flour', 'Sugar'], extra: [], line: ['Flour and sugar. That is all from here.', '粉と砂糖。ここからはそれだけ'], fline: ['Butter, eggs, cream, and the mango on its board.', 'バター、たまご、生クリーム、まな板のマンゴー'] },
   honey: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'HoneyJar'], extra: [], line: ['Flour, sugar, and the honey jar up top.', '粉と砂糖、上の段のはちみつ'], fline: ['Butter and eggs. Top shelf.', 'バターとたまご。上の段'] },
   dorayaki: { fridge: ['Eggs', 'Anko'], pantry: ['Flour', 'Sugar', 'HoneyJar', 'ChocoChips'], extra: [], line: ['Flour, sugar, honey. And chocolate, for the face.', '粉、砂糖、はちみつ。顔用のチョコも'], fline: ['Eggs, and the dark jar. That is the bean paste.', 'たまごと、黒っぽい瓶。つぶあん'] },
+  dirt: { fridge: ['CreamJug'], pantry: ['RationTin', 'WormPack', 'Cocoa'], extra: [], line: ['His biscuit tin, the sweet ration, and cocoa. For the soil.', ''], fline: ['Only the cream. The rest never needed a fridge.', ''] },
   lemon: { fridge: ['Lemon', 'CreamCheese'], pantry: ['Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Sugar, chocolate, and my black sesame paste.', '砂糖、チョコ、黒ごまペースト'], fline: ['A lemon and the cream cheese. Middle shelf.', 'レモンとクリームチーズ。まんなかの段'] },
 };
 const LABEL = {
@@ -72,6 +77,7 @@ const LABEL = {
   Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'], ShiroAn: ['white bean paste', '白あん'],
   Lemon: ['lemon', 'レモン'], CreamCheese: ['cream cheese', 'クリームチーズ'], KuroGoma: ['black sesame paste', '黒ごまペースト'],
   CreamJug: ['fresh cream', '生クリーム'], Cherries: ['glacé cherries', 'さくらんぼ'], FreshStrawberries: ['strawberries', 'いちご'], FreshBlueberries: ['blueberries', 'ブルーベリー'], FreshMuscat: ['muscats', 'マスカット'], FreshMango: ['mango', 'マンゴー'], HoneyJar: ['honey', 'はちみつ'], Anko: ['red bean paste', 'つぶあん'],
+  RationTin: ['army biscuits', ''], WormPack: ['sweet ration', ''],
 };
 
 /** The first recipe, played start to finish inside the apartment. Each phase is an awaitable scene. */
@@ -92,7 +98,7 @@ export class CookieSession {
   async init() {
     const g = this.game;
     g.engine.add((dt) => updateTweens(dt));
-    this.k = await new Kitchen(g).setup();
+    this.k = await new Kitchen(g).setup(this.recipe);
     g.phys ||= new Physics(); g.puffs = new Puffs(this.k.scene, g.apartment.sunDir); g.mess = new Mess(g.engine.renderer, this.k.scene); g.drops = new Drops(this.k.scene, g.mess);
     g.engine.add((dt) => { g.phys.update(dt); g.puffs.update(dt); g.drops.update(dt, TABLE_Y); g.mess.update(); });
     this.loose = new Loose(this);
@@ -194,6 +200,7 @@ export class CookieSession {
     if (this.recipe === 'seal') { await skipSeal(this, ph); return; }
     if (this.recipe === 'lemon') { await skipLemon(this, ph); return; }
     if (this.recipe === 'puff') { await skipPuff(this, ph); return; }
+    if (this.recipe === 'dirt') { await skipDirt(this, ph, PHASES); return; }
     if (this.recipe === 'dorayaki') { await skipDora(this, ph, PHASES); return; }
     if (this.base === 'tart' && idx > PHASES.indexOf('whip')) {     // the cream was whipped in the bowl after the dough left it
       const { skipBoard } = await import('./board.js');
@@ -252,7 +259,7 @@ export class CookieSession {
   async phase_recipe() {
     const { k } = this;
     await this.station('fridgeDoor', { duration: 1.8 });
-    this.say('Eleven recipes on the fridge. Pick whatever makes you hungry.', '冷蔵庫にレシピが11こ。食べたいのをどうぞ');
+    this.say(`${['Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen'][this.k.cards.size - 11] || 'So many'} recipes on the fridge. Pick whatever makes you hungry.`);
     const cards = [...k.cards.keys()], V = (c, y = 0) => c.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, y, 0)), cam = this.game.engine.camera;
     for (;;) {
       const card = await new Promise((res) => {
@@ -427,6 +434,12 @@ CookieSession.prototype.phase_craquelin = function () { return phaseCraquelin(th
 CookieSession.prototype.phase_whip = function () { return phaseWhip(this); };
 CookieSession.prototype.phase_cut = function () { return this.recipe === 'puff' ? phasePuffCut(this) : phaseCut(this); };
 CookieSession.prototype.phase_chill = function () { return phaseChill(this); };
+// worms in dirt: a tin, a key, a rolling pin with a grudge
+CookieSession.prototype.phase_open = function () { return phaseOpen(this); };
+CookieSession.prototype.phase_crush = function () { return phaseCrush(this); };
+CookieSession.prototype.phase_cocoa = function () { return phaseCocoa(this); };
+CookieSession.prototype.phase_layer = function () { return phaseLayer(this); };
+CookieSession.prototype.phase_worms = function () { return phaseWorms(this); };
 // honeycomb bee cakes: a dipper of honey, a batter, a silicone mold turned out onto a square plate
 CookieSession.prototype.phase_honey = function () { return phaseHoney(this, this.recipe === 'dorayaki' ? 15 : 45); };
 CookieSession.prototype.phase_batter = function () { return phaseBatter(this, this.recipe === 'dorayaki' ? 60 : 90); };

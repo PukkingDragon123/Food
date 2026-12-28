@@ -3,6 +3,7 @@ import { B } from '../core/assets.js';
 import { PropKit } from './props.js';
 import { spring } from './motion.js';
 import { loadMagnets, makeMagnet } from './magnets.js';
+import { dirtKit } from './dirt.js';
 
 export const TABLE_Y = 0.72;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -23,8 +24,8 @@ export class Kitchen {
     this.lifts = new Map();
   }
 
-  async setup() {
-    await Promise.all([this.kit.load(), loadMagnets()]);
+  async setup(recipe) {
+    await Promise.all([this.kit.load(), loadMagnets()]); if (recipe === 'dirt' || this.game.book?.brought('dirt')) await dirtKit(this.kit);        // what somebody brought from home
     const { apt } = this;
     const place = (name, pos, rotDeg = 0, parent = this.scene) => {
       const o = this.kit.make(name);
@@ -136,6 +137,11 @@ export class Kitchen {
     if (this.kit.src.Griddle && this.kit.src.Anko) {
       place('Anko', B(2.66, 2.985, 0.785), 0); place('Griddle', B(2.06, 2.95, 1.035), 90); place('Ladle', B(2.285, 3.03, 0.85), 4); place('Turner', B(2.285, 2.86, 0.85), -3);
       for (const n of ['Griddle', 'Ladle', 'Turner']) this.p[n].visible = false; pin('dorayaki', 0, 3);
+    }
+    // worms in dirt, once Rowan has brought it: his tin lies on the pantry's top shelf with its key on the lid, the mug hangs about the counter
+    if (this.kit.dirt) {
+      place('RationTin', B(0.215, 1.885, 0.918), 90); const key = place('TinKey', B(0, 0, 0), 0), tin = this.p.RationTin; tin.body.add(key); key.position.set(-0.009, tin.tags.h + 0.0024, 0.0175);
+      place('WormPack', B(0.215, 1.868, 1.318), 84); place('TinMug', B(1.76, 2.66, 0.85), 200); pin('dirt', 2, 3);
     }
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));

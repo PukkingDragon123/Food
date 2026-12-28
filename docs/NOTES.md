@@ -63,6 +63,12 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - Build: soldier `build_soldier.py`, `build_soldier2.py` (face from Blender's CC0 human base mesh, skull, bandages, helmet, scarf, cape), `build_soldier3.py -- uniform` and `-- gear` (paint, ~100 s each), `-- join`; dog `thin_bones.mjs`, `make_bones.py`, `build_dog.py`; then `unrotate.mjs` + `pack_glb.mjs`. Road: `make_doorstep.py`.
 - After serving you stand at `back.at` in visits.js: keep it off the guest's way to the door.
 
+### Recipes guests bring from home
+- `FOLK[].brings {id, at}` (guestbook.js) = which recipe, handed over on which visit; `book.brought(id)` pins the magnet and stocks the kitchen. The scene is `Visits._bring()`: `L.brings { say:[before, with the thing, with the card], after, card:{back, print, note, by}, thing(s) }`; the card is drawn by `src/story/recipe.js` from RECIPES + `ui/dish_<id>.webp`.
+- Rowan: "Jelly Worm Dirt Cup" (`src/game/dirt.js`, recipe id `dirt`, test `?play=1&recipe=dirt`). Biscuit tin with a lid that rolls up, `Rubble` (biscuits, shards, crumbs), mug filled in layers (`fill` op with `dome/from`), sweets from a torn ration pack. The worms are SWEETS: no faces, nothing moves by itself (user's wish). `userData.noHand` = no hand drawn on it. Build: `python3 tools/make_dirt.py`, `blender -b --factory-startup --python tools/blender/build_dirt.py`.
+- A dish in a cup: `container` on the piece, eaten with a spoon; `scoop` = size of a spoonful, `enough` = what may be left, `nibble(point, r)`, `clear()`.
+- `Apartment._hollow()` gives the tall cupboard an inside (the model is a solid block).
+
 ### Claude and the little ones (fifth customer: one order of five to eight dishes)
 - He is the real one from Crumbcraft Studio: branch `claude/confident-pascal-62fa5k`, `studio/src/three/{clawd,brood,craft,bamboo}.ts` (another session works there: read only). `tools/pack_claude.mjs` packs the models, `tools/make_claude_print.py` the shirt print and cloth.
 - `src/story/plush.js` = what he looks like (fur in shells, shirt, hat, glasses, eyes of 3x3 squares, `EYES`, `KIDS`), `src/story/clawd.js` = how he moves (springs, jumps, planted feet, `face(mood, s)`), `src/story/claude.js` = the visit. Cloth materials from `craft()` are shared and already `misty`: never patch them twice.

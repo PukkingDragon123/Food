@@ -218,7 +218,8 @@ const OPS = {
   setGrid(v, o) { v.grid = { dims: o.dims, data: o.data instanceof Int16Array ? o.data : new Int16Array(o.data), unit: o.unit, off: o.off || [0, 0, 0] }; },
   /** Fill the baked hollow up to a level. grow: push the surface into the wall so nothing gaps at the pith.
    *  pattern 'lemon': juice cells in wedge segments round the long axis (axis:[y,z], n segments), white membranes
-   *  and core. Otherwise a plain colour. {level, grow, k, color, mat, pattern, axis, n, lump, empty, men, menW} */
+   *  and core. Otherwise a plain colour. {level, grow, k, color, mat, pattern, axis, n, lump, empty, men, menW}
+   *  dome (with cx, cz, hr): heaped in the middle; from: only what lies above this height is new, the layers under it keep their colour */
   fill(v, o) {
     const G = v.grid;
     if (!G) return;
@@ -233,11 +234,12 @@ const OPS = {
       if (gi >= 0 && gj >= 0 && gk >= 0 && gi < gx && gj < gy && gk < gz) dc = G.data[(gk * gy + gj) * gx + gi] * G.unit;
       else if (gi >= 0 && gk >= 0 && gi < gx && gk < gz && gj >= gy) dc = -0.002;          // above the grid: open top
       // men: the filling creeps up the wall in a soft meniscus instead of rounding off into a gap
-      const lvl = o.men ? lv + o.men * Math.exp(-Math.max(0, -dc) / (o.menW ?? 0.0018)) : lv;
+      let lvl = o.men ? lv + o.men * Math.exp(-Math.max(0, -dc) / (o.menW ?? 0.0018)) : lv; const rr = o.dome ? ((x - o.cx) ** 2 + (z - o.cz) ** 2) / (o.hr * o.hr) : 0;
+      if (o.dome) lvl += o.dome * (1 - Math.min(1, rr));
       let d = o.empty ? 0.01 : smax(dc - grow, y - lvl, k);
-      if (lump) d += fbm(x * 120, y * 120, z * 120) * lump;
+      if (lump) { const lf = o.lf ?? 120; d += fbm(x * lf, y * lf, z * lf) * lump; }
       d = Math.min(d, v.band);
-      if (d < v.h * 2.5 && o.color) {
+      if (d < v.h * 2.5 && o.color && !(o.from != null && y < o.from + (o.dome0 ?? 0) * (1 - Math.min(1, rr)) + (fbm(x * 210, 3, z * 210) - 0.5) * 0.0022)) {
         let r = o.color[0], g = o.color[1], b = o.color[2];
         if (lemon) {
           const dy = ay - y, dz = z - az, rho = Math.hypot(dy, dz), th = Math.atan2(dz, dy);
@@ -1259,7 +1261,8 @@ const OPS = {
     const m = r * 1.5;
     const teeth = 7;
     // build an orthonormal frame around dir
-    let ux = -dz, uy = 0, uz = dx; let ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+    let ux = -dz, uy = 0, uz = dx; if (Math.hypot(ux, uz) < 1e-4) { ux = 1; uz = 0; }   // straight down
+    const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
     const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
     v.each(cx - m, cy - m, cz - m, cx + m, cy + m, cz + m, (n, x, y, z) => {
       const px = x - cx, py = y - cy, pz = z - cz;

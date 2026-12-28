@@ -96,7 +96,8 @@ export class Hands {
     if (at.has(node)) this.acts = [{ kind: 'swing', node, l: at.get(node).l, p: node.localToWorld(at.get(node).l.clone()), t: 0, dur: 0.85, id: `act${(this.n = (this.n || 0) + 1)}` }];
   }
   /** Something is on its way somewhere: a hand goes with it. */
-  follow(o, dur = 0.6) { if (o?.isObject3D) { const h = this.heat.get(o); this.heat.set(o, { ...h, t: h?.kept ? Infinity : Math.max(0.12, dur), arc: true, at: this.time }); } }
+  /** `o.userData.noHand`: moves by itself, you only see what it does */
+  follow(o, dur = 0.6) { if (o?.isObject3D && !o.userData.noHand) { const h = this.heat.get(o); this.heat.set(o, { ...h, t: h?.kept ? Infinity : Math.max(0.12, dur), arc: true, at: this.time }); } }
   /** Something the player really has hold of, however still it is, until it is dropped (or gone). as: how, a name in HOLD. */
   keep(o, as) { const h = this.heat.get(o); this.heat.set(o, { t: Infinity, name: as, kept: true, at: h?.at ?? this.time }); }
   /** What an empty hand does until the step is over. Nothing: back to what the step usually wants. */
@@ -130,7 +131,7 @@ export class Hands {
     const { game } = this, cam = game.engine.camera, phys = game.phys, inHand = phys?.held?.b, ray = game.input.rayFromPointer(), props = game.session?.k?.p || {}, names = new Set(Object.values(props));
     for (const [n, o] of this._loose()) {
       let vis = o.visible, under = false; for (let q = o.parent; q; q = q.parent) { if (!q.visible) vis = false; if (q === cam) under = true; else if (q.name?.startsWith('Prop_')) vis = false; }
-      if (!vis) { this.heat.delete(o); continue; } if (under) { this.heat.set(o, { t: 0.3, name: n, arc: true, at: this.heat.get(o)?.at ?? this.time }); continue; }
+      if (!vis || o.userData.noHand) { this.heat.delete(o); continue; } if (under) { this.heat.set(o, { t: 0.3, name: n, arc: true, at: this.heat.get(o)?.at ?? this.time }); continue; }
       o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements, was = this.last.get(o); let sp = 0;
       if (was) { for (let i = 0; i < 16; i++) sp += Math.abs(e[i] - was[i]) * (i > 11 ? 1 : 0.06); was.set(e); } else this.last.set(o, new Float32Array(e));
       if (o === game.session?.sheetPivot && !this.heat.get(o)?.arc) { this.heat.delete(o); continue; }                                          // dough is worked, not carried

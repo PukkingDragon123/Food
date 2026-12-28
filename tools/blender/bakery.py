@@ -49,4 +49,4 @@ def skin(o, W, names):                                                          
     for j in np.unique(t[w > 0]):
         g = G[j] = o.vertex_groups.new(name=names[j]); r, c = np.where((t == j) & (w > 0))
         for i, v in zip(r, w[r, c]): g.add([int(i)], float(v), 'REPLACE')
-def out(path): bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=False, export_animations=False, export_image_format='WEBP', export_image_quality=88, export_yup=True, export_skins=True, export_tangents=False, export_all_influences=False, export_def_bones=False, export_rest_position_armature=True); print('WROTE', path, os.path.getsize(path) // 1024, 'KB')
+def out(path, extras=False): bpy.ops.export_scene.gltf(filepath=path, export_extras=extras, export_format='GLB', export_apply=False, export_animations=False, export_image_format='WEBP', export_image_quality=88, export_yup=True, export_skins=True, export_tangents=False, export_all_influences=False, export_def_bones=False, export_rest_position_armature=True); print('WROTE', path, os.path.getsize(path) // 1024, 'KB')

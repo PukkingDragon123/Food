@@ -122,7 +122,7 @@ export class Apartment {
       this.balconyLight.intensity = 0; this.kitchenWinLight.intensity = 0; this.hemi.intensity = 0;
       this.sun.intensity = 0.32;
     }
-    this._hinges();
+    this._hollow(); this._hinges();
     this._clock();
     this._stations();
     return this;
@@ -286,6 +286,18 @@ export class Apartment {
     this.pendant.intensity = on ? this.pendantBase : 0;
     this.pendantFill.intensity = on ? (evening ? 1.5 : 0.18) : 0;
     if (this.lmUniforms) this.lmUniforms.uLamp.value = on ? 1 : 0;
+  }
+
+  /** The tall cupboard was modelled as a block: take its front off and give it an inside, so there is something behind the doors. */
+  _hollow() {
+    const c = this.nodes.Pantry_Carcass, inner = this.nodes.Pantry_Inner; if (!c) return; if (inner) inner.visible = false; c.updateWorldMatrix(true, false);
+    const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone(), M = c.matrixWorld, inv = M.clone().invert(), box = new THREE.Box3().setFromObject(c), T = 0.018, P = [], N = [], U = [], v = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv;
+    for (let i = 0; i < pa.count; i += 3) { v.forEach((q, j) => q.fromBufferAttribute(pa, i + j).applyMatrix4(M)); n.copy(v[1]).sub(v[0]).cross(new THREE.Vector3().copy(v[2]).sub(v[0])).normalize(); if (n.x > 0.9 && v[0].x > box.max.x - 0.004) continue; for (let j = i; j < i + 3; j++) { P.push(pa.getX(j), pa.getY(j), pa.getZ(j)); N.push(na.getX(j), na.getY(j), na.getZ(j)); U.push(ua.getX(j), ua.getY(j)); } }
+    const { min: a, max: b } = box, quad = (o, e1, e2, uv) => { const nn = new THREE.Vector3().crossVectors(e1, e2).normalize().transformDirection(inv), at = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]; for (const [s, t] of at) { const w = o.clone().addScaledVector(e1, s).addScaledVector(e2, t), l = w.clone().applyMatrix4(inv); P.push(l.x, l.y, l.z); N.push(nn.x, nn.y, nn.z); U.push(...uv(w)); } }, V = (x, y, z) => new THREE.Vector3(x, y, z), side = (w) => [w.x / 0.8 + 0.37, w.y / 0.8], back = (w) => [w.z / 0.8 + 0.11, w.y / 0.8], flat = (w) => [w.x / 0.8 + 0.2, w.z / 0.8];
+    const x0 = a.x + 0.008, y0 = a.y + T, y1 = b.y - T, z0 = a.z + T, z1 = b.z - T, dx = b.x - x0, dy = y1 - y0, dz = z1 - z0;
+    quad(V(x0, y0, z1), V(0, 0, -dz), V(0, dy, 0), back); quad(V(x0, y0, z0), V(dx, 0, 0), V(0, dy, 0), side); quad(V(b.x, y0, z1), V(-dx, 0, 0), V(0, dy, 0), side); quad(V(x0, y0, z1), V(dx, 0, 0), V(0, 0, -dz), flat); quad(V(x0, y1, z0), V(dx, 0, 0), V(0, 0, dz), flat);
+    for (const [y, z, h, d] of [[a.y, b.z, T, b.z - a.z], [y1, b.z, T, b.z - a.z], [y0, b.z, dy, T], [y0, z0, dy, T]]) quad(V(b.x, y, z), V(0, 0, -d), V(0, h, 0), back);
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); f.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); f.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); c.geometry = f;
   }
 
   _hinges() {
