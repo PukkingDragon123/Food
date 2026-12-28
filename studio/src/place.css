@@ -115,3 +115,5 @@
 .app > .bar, .app > .plank, .app > .flaps { transition: translate .7s var(--soft), opacity .5s; } .homeroom .hung, .homeroom .speech, .homeroom .jobword { transition: opacity .5s; }
 .strolling .app > .bar { translate: 0 -110%; opacity: 0; } .strolling .app > .plank { translate: -110% 0; opacity: 0; } .strolling .app > .flaps { opacity: 0; } .strolling .homeroom .hung, .strolling .homeroom .jobword { opacity: 0 !important; pointer-events: none !important; }
 .strolling .app > .stage { z-index: 40; } .strolling .homeview { position: fixed; inset: 0; z-index: 50; background: #1b100a; cursor: grab; } .strolling .homeview:active { cursor: grabbing; } .strolling .homeview.point { cursor: pointer; } .strolling .stage, .strolling .homeroom { animation: none; transform: none; overflow: visible; }
+
+/* a picture that is still coming keeps its place, so it is fetched before it is scrolled to */ .placed .thing .lookat img[loading=lazy] { min-width: 56%; min-height: 66%; }
