@@ -65,5 +65,6 @@ function Desk_({ v, first, close, rename }: { v: Video & { missing?: string[] };
 }
 export function CreateRoom() { const found = use((s) => s.found), [id, setId] = useState(() => (S.found?.film as string) || localStorage.getItem('film') || ''); const open = (k: string) => { if (k) localStorage.setItem('film', k); else localStorage.removeItem('film'); setId(k); };
   useEffect(() => { if (!found) return; if (found.film) { open(found.film); put_({ found: null }); } else if (found.clip) { put_({ found: null }); void go(async () => { const f0 = blank('16:9'), { clips, bad } = await clipsFrom([found.clip], f0); if (bad.length) throw new Error(bad[0]); const v = await call('video.new', { projectId: S.pid || null, title: nameOf(found.clip), doc: put(f0, clips) }); open(v.id); }); } }, [found]);
+  useEffect(() => { const top = () => open(''); addEventListener('room:top', top); return () => removeEventListener('room:top', top); }, []);
   return id ? <Editor id={id} close={() => open('')} /> : <Shelf open={open} />; }
 

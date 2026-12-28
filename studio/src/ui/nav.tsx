@@ -12,7 +12,7 @@ export const ROOMS: RoomInfo[] = [
 export const roomOf = (r: Room) => ROOMS.find((x) => x.id === r)!, needsProject = (r: Room) => !!roomOf(r)?.needs;
 const RAIL: { id: string; label: string; icon: string; room: Room; key: number }[] = [{ id: 'shop', label: 'Home', icon: 'home', room: 'shop', key: 1 }, { id: 'bench', label: 'Build', icon: 'build', room: 'bench', key: 2 }, { id: 'muse', label: 'Brainstorm', icon: 'muse', room: 'muse', key: 3 }, { id: 'board', label: 'Board', icon: 'board', room: 'board', key: 4 }, { id: 'crew', label: 'Crew', icon: 'crew', room: 'crew', key: 5 }, { id: 'library', label: 'Library', icon: 'library', room: 'library', key: 6 }, { id: 'create', label: 'Create', icon: 'create', room: 'stage', key: 7 }, { id: 'market', label: 'Shop', icon: 'shop', room: 'market', key: 8 }, { id: 'tools', label: 'Tools', icon: 'tools', room: 'tools', key: 9 }, { id: 'settings', label: 'Settings', icon: 'settings', room: 'settings', key: 0 }];
 const last: Record<string, Room> = {}; const idle = ['idle', 'finished', 'stopped', 'error'];
-export const visit = (r: Room) => { sound('page'); enter(r); };
+export const visit = (r: Room) => { sound('page'); if (r === S.room) dispatchEvent(new Event('room:top')); enter(r); };
 /** The bar on top: who works here, which game is open, what you have and what it cost. */
 export function Bar() {
   const logo = use((s) => s.logo), p = use((s) => project(s)), ps = use((s) => s.projects), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', setup = use((s) => s.settings.setup);
