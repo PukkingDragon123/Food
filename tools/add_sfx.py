@@ -8,7 +8,9 @@ BANK = {  # key: longest, gap that still belongs together, how many, loudest fir
   # what the diver needed: wet boots, a voice made of air, water that is touched, a pearl on a table
   'squelch': (0.55, 0.07, 7, None), 'blub': (0.95, 0.10, 8, None), 'splash': (1.5, 0.22, 5, None), 'pearl': (2.2, 0.5, 3, None),
   # and the head at the door: old rope under load, one stone turning on another, something very heavy being polite
-  'rope': (1.5, 0.20, 6, None), 'stone': (2.6, 0.40, 5, ['844329', '545562', '578491']), 'boom': (1.4, 0.30, 5, None)}
+  'rope': (1.5, 0.20, 6, None), 'stone': (2.6, 0.40, 5, ['844329', '545562', '578491']), 'boom': (1.4, 0.30, 5, None),
+  # and a dog who is all there, in two hundred and six parts
+  'bones': (1.1, 0.16, 6, None)}
 TAKE = {'armor': ['523745', '514851', '887408'], 'armor_step': ['384901', '384890', '384890'], 'clang': ['337874','371353','653750','696507','505669','581596','616492','733887'], 'mumble': ['389644', '711358', '361071', '361070', '361073']}
 def bucket(x):                                                                # what a helmet does to a voice: no top, and one note of its own
     y = ss.sosfilt(ss.butter(3, 950, 'lp', fs=SR, output='sos'), x); b, a = ss.iirpeak(410, 5, fs=SR); r = ss.lfilter(b, a, x); d = int(.0042 * SR); e = np.zeros(len(x) + d * 6); z = y + 1.3 * r

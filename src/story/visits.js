@@ -193,7 +193,7 @@ export class Visits {
     }
     let extra = 0; if (wanted) { k.nod = 0.7; await this.tell([WHO, w.thanks]); rig.goTo(B(5.02, 2.04, 0.60), B(5.36, 1.755, 0.375), { fov: 38, duration: 1.5 }); foc?.(); eng.focus(0.46, 0.30, 1.1); await this.pay(); extra = w.pay; if (!me.n) { lord.him.curious = 1; await this.tell([LORD, this.L.gift, 0]); lord.him.curious = 0; } else await wait(0.5); rig.goTo(...CLOSE, { fov: (this.L.fov || 47) - 1, duration: 1.3 }); eng.focus(0.95, 0.5, 0.8); await wait(0.8); me.n++; me.here = false; me.seen = this._cooked() + 1; this.state = 'fed'; game.profile.store(); } else { await this.tell([WHO, this.L.other]); this.note.visible = true; }
     k.pleasedTo = 0; k.bowTo = 0; foc?.(); game.input.hideCursor(false); game.hands?.use?.(null);
-    return { extra, bad, wanted, back: { at: [4.86, 2.36], look: [5.9, 1.62, 0.62] }, after: async () => { this.gaze = null; this._tidy?.(); if (this.state === 'fed') { await wait(1.2); this.leave(); } } };
+    return { extra, bad, wanted, back: { at: [4.24, 1.26], look: [5.9, 1.62, 0.62] }, after: async () => { this.gaze = null; this._tidy?.(); if (this.state === 'fed') { await wait(1.2); this.leave(); } } };
   }
   _lifts(snd) { snd('armor', 0.16, 1.2); snd('cloth', 0.2, 0.8); }
   async _eat({ s, c, mid, rad, snd, crumbs, w, bad, wanted }) {

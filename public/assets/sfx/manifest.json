@@ -487,5 +487,13 @@
   "boom_2.mp3",
   "boom_3.mp3",
   "boom_4.mp3"
+ ],
+ "bones": [
+  "bones_0.mp3",
+  "bones_1.mp3",
+  "bones_2.mp3",
+  "bones_3.mp3",
+  "bones_4.mp3",
+  "bones_5.mp3"
  ]
 }

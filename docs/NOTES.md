@@ -58,6 +58,11 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - `src/story/iwao.js` = the visit. He never comes in: the wood ends at the doorstep, one hand holds the frame (`JAMB`), the open one waits on the genkan floor (`PALM`) with the order on a leaf; food goes on that hand. Test `?play=giant`.
 - Build: `blender -b -P tools/blender/scan_giant.py -- moses_head 210000` / `open_hand 90000`, `python3 tools/make_giant.py`, `build_giant.py`, then `unrotate.mjs` + `pack_glb.mjs --float`; pictures `tools/pack_giant.py`, forest `make_doorstep.py`. Blender forgets a mesh's active colours after baking another one: the export then drops them and it draws black.
 
+### Rowan and Biscuit (fourth customer: a soldier, half a face and half a skull, and his skeleton dog)
+- `src/story/soldier.js extends Knight` (blinking eyes `eyeL/eyeR`, `gift()` = hands food to somebody else, `misty()` = fades into the fog outside and gets the white sky's light, `faint(on)` = see-through while out there). `src/story/hound.js` = the dog, all procedural: `walk heel sitTo wagTo tiltTo dipTo jawTo rattle bark`, four planted paws. `src/story/rowan.js` = the visit; a click pats the dog. Test `?play=soldier`.
+- Build: soldier `build_soldier.py`, `build_soldier2.py` (face from Blender's CC0 human base mesh, skull, bandages, helmet, scarf, cape), `build_soldier3.py -- uniform` and `-- gear` (paint, ~100 s each), `-- join`; dog `thin_bones.mjs`, `make_bones.py`, `build_dog.py`; then `unrotate.mjs` + `pack_glb.mjs`. Road: `make_doorstep.py`.
+- After serving you stand at `back.at` in visits.js: keep it off the guest's way to the door.
+
 ## The Messy Room (furniture shop inside a cardboard box)
 - **What**: the box marked "misc." beside the bed opens; inside is an attic crammed with 214 pieces of the furniture catalogue. `src/messy/box.js` (flaps, see-through pane drawn with a second camera, climbing in without a cut), `room.js` (room, light, tags, gnome, taking and buying), `book.js` (the wallpaper and floor catalogue on the stool; pages bend), `lines.js`.
 - **Buying** goes through `Layout.give` / `profile.data.papers`, so everything bought is waiting in the plan. The gnome only moves while nobody looks. `?play=messy` starts inside.
