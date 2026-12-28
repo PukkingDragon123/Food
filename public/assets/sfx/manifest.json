@@ -510,5 +510,17 @@
   "pop_0.mp3",
   "pop_1.mp3",
   "pop_2.mp3"
+ ],
+ "wing": [
+  "wing_0.mp3",
+  "wing_1.mp3",
+  "wing_2.mp3",
+  "wing_3.mp3",
+  "wing_4.mp3",
+  "wing_5.mp3"
+ ],
+ "choir": [
+  "choir_0.mp3",
+  "choir_1.mp3"
  ]
 }
