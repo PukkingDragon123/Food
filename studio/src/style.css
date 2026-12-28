@@ -196,6 +196,7 @@ input.slide { appearance: none; width: 100%; height: 30px; background: none; cur
 .notice p.each { white-space: pre-line; }
 .page.report > header { margin-bottom: 18px; }
 .composer { container-type: inline-size; } .composer .tools .menubtn:not(.round) { flex: 0 1 auto; min-width: 30px; overflow: hidden; text-overflow: ellipsis; } .composer .tools .menubtn:not(.round) .ink, .composer .tools .menubtn img { flex: none; } .composer .tools .gap { min-width: 0; }
+/* too narrow for one line: two lines, every word whole, the send button in its corner */ @container (max-width: 700px) { .composer .tools { flex-wrap: wrap; row-gap: 2px; padding-right: 62px; position: relative; min-height: 42px; } .composer .tools > *, .composer .tools .menubtn:not(.round) { flex: none; } .composer .tools .gap { display: none; } .composer .tools .sendbtn { position: absolute; right: 0; bottom: 0; } }
 @container (max-width: 470px) { .composer .tools .est { display: none; } }
 @container (max-width: 340px) { .composer .tools .menubtn:not(.round) { -webkit-mask-image: linear-gradient(90deg, #000 78%, transparent); mask-image: linear-gradient(90deg, #000 78%, transparent); } }
 
