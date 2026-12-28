@@ -5,13 +5,16 @@ import { write, pen, paper } from '../ui/sheet.js';
 import { biter } from './serve.js';
 import { Visits, V3, OUT, IN, TOP, LORD } from './visits.js';
 import { MIST } from './soldier.js';
-import { Seraph, halo } from './seraph.js';
+import { Seraph, halo, EYES } from './seraph.js';
 
 /**
  * Somebody very old and very small knocks, with a great deal of light and a very loud voice, because that is how it was taught to do it.
  * Nobody has ever answered the door before without falling over. It asks for things that remind it of home and of things it is not.
  */
-const WHO = 'Ophi', SKY = B(0.64, -0.66, -0.12), EIGHTY = 'Eighty-four';
+const ONES = ' one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = '  twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+const say = (n) => { const r = n % 100, t = r < 20 ? ONES[r] : TENS[(r / 10) | 0] + (r % 10 ? '-' + ONES[r % 10] : ''), w = (n > 99 ? ONES[(n / 100) | 0] + ' hundred' + (r ? ' and ' : '') : '') + t; return w[0].toUpperCase() + w.slice(1); };
+const WHO = 'Ophi', SKY = B(0.64, -0.66, -0.12), COUNT = say(EYES);
+
 const WISHES = [
   { want: 'puff', text: ['Fear not, baker.', 'One cloud, with cream', 'where the rain would be.', 'Like home, but with a bottom.'], pay: 1200, ask: 'A cloud, please. One you cannot fall through.', taste: 'It has a bottom. I checked. There is a bottom.', thanks: 'I have sat on clouds for a very long time. Nobody told me about the inside.' },
   { want: 'hedgehog', text: ['Fear not, baker.', 'A small beast, all points,', 'that nobody runs from.', 'I would like to know how.'], pay: 1000, ask: 'The small one with the points. Nobody runs from it.', taste: 'So it is the face. The face is how.', thanks: 'I will practise the face.' },
@@ -19,7 +22,7 @@ const WISHES = [
   { want: 'tartmango', text: ['Fear not, baker.', 'One sun. A small one,', 'with a crust to hold it by.', 'I will not drop it again.'], pay: 1200, ask: 'A small sun, with a crust.', taste: 'It is much warmer than the other one. Kinder, too.', thanks: 'We lost the first one down the back of something. Do not write that down.' },
   { want: 'dorayaki', text: ['Fear not, baker.', 'A wheel within a wheel,', 'with something sweet', 'where the terror goes.'], pay: 1000, ask: 'A wheel, and in it another wheel. Sweet in the middle.', taste: 'It is me. You made me. I am delicious.', thanks: 'I will tell the others we can be done with beans.' },
 ];
-const CHAT = [`${EIGHTY} eyes. They all like it here. One is looking at the jam.`, 'People fall down when I come in. I always ask if they are hurt.', 'I had a message for somebody. It was some time ago. I hope it was not you.', 'Is he a prophet.', 'I blink one at a time. It seemed polite.', 'The wheels are me too. The big one is shy.', 'Nobody has ever said come in. I was not sure what to do after that.', 'I am not good at small. I am practising on you.'];
+const CHAT = [`${COUNT} eyes. They all like it here. One is looking at the jam.`, 'People fall down when I come in. I always ask if they are hurt.', 'I had a message for somebody. It was some time ago. I hope it was not you.', 'Is he a prophet.', 'I blink one at a time. It seemed polite.', 'The wheels are me too. The big one is shy.', 'Nobody has ever said come in. I was not sure what to do after that.', 'I am not good at small. I am practising on you.'];
 
 /** the order, lettered the old way: a gold initial on blue, a ruled margin, and its wheels at the foot of the page */
 async function drawPage(c, w) {
@@ -60,7 +63,7 @@ export class Angel extends Visits {
   }
   /** a wheel is no wider than its rim, if it comes in edge first */
   async _in(k) { k.thinTo = 1; await wait(0.7); await k.walk([B(0.65, -0.30, -0.12), IN], { speed: 0.52, yaw: Math.PI / 2 - 0.2 }); k.thinTo = 0; }
-  async _shoes() { const { k } = this; await this.tell([LORD, 'Shoes.', -0.4]); const feet = () => k.at(0, 0.84, 0.04); this.watch = this.gaze = feet; k.wide = 1.6; await wait(1.5); this.gaze = null; this.watch = () => k.helmet(); await this.tell([WHO, 'I am not touching it.', 0.1]); await this.tell([LORD, 'Then do not start.', -0.4]); }
+  async _shoes() { const { k } = this; await this.tell([LORD, 'Shoes.', -0.4]); const feet = () => k.at(0, 0.62, 0.04); this.watch = this.gaze = feet; k.wide = 1.6; await wait(1.5); this.gaze = null; this.watch = () => k.helmet(); await this.tell([WHO, 'I have no feet.', 0.1]); await this.tell([LORD, 'Good. Less to clean.', -0.4]); }
   async _closer() { const { k } = this, x = k.root.position.x; await tween(1.1, (q) => { k.root.position.x = x - this.L.near * q; }, ease.inOut); }
   async _away() { const { k } = this, x = k.root.position.x; await tween(0.9, (q) => { k.root.position.x = x + this.L.near * q; }, ease.inOut); }
   _lifts(snd) { snd('furin', 0.16, 1.6); this.k.glowTo = 0.32; }

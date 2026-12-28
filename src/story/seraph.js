@@ -3,8 +3,8 @@ import { loadTex } from '../core/assets.js';
 import { misty } from './soldier.js';
 
 /**
- * An angel as the old books have it, only smaller: wheels within wheels and the rims full of eyes, and six wings, two for the face, two for
- * the feet and two to fly with. In the middle of all that sits a ball of down about the size of an owl chick, which is shy. Every feather is
+ * An angel as the old books have it, only smaller: wheels within wheels and the rims full of eyes, and six wings, full of eyes as well. No legs:
+ * it has never needed to stand. In the middle of all that sits a ball of down about the size of an owl chick, which is shy. Every feather is
  * its own card and is placed anew each frame; the wings have a shoulder, an elbow and a wrist. Metres; it looks along +z and never lands.
  */
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, M4 = THREE.Matrix4, X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), TAU = Math.PI * 2, D2 = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, damp = THREE.MathUtils.damp, S = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), q = (ax, a) => new Q4().setFromAxisAngle(ax, a), rnd = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -20,6 +20,12 @@ const WING = (() => {
   for (const side of [1, -1]) { row(11, 0.02, 1.0, (t) => 0.050 + 0.012 * t, 0.029, 2, 0.0035, side, 0.05); row(11, 0.0, 0.97, (t) => 0.036 + 0.006 * t, 0.024, 2, 0.0070, side, 0.10); row(9, 0.0, 0.93, () => 0.024, 0.020, 2, 0.0098, side, 0.18); } return w;
 })();
 const BONES = [0.040, 0.046, 0.030], ARM = 0.116;
+/** which feathers can see: [number, how far down the feather, half its width in metres, which face] */
+const SPOTS = (() => { const L = [], put = (i, y, size, face) => { (WING[i].eyes ||= []).push([L.length, y, size, face]); L.push(i); }; let n = 0; const rows = [8, 8, 11, 11, 9, 11, 11, 9], at = rows.map((c) => (n += c) - c); for (let i = 0; i < 8; i++) { if (i % 2) put(at[0] + i, 0.70, 0.0150, 1); else put(at[0] + i, 0.70, 0.0140, -1); if (i % 3 === 1) put(at[1] + i, 0.80, 0.0138, i % 2 ? 1 : -1); } for (const r of [2, 5]) for (let i = 2; i < 11; i += 3) put(at[r] + i, 0.66, 0.0118, 1); for (const r of [3, 6]) for (let i = 1; i < 11; i += 4) put(at[r] + i, 0.62, 0.0092, 1); return L; })();
+/** round a wheel, for every large eye: [where to the next one, how far off the middle, size] */
+const ROW = [[0, 0, 1], [0.27, 0.19, 0.46], [0.5, 0, 0.66], [0.73, -0.19, 0.46]];
+/** all of them, not counting the two it uses for its face */
+export const EYES = RINGS.reduce((a, [, n]) => a + n * 4 * ROW.length, 0) + SPOTS.length * 6;
 
 function feathers(geo, n, U, tex, name) {
   const g = geo.clone(), f = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4), a = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); g.setAttribute('aF', f); g.setAttribute('aN', a);
@@ -45,7 +51,7 @@ const lids = (r, n, inn = 1) => { const g = new THREE.PlaneGeometry(2, 2, 12, 2)
 export class Seraph {
   constructor(engine) {
     this.engine = engine; this.root = new THREE.Group(); this.root.name = 'Angel'; this.gaze = { yaw: 0, pitch: 0 }; this.sitZ = 0; Object.assign(this, { t: 0, heading: 0, turnTo: 0, spin: 0, v: 0, kneel: 0, kneelTo: 0, talk: 0, nod: 0, shake: 0, munch: 0, bow: 0, bowTo: 0, pleased: 0, pleasedTo: 0, bring: 0, meal: null, hide: 0, hideTo: 0, glory: 0, gloryTo: 0, glow: 0.12, glowTo: 0.12, thin: 0, thinTo: 0, whirl: 0, whirlTo: 0, happy: 0, flap: 0, fy: null, fluff: 0, fv: 0, blink: 0, next: 2, gone: 0, wide: 0, jolt: 0 });
-    this.vel = new V3(); this.p0 = new V3(); this.lean = new V3(); this.leg = [0, 0]; this.legv = [0, 0];
+    this.vel = new V3(); this.p0 = new V3(); this.lean = new V3();
   }
   async load() {
     const T = '/assets/angel/', [fe, gi, gn] = await Promise.all([loadTex(T + 'feathers.webp', { srgb: true }), loadTex(T + 'gilt.webp', { srgb: true, repeat: true }), loadTex(T + 'gilt_n.webp', { srgb: false, repeat: true })]); for (const t of [gi, gn]) { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; } fe.anisotropy = 8; this.tex = [fe, gi, gn];
@@ -59,11 +65,13 @@ export class Seraph {
     this._face(P);
     // ---- six wings
     { const n = WING.length * 6, f = this.wings = feathers(geo, n, U, fe, 'ANGEL_WING'), A = f.geometry.attributes; for (let w = 0; w < 6; w++) WING.forEach((h, i) => { A.aF.setXYZW(w * WING.length + i, h.tile, 0.90 + 0.10 * rnd(i + w * 77, 5), w % 2 ? -1 : 1, 0); A.aN.setXYZ(w * WING.length + i, 0, 0, 1); }); f.instanceMatrix.setUsage(THREE.DynamicDrawUsage); B.add(f); }
+    // ---- and an eye near the tip of a good many feathers, on both faces of the wing
+    { const n = SPOTS.length * 6, g = new THREE.PlaneGeometry(2, 2, 6, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i), p.getY(i) / 1.91, -0.05 * p.getX(i) ** 2); const e = this.spots = new THREE.InstancedMesh(g, this._eye(U, true), n), se = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); for (let k = 0; k < n; k++) se.setX(k, rnd(k, 21)); g.setAttribute('aSeed', se); e.instanceMatrix.setUsage(THREE.DynamicDrawUsage); e.frustumCulled = false; e.receiveShadow = true; e.raycast = () => {}; e.userData.cloth = true; B.add(e); }
     // ---- three wheels
     const gm = this.gilt = new THREE.MeshStandardMaterial({ map: gi, normalMap: gn, normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.5, metalness: 1, envMapIntensity: 1.25 }); gm.name = 'ANGEL_GILT'; gm.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { uGlow: U.uGlow }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlow;').replace('#include <roughnessmap_fragment>', 'float gR = texture2D(normalMap, vNormalMapUv).b; float roughnessFactor = clamp(gR, .34, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 1. - smoothstep(.58, .92, gR);').replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace(/vec3 mapN = texture2D\( normalMap, vNormalMapUv \)\.xyz \* 2\.0 - 1\.0;/, 'vec3 mapN = vec3(texture2D(normalMap, vNormalMapUv).xy * 2. - 1., 0.); mapN.z = sqrt(max(.05, 1. - dot(mapN.xy, mapN.xy)));')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uGlow * .55;'); }; misty(gm, 'gilt');
-    const em = this.eyes = this._eye(U); this.rings = RINGS.map(([r, n], i) => { const G = new THREE.Group(), m = new THREE.Mesh(hoop(r, n), gm), E = [1, -1].map((inn) => { const e = new THREE.InstancedMesh(lids(r, n, inn), em, n * 2), se = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 1), M = new M4(); for (let k = 0; k < n * 2; k++) { e.setMatrixAt(k, M.makeRotationY((k + 0.5) / (n * 2) * TAU)); se.setX(k, rnd(k + i * 40 + inn * 9, 2)); } e.geometry.setAttribute('aSeed', se); e.frustumCulled = false; e.receiveShadow = true; return e; }); m.castShadow = m.receiveShadow = true; for (const o of [m, ...E]) { o.raycast = () => {}; o.userData.cloth = true; } G.add(m, ...E); B.add(G); return { G, r, a: i * 2.1, s: i * 1.3, w: [0.23, -0.17, 0.13][i], q: new Q4(), tilt: 0 }; });
-    // ---- feet it has no use for, a small ring that is only light, and the light itself
-    this._feet(B); { const o = this.halo = halo(); B.add(o); const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 6, 128, 128, 127); for (const [t, a] of [[0, 0.95], [0.16, 0.62], [0.34, 0.27], [0.60, 0.08], [1, 0]]) g.addColorStop(t, `rgba(255, 222, 164, ${a})`); x.fillStyle = g; x.fillRect(0, 0, 256, 256); const s = this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); s.raycast = () => {}; s.scale.setScalar(1.7); s.renderOrder = 2; B.add(s); }
+    const em = this.eyes = this._eye(U); this.rings = RINGS.map(([r, n], i) => { const G = new THREE.Group(), m = new THREE.Mesh(hoop(r, n), gm), E = [1, -1].map((inn) => { const N = n * 2 * ROW.length, e = new THREE.InstancedMesh(lids(r, n, inn), em, N), se = new THREE.InstancedBufferAttribute(new Float32Array(N), 1), M = new M4(), T = new M4(), R = r + 0.0062 * inn; for (let k = 0; k < N; k++) { const [at, up, size] = ROW[k % ROW.length], b = Math.floor(k / ROW.length); M.makeRotationY((b + 0.5 + at) / (n * 2) * TAU).multiply(T.makeTranslation(0, up * (b % 2 ? -1 : 1) * BAND, R)).multiply(T.makeScale(size, size, 1)).multiply(T.makeTranslation(0, 0, -R)); e.setMatrixAt(k, M); se.setX(k, rnd(k + i * 40 + inn * 9, 2)); } e.geometry.setAttribute('aSeed', se); e.frustumCulled = false; e.receiveShadow = true; return e; }); m.castShadow = m.receiveShadow = true; for (const o of [m, ...E]) { o.raycast = () => {}; o.userData.cloth = true; } G.add(m, ...E); B.add(G); return { G, r, a: i * 2.1, s: i * 1.3, w: [0.23, -0.17, 0.13][i], q: new Q4(), tilt: 0 }; });
+    // ---- a small ring that is only light, and the light itself
+    { const o = this.halo = halo(); B.add(o); const c = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }), x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 6, 128, 128, 127); for (const [t, a] of [[0, 0.95], [0.16, 0.62], [0.34, 0.27], [0.60, 0.08], [1, 0]]) g.addColorStop(t, `rgba(255, 222, 164, ${a})`); x.fillStyle = g; x.fillRect(0, 0, 256, 256); const s = this.aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false })); s.raycast = () => {}; s.scale.setScalar(1.7); s.renderOrder = 2; B.add(s); }
     this.root.traverse((o) => { o.userData.keep = true; }); this.place(this.root.position.clone(), this.heading); this.update(1 / 60); return this;
   }
   /** Two dots and a line: chocolate, flat, no shine. The dots slide about on the down when it looks somewhere. */
@@ -74,25 +82,19 @@ export class Seraph {
     this.dots = [-1, 1].map((s) => { const G = at(s * 0.0415, -0.006), a = disc(0.0108, 0.0128, choc), b = line(arc_(0.0125, 0.0105), 0.0058, choc); b.position.y = -0.004; b.visible = false; G.add(a, b); return { G, a, b }; }); const M = this.lips = at(0, -0.0215), smile = line(arc_(0.0092, -0.0056), 0.0042, choc), o = disc(0.0078, 0.0092, choc); M.add(smile, o); o.visible = false; this.mou = { smile, o };
     const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const pink = mat(0xe79a86, { map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.55, depthWrite: false }); for (const s of [-1, 1]) { const G = at(s * 0.0640, -0.024), k = patch((u, v) => [(u - 0.5) * 0.034, (v - 0.5) * 0.022], 6, 4, pink); k.receiveShadow = false; G.add(k); } this.pink = pink;
   }
-  /** the eyes on the rims: a cream almond, a round brown spot, a lid the colour of the wheel */
-  _eye(U) {
+  /** the eyes on the rims: a cream almond, a round brown spot, a lid the colour of the wheel; on the wings the lid is the colour of down */
+  _eye(U, wing) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); m.name = 'ANGEL_EYES'; m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSeed; uniform vec3 uSee; uniform float uTime, uShut; varying vec2 vE, vG; varying float vO;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vE = uv * 2. - 1.; { mat3 w = mat3(modelMatrix) * mat3(instanceMatrix); vec3 T = normalize(w[0]), U = normalize(w[1]), N = normalize(w[2]), c = (modelMatrix * instanceMatrix * vec4(0., 0., ${'${R}'}, 1.)).xyz, d = normalize(uSee - c); float inn = normal.z < 0. ? -1. : 1.; T *= inn; N *= inn; vG = vec2(dot(d, T), dot(d, U)) / (.55 + max(0., dot(d, N))); vG /= max(1., length(vG)); }
-        { float p = 2.6 + 3.8 * aSeed, k = fract((uTime + aSeed * 37.) / p) * p; vO = 1. - smoothstep(0., .07, k) * (1. - smoothstep(.11, .22, k)); vO = min(vO, 1. - smoothstep(aSeed * .5, aSeed * .5 + .5, uShut)); }`.replace("${R}", '.37'));
+        { float p = 2.6 + 3.8 * aSeed, k = fract((uTime + aSeed * 37.) / p) * p; vO = 1. - smoothstep(0., .07, k) * (1. - smoothstep(.11, .22, k)); vO = min(vO, 1. - smoothstep(aSeed * .5, aSeed * .5 + .5, uShut)); }`.replace("${R}", wing ? '0.' : '.37'));
       sh.fragmentShader = sh.fragmentShader.replace(...MATTE).replace('#include <common>', '#include <common>\nvarying vec2 vE, vG; varying float vO; uniform float uMood, uWide, uGlow;').replace('#include <color_fragment>', `#include <color_fragment>
-        { float lid = pow(max(0., 1. - vE.x * vE.x), .72) * .94, px = fwidth(vE.y) * 1.2 + .001; if (abs(vE.y) > lid) discard; vec2 e = vec2(vE.x * 1.91, vE.y); vec3 cream = vec3(.86, .77, .60), choc = vec3(.026, .0095, .0045), gold = vec3(.50, .285, .085);
+        { float lid = pow(max(0., 1. - vE.x * vE.x), .72) * .94, px = fwidth(vE.y) * 1.2 + .001; if (abs(vE.y) > lid) discard; vec2 e = vec2(vE.x * 1.91, vE.y); vec3 cream = vec3(.86, .77, .60), choc = vec3(.026, .0095, .0045), gold = ${wing ? 'vec3(.80, .72, .60)' : 'vec3(.50, .285, .085)'};
           float r = .60 + .16 * uWide; vec3 c = mix(choc, cream, smoothstep(r - px, r + px, length(e - vG * vec2(.92, .30)))); c *= mix(.72, 1., smoothstep(lid, lid - .55, vE.y));
           float open = vO * (1. - uMood), edge = mix(-lid, lid, clamp(open * .93 + .07 * uWide, 0., 1.)); c = mix(c, gold, smoothstep(edge - px, edge + px, vE.y)); c = mix(c, choc, (1. - smoothstep(.10 - px, .10 + px, abs(vE.y - edge))) * step(.02, 1. - uMood));
           float arc = .34 - 1.05 * vE.x * vE.x; c = mix(c, choc, uMood * (1. - smoothstep(.13 - px, .13 + px, abs(vE.y - arc))) * step(abs(vE.x), .74)); c = mix(choc, c, smoothstep(0., .12, lid - abs(vE.y))); diffuseColor.rgb = c; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uGlow * .5;');
-    }; return misty(m, 'eyes');
+    }; return misty(m, wing ? 'eyesw' : 'eyes');
   }
-  /** like the soles of calves' feet, and they shone like burnished brass */
-  _feet(B) {
-    const br = misty(new THREE.MeshStandardMaterial({ color: 0xb98540, metalness: 1, roughness: 0.38, envMapIntensity: 1.1 }), 'hoof'), sk = misty(new THREE.MeshStandardMaterial({ color: 0xe9d9bd, roughness: 1 }), 'shin'), toe = new THREE.LatheGeometry([[0, 0], [0.0070, 0], [0.0078, 0.0016], [0.0066, 0.0085], [0.0052, 0.0130], [0, 0.0140]].map((p) => new THREE.Vector2(...p)), 20), shin = new THREE.CapsuleGeometry(0.0072, 0.030, 5, 14); shin.translate(0, -0.016, 0); toe.scale(0.82, 1, 1.35);
-    this.legs = [-1, 1].map((s) => { const G = new THREE.Group(); G.position.set(s * 0.034, -0.096, 0.012); const a = new THREE.Mesh(shin, sk); G.add(a); for (const t of [-1, 1]) { const o = new THREE.Mesh(toe, br); o.position.set(t * 0.0058, -0.052, 0.004); o.rotation.y = -t * 0.16; G.add(o); } G.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.raycast = () => {}; } }); B.add(G); return G; });
-  }
-
   // ---------------------------------------------------------------- where it is
   place(p, yaw) { this.root.position.copy(p); this.p0.copy(p); this.vel.set(0, 0, 0); this.heading = this.turnTo = yaw; this.v = this.spin = 0; this.path = null; this.fy = p.y; this.root.rotation.y = yaw; }
   walk(pts, { speed = 0.6, yaw = null, clear = null } = {}) { return new Promise((res) => { this._res?.(); this.path = pts.map((p) => p.clone()); this.speed = speed; this.endYaw = yaw; this.clear = clear; this._res = res; }); }
@@ -110,6 +112,10 @@ export class Seraph {
       vn.set(-s, 0, c); vy.set(Math.cos(an) * c, Math.sin(an), Math.cos(an) * s).addScaledVector(vn, h.lean * h.side).normalize(); vz.copy(vn).multiplyScalar(h.side); vx.crossVectors(vy, vz).normalize(); vz.crossVectors(vx, vy); vp.set(px, y, pz).addScaledVector(vn, h.z);
       for (const v of [vx, vy, vz, vp]) v.applyQuaternion(base); vp.add(sh); if (side < 0) { vy.x *= -1; vz.x *= -1; vp.x *= -1; vx.crossVectors(vy, vz); }
       m.makeBasis(vx.multiplyScalar(h.wid), vy.multiplyScalar(h.len), vz.multiplyScalar(h.len)); m.setPosition(vp); this.wings.setMatrixAt(off + i, m);
+      const E = h.eyes; if (E) for (const [j, y0, size, face] of E) {                  // vx, vy, vz still carry the feather's size
+        vp.set(0, y0, -0.13 * y0 * y0).applyMatrix4(m); const wx = v3.copy(vx).normalize(), wz = v4.copy(vz).normalize(), wy = v5.crossVectors(wz, wx); wz.addScaledVector(wy, 0.26 * y0).normalize(); if (face < 0) { wx.negate(); wz.negate(); } wy.crossVectors(wz, wx).normalize(); vp.addScaledVector(wz, 0.0085);
+        eM.makeBasis(wx.multiplyScalar(size), wy.multiplyScalar(size), wz.multiplyScalar(size)); eM.setPosition(vp); this.spots.setMatrixAt(w * SPOTS.length + j, eM);
+      }
     }
   }
 
@@ -130,15 +136,15 @@ export class Seraph {
     // ---- its face
     this.next -= dt; if (this.next < 0) { this.blink = 0.13; this.next = Math.random() < 0.2 ? 0.26 : 1.8 + Math.random() * 4; } this.blink = Math.max(0, this.blink - dt); { const joy = this.happy > 0 || this.pleased > 0.55 || this.munch > 0, eat = this.meal && this.bring > 0.5 && !this.munch; for (const e of this.dots) { e.a.visible = !joy; e.b.visible = joy; e.a.scale.set(1 + (this.wide || eat ? 0.16 : 0), this.blink ? 0.14 : 1 + (this.wide || eat ? 0.20 : 0), 1); } const o = this.mou, sp = this.talk ? 0.35 + 0.65 * Math.abs(Math.sin(t * 11) * Math.sin(t * 4.3 + 1)) : 0, op = eat ? 1.25 : this.munch ? 0.45 + 0.35 * Math.sin(t * 15) : this.wide ? 0.55 : sp; o.o.visible = op > 0.2; o.smile.visible = !o.o.visible; o.o.scale.set(0.75 + 0.3 * op, op, 1); this.pink.opacity = 0.42 + 0.35 * Math.max(this.hide, this.pleased); }
     U.uTime.value = t; U.uGlow.value = this.glow * 0.62; U.uMood.value = damp(U.uMood.value, this.happy > 0 || this.pleased > 0.6 ? 1 : 0, 12, dt); U.uWide.value = damp(U.uWide.value, this.wide > 0 || (this.meal && !this.munch) ? 1 : 0, 9, dt);
-    // ---- six wings: over the face, to fly with, over the feet
+    // ---- six wings: over the face, to fly with, folded underneath
     { const H = this.hide, G = this.glory, T = this.thin, air = Math.sin(this.flap - 0.9), sl = Math.sin(t * 0.9), P = this.pleased; for (const s of [1, -1]) { const i = s > 0 ? 0 : 1, br = 0.03 * Math.sin(t * 1.3 + i);
       const h = S(H, 0, 1); this._wing(i, s, v1.set(lerp(0.076, 0.118, h), lerp(0.050, 0.006, h), lerp(-0.034, 0.030, h)), lerp(lerp(-0.42, -0.16, G), 1.50, h) - 0.4 * T * (1 - h), lerp(lerp(0.52 + br + 0.05 * beat, 0.86 + 0.08 * beat, G), -0.04 + 0.05 * br, h), lerp(lerp(0.36, 0, G) + 0.25 * T, 0.30, h), lerp(-0.6 * T, 8.2, h), (0.10 * air) * (1 - h));
       this._wing(2 + i, s, v1.set(0.088, 0.004, -0.040), -0.30 - 0.7 * T, 0.08 + (0.40 + 0.10 * P) * beat * (1 - 0.35 * T), lerp(0.10, 0, G) + 0.10 * Math.max(0, beat) + 0.25 * T, 0.5, -0.32 * air * (1 - 0.3 * T));
-      this._wing(4 + i, s, v1.set(lerp(0.086, 0.078, G), -0.038, lerp(0.006, -0.026, G)), lerp(0.92, -0.10, G), lerp(-0.42 + br, -0.62 + 0.06 * beat, G) + 0.10 * sl * (1 - G), lerp(0.42, 0, G), lerp(5.2, 0, G), 0.05 * air); } this.wings.instanceMatrix.needsUpdate = true; }
+      this._wing(4 + i, s, v1.set(0.080, -0.036, -0.022), lerp(-0.16, -0.10, G) - 0.55 * T, lerp(-0.40 + br, -0.62, G) + (0.10 + 0.06 * P) * Math.sin(this.flap - 0.5) + 0.04 * sl, lerp(0.16, 0, G) + 0.25 * T, lerp(0.9, 0, G), -0.12 * air); } this.wings.instanceMatrix.needsUpdate = this.spots.instanceMatrix.needsUpdate = true; }
     // ---- wheels: they lie open round its face, and stand up and roll when it goes anywhere
     { const W = 1 + 6 * this.whirl + 2.5 * this.glory, go = Math.max(this.thin, S(this.v, 0.08, 0.4)); this.rings.forEach((r, i) => { r.a += dt * r.w * (1 + 2.2 * this.whirl); const roll = this.v / r.r * go; r.s += dt * ((0.16 + 0.07 * i) * (i % 2 ? -1 : 1) * W * (1 - go) - roll); const tl = (0.66 - 0.10 * i) * (1 - 0.35 * u * (this.meal ? 1 : 0)) + 0.10 * Math.sin(t * 0.31 + i * 2), n = v1.set(Math.sin(tl) * Math.cos(r.a), Math.sin(tl) * Math.sin(r.a), Math.cos(tl)); v2.set(1, [0.10, -0.13, 0.05][i] * (1 - 0.5 * this.thin), [0.22, -0.10, -0.24][i] * (1 - 0.75 * this.thin)).normalize(); n.lerp(v2, S(go, 0, 1)).normalize(); r.n ||= n.clone(); r.n.lerp(n, 1 - Math.exp(-5 * dt)).normalize(); r.q.setFromUnitVectors(Y, r.n); r.G.quaternion.copy(r.q).multiply(q1.setFromAxisAngle(Y, r.s)); }); }
-    // ---- what dangles and what shines
-    for (let i = 0; i < 2; i++) { const to = -this.v * 0.9 + 0.10 * Math.sin(t * 1.7 + i * 2.2) + (this.pleased > 0.3 ? 0.5 * Math.sin(t * 9 + i * Math.PI) : 0); this.legv[i] += (60 * (to - this.leg[i]) - 5 * this.legv[i]) * dt; this.leg[i] += this.legv[i] * dt; this.legs[i].rotation.x = -this.leg[i]; } { const h = this.halo; h.position.set(0, 0.166 + 0.006 * Math.sin(t * 1.7) + 0.014 * this.fluff, -0.012); h.rotation.set(0.16 + 0.05 * Math.sin(t * 0.9) + this.gaze.pitch * 0.3, t * 0.4, 0.05 * Math.sin(t * 0.7)); h.material.emissiveIntensity = 0.5 + 1.4 * this.glow; } this.aura.material.opacity = clamp(this.glow * 0.62, 0, 0.8); this.aura.scale.setScalar(1.45 + 0.5 * this.glow + 0.03 * Math.sin(t * 2.3));
+    // ---- what shines
+    { const h = this.halo; h.position.set(0, 0.166 + 0.006 * Math.sin(t * 1.7) + 0.014 * this.fluff, -0.012); h.rotation.set(0.16 + 0.05 * Math.sin(t * 0.9) + this.gaze.pitch * 0.3, t * 0.4, 0.05 * Math.sin(t * 0.7)); h.material.emissiveIntensity = 0.5 + 1.4 * this.glow; } this.aura.material.opacity = clamp(this.glow * 0.62, 0, 0.8); this.aura.scale.setScalar(1.45 + 0.5 * this.glow + 0.03 * Math.sin(t * 2.3));
     if (this.meal) { const m = this.meal; m.k = damp(m.k, this.bring || 0, 6, dt); if (m.on) m.up = Math.min(1, m.up + dt / 1.3); if (m.obj?.parent && m.on) { const f = this.food(); m.obj.position.copy(f.pos); m.obj.quaternion.copy(f.quat); } }
   }
 
@@ -154,7 +160,7 @@ export class Seraph {
   helmet() { return this.at(0, this.body.position.y - 0.005, 0.06); }
   dispose() { this.root.removeFromParent(); this.root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.tex?.forEach((t) => t.dispose?.()); }
 }
-const M_ = new M4(), vx = new V3(), vy = new V3(), vz = new V3(), vp = new V3(), vn = new V3(), v1 = new V3(), v2 = new V3(), q1 = new Q4(), q2 = new Q4();
+const M_ = new M4(), vx = new V3(), vy = new V3(), vz = new V3(), vp = new V3(), vn = new V3(), v1 = new V3(), v2 = new V3(), v3 = new V3(), v4 = new V3(), v5 = new V3(), eM = new M4(), q1 = new Q4(), q2 = new Q4();
 
 /** a thin ring of warm gold that stays up by itself */
 export function halo(r = 0.047) { const m = new THREE.MeshStandardMaterial({ color: 0xe0b055, metalness: 1, roughness: 0.32, emissive: 0xffb545, emissiveIntensity: 0.6, envMapIntensity: 1.3 }), g = new THREE.TorusGeometry(r, r * 0.052, 14, 72); g.rotateX(Math.PI / 2); g.scale(1, 0.8, 1); const o = new THREE.Mesh(g, m); o.castShadow = true; o.raycast = () => {}; return o; }
