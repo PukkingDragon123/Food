@@ -9,6 +9,8 @@ export class Outbox {
   auto(k: string): Auto { return { ...AUTO, ...(this.memory(k).auto || {}) }; }
   setAuto(a: Partial<Auto> & { projectId: string }) { this.d.projects.get(a.projectId); const { projectId, ...p } = a, v = { ...this.auto(projectId), ...p }; if (p.time !== undefined) timeOf(v.time); v.to = v.to.filter((s) => sites([], '').some((x) => x.id === s)); if (v.on && !v.to.length) throw new Error('Choose at least one place first.'); this.note(projectId, { auto: v }); this.d.emit('outbox', { projectId }); return v; }
 
+  /** Where films of this project go: the places chosen last, as far as they are still linked, or else all that are. */
+  goes(k: string): string[] { const live = sites(this.d.poster.ways(), k).filter((s) => s.way && !s.way.bad).map((s) => s.id as string), m = this.memory(k), was = [...(m.auto?.to?.length ? m.auto.to : m.to || [])].filter((s) => live.includes(s)); return was.length ? was : live; }
   /** Days that are still free, seen from now. A day with a film of this project on it is taken. */
   slots(projectId: string, time: string, n: number, gap: Rhythm_ = 'day') {
     const [h, i] = timeOf(time), t = this.now(), w = wall(t, this.zone), used = new Set(this.d.desk.posts().filter((p) => p.batch && p.projectId === projectId && p.state !== 'draft' && p.day).map((p) => p.day)), step = GAPS.find((g) => g.id === gap)?.days || 1, out: { day: string; time: string }[] = [];

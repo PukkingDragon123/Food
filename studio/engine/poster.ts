@@ -26,6 +26,8 @@ export class Poster {
   ways(): Way[] { return this.d.db.kv<Way[]>('ways', []).map((w) => ({ ...w, bad: w.bad || (this.keys.has(this.keyOf(w)) ? '' : 'Its key is not on this computer. Connect it again.') })); } private keep(l: Way[]) { this.d.db.setKv('ways', l); this.d.emit('ways', {}); }
   private touch(k: string, a: Partial<Way>) { const l = this.d.db.kv<Way[]>('ways', []); if (!l.some((w) => w.id === k)) throw new Error('That place is not connected any more.'); this.keep(l.map((w) => (w.id === k ? { ...w, ...a } : w))); return this.ways().find((w) => w.id === k)!; }
   unlock(keys: Record<string, string>) { for (const [k, v] of Object.entries(keys)) if (k.startsWith('way:')) this.keys.set(k.slice(4), v); }
+  /** Keys that are not for posting, like the one Steam counts with. */
+  other(k: string, v?: string) { if (v) this.keys.set(k, v); return this.keys.get(k) || ''; }
   /** Several channels at Buffer share one key. */
   private keyOf(w: Way) { return (w.data.key as string) || w.id; } private recalls() { return this.d.db.kv<Recall[]>('recalls', []); } private taking(k: string) { return this.recalls().some((r) => r.post === k); }
   pick(kind: string, projectId: string) { return wayFor(this.ways(), kind, projectId); }
