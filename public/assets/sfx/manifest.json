@@ -465,5 +465,27 @@
  ],
  "sea": [
   "sea_0.mp3"
+ ],
+ "rope": [
+  "rope_0.mp3",
+  "rope_1.mp3",
+  "rope_2.mp3",
+  "rope_3.mp3",
+  "rope_4.mp3",
+  "rope_5.mp3"
+ ],
+ "stone": [
+  "stone_0.mp3",
+  "stone_1.mp3",
+  "stone_2.mp3",
+  "stone_3.mp3",
+  "stone_4.mp3"
+ ],
+ "boom": [
+  "boom_0.mp3",
+  "boom_1.mp3",
+  "boom_2.mp3",
+  "boom_3.mp3",
+  "boom_4.mp3"
  ]
 }
