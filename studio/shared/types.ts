@@ -19,7 +19,7 @@ export interface Profile {
 }
 export interface Conv {
   id: string; projectId: string; role: Role; title: string; sdk: string | null; model: string; effort: Effort | 'auto'; mode: Mode | ''; status: ConvStatus; draft: string;
-  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean; account: string; lastAccount: string; wakeAt: number; handover: string;
+  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean; account: string; lastAccount: string; wakeAt: number; handover: string; /** Goes on by itself until its list is done. */ solo: boolean;
 }
 export type ConvStatus = 'idle' | 'starting' | 'running' | 'waiting' | 'paused' | 'error';
 export interface Tokens { input: number; output: number; read: number; write: number }
@@ -64,5 +64,5 @@ export interface Estimate { model: string; tier: Tier; effort: Effort; low: numb
 export interface Settings {
   hands?: Partial<import('./hands').HandsPrefs>;
   setup: boolean; account: string; limits: Limits; credit: { amount: number; resetDay: number; setAt: number; baseline: number; label: string; account: string };
-  background: boolean; sounds: number; reduced: boolean; /** Helpers with nothing to do run about the flat. Costs nothing: Claude is not asked. */ roam: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[]; light: 'auto' | 'day' | 'night'; proof: boolean; room: string[]; opening: 'stay' | 'brief' | 'off';  made?: import('./made').Made[]; icon?: import('./appicon').IconLook; openProjects: boolean; /** How many games the queues may work on side by side. */ atOnce: number; handin: import('./submit').HandIn; tour: import('./tour').TourState;
+  background: boolean; sounds: number; reduced: boolean; /** Helpers with nothing to do run about the flat. Costs nothing: Claude is not asked. */ roam: boolean; quality: 'auto' | 'low' | 'high' | 'off'; scale: number; wear: Record<string, string>; learn: 'local' | 'off'; idleMinutes: number; router: 'thrifty' | 'balanced' | 'finest' | 'full'; bypassUnlocked: boolean; web: 'open' | 'ask' | 'off'; notify: boolean; utility: string; roots: string[]; light: 'auto' | 'day' | 'night'; proof: boolean; room: string[]; opening: 'stay' | 'brief' | 'off';  made?: import('./made').Made[]; icon?: import('./appicon').IconLook; openProjects: boolean; /** How many games the queues may work on side by side. */ atOnce: number; handin: import('./submit').HandIn; tour: import('./tour').TourState;
 }

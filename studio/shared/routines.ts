@@ -1,6 +1,6 @@
 import type { Tier } from './types'; import type { Rhythm } from './when';
 /** Repeated tasks: what they may do, what they may cost, and the ready-made ones. */
-export interface May { files: boolean; web: boolean }
+export interface May { files: boolean; web: boolean; /** Commands and other connected tools, each checked by Claude Code's automatic mode. */ run?: boolean }
 export type Result = 'board' | 'report' | 'post';
 /** One suggestion that waits for a click: nothing in the inbox is touched before that. */
 export interface Move { act: 'merge' | 'later' | 'drop'; ids: string[]; title: string; body: string; why: string; was?: string[]; done?: boolean }

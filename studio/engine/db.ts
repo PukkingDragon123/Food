@@ -69,10 +69,12 @@ create index submits_c on submits(convId, at); create index submits_t on submits
 `, /* stacks of films; what a film is made of, so that no two are the same */ `
 create table stacks(id text primary key, projectId text, doc text, created integer); create index stacks_p on stacks(projectId, created);
 alter table videos add column print text;
+`, /* going back to an earlier message; work that goes on by itself */ `
+alter table convs add column tip text default ''; alter table convs add column solo integer default 0;
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);
-const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled', 'awake']);
+const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled', 'awake', 'solo']);
 export const id = () => randomUUID();
 export const now = () => Date.now();
 export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

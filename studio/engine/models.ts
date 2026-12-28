@@ -41,7 +41,7 @@ const EASY: [RegExp, number, string][] = [
   [/\b(rename|typo|format|translate|summari[sz]e|tl;?dr|classify|label|sort|tag|comment out|bump version|changelog|one[- ]liner)\b/i, 2, 'routine work'],
   [/^\s*(yes|no|ok(ay)?|thanks?|go ahead|continue|do it|sounds good|next)\b.{0,40}$/i, 1.2, 'short reply'], [/(แปล|สรุป|เปลี่ยนชื่อ|คืออะไร)/, 1.6, 'routine work'],
 ];
-export interface RouteIn { text: string; role: Role; images: number; ctx: number; current: string; pick: string; effort: Effort | 'auto'; policy: 'thrifty' | 'balanced' | 'finest'; failures: number; tier?: Tier | 'auto'; models?: string[] }
+export interface RouteIn { text: string; role: Role; images: number; ctx: number; current: string; pick: string; effort: Effort | 'auto'; policy: 'thrifty' | 'balanced' | 'finest' | 'full'; failures: number; tier?: Tier | 'auto'; models?: string[] }
 
 /** Chooses the cook for the dish: no request is spent on choosing. Caches belong to one model, so a warm long conversation stays where it is unless the work truly outgrows it. */
 export function route(r: RouteIn): Omit<Estimate, 'low' | 'high'> {
@@ -54,10 +54,12 @@ export function route(r: RouteIn): Omit<Estimate, 'low' | 'high'> {
   let tier: Tier = r.tier && r.tier !== 'auto' ? r.tier : s < 0.9 ? 'light' : s < (r.policy === 'thrifty' ? 3.6 : 2.1) ? 'standard' : 'strong'; if (r.tier && r.tier !== 'auto') reasons.unshift('set on the task');
   if (r.role === 'dev' && tier === 'light' && !r.tier && r.ctx > 0) tier = 'standard';                              // mid-build, a small answer still needs to know the building
   let effort: Effort = s < 0.9 ? 'low' : s < (r.policy === 'thrifty' ? 4.6 : 3.2) ? 'medium' : s < 7 ? 'high' : 'xhigh', model = TIER[tier], switching: string | undefined;
+  // the way the Claude app works: the strong model answers everything, and only the thinking is measured
+  const whole = r.policy === 'full' && !(r.tier && r.tier !== 'auto'); if (whole) { tier = 'strong'; model = TIER.strong; effort = s < -0.2 ? 'low' : s < 2.1 ? 'medium' : s < 7 ? 'high' : 'xhigh'; }
   if (r.pick && r.pick !== 'auto') { model = r.pick; tier = tierOf(model); reasons.unshift('your choice'); }
   else if (r.current && r.current !== model && r.ctx > 25000) {
     const rank = { light: 0, standard: 1, strong: 2, finest: 3 }, up = rank[tier] > rank[tierOf(r.current)], move = (r.ctx * priceOf(model).in * 1.25) / 1e6;
-    if (up && (s >= 4.4 || r.failures > 1)) switching = `Moving ${fmt(r.ctx)} tokens to ${label(model)} re-reads them once, about $${move.toFixed(2)}`;
+    if (up && (s >= 4.4 || r.failures > 1 || (whole && r.ctx < 150000))) switching = `Moving ${fmt(r.ctx)} tokens to ${label(model)} re-reads them once, about $${move.toFixed(2)}`;
     else { reasons.push(`staying on ${label(r.current)} keeps ${fmt(r.ctx)} tokens cached`); if (up) effort = 'high'; model = r.current; tier = tierOf(model); }
   }
   if (r.models?.length && !r.models.some((m) => m.startsWith(model))) { const alt = r.models.find((m) => tierOf(m) === tier) || r.models[0]; if (alt) { reasons.push(`${label(model)} is not offered to this key`); model = alt; tier = tierOf(alt); } }
