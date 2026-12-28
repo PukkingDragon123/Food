@@ -60,6 +60,8 @@ const Toasts = () => { const l = use((s) => s.toasts); return <div className="to
 /** A room that breaks says so and can be opened again; the rest of the studio goes on. */
 class Safe extends Component<{ children: ReactNode; k: string }, { e: Error | null; k: string }> { state = { e: null as Error | null, k: this.props.k }; static getDerivedStateFromError(e: Error) { return { e }; } static getDerivedStateFromProps(p: any, s: any) { return p.k !== s.k ? { e: null, k: p.k } : null; } render() { return this.state.e ? <div className="room"><div className="blank"><Pose n="oops" /><h2>Something fell over in this room</h2><p>{this.state.e.message}</p><Tag icon="refresh" onClick={() => this.setState({ e: null })}>Set it up again</Tag></div></div> : this.props.children; } }
 
+/** A picture from the web that does not come (no connection, taken down) is never an empty hole. */
+addEventListener('error', (e) => { const i = e.target as HTMLImageElement; if (!(i instanceof HTMLImageElement) || !/\/far\?/.test(i.src) || i.dataset.gone) return; i.dataset.gone = '1'; i.src = `/assets/icons/${/ytimg/.test(decodeURIComponent(i.src)) ? 'film' : 'refs'}.webp`; }, true);
 /** Keeps the ink on the screen until there is something behind it. */
 async function reveal(ok: boolean) { const p = S.projects.filter((x) => !x.archived).length; if (ok) say(!S.settings.setup ? 'Nice to meet you' : p ? `Laying out ${p === 1 ? 'your game' : `your ${p} games`}` : 'Laying out the flat', .7); await finish(ok && S.settings.setup && S.room === 'shop' ? laid : Promise.resolve(), ok ? 2400 : 0); }
 function App() {

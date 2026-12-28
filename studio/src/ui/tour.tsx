@@ -4,7 +4,7 @@ import { Ink, Plate, Quiet, Round, Tag, Tray, cx, pic, plural } from './kit'; im
 
 const RUN = ['starting', 'running', 'waiting', 'paused'], mine = () => ({ ...TOUR0, ...S.settings.tour }), still = () => document.documentElement.classList.contains('still');
 /** Only a flat that is drawn live can be turned and walked in. */
-const alive = () => S.settings.quality !== 'off' && !stage().dead, stepsOf = (id: string) => (lesson(id)?.steps || []).filter((x) => !x.live || alive());
+const alive = () => S.settings.quality !== 'off' && !stage().dead && !(stage().soft && S.settings.quality === 'auto'), stepsOf = (id: string) => (lesson(id)?.steps || []).filter((x) => !x.live || alive());
 export function startLesson(id: string, n = 0) { const l = lesson(id); if (!l) return; set({ dialog: null, palette: false, tour: { id, n: Math.min(n, stepsOf(id).length - 1) } }); setSettings({ tour: { ...mine(), asked: true, at: `${id}.${n}` } }); }
 export const openBook = () => set({ dialog: { kind: 'tour' } });
 /** Lays it aside. It opens again at the same step. */
