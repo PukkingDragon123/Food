@@ -63,6 +63,12 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - Build: soldier `build_soldier.py`, `build_soldier2.py` (face from Blender's CC0 human base mesh, skull, bandages, helmet, scarf, cape), `build_soldier3.py -- uniform` and `-- gear` (paint, ~100 s each), `-- join`; dog `thin_bones.mjs`, `make_bones.py`, `build_dog.py`; then `unrotate.mjs` + `pack_glb.mjs`. Road: `make_doorstep.py`.
 - After serving you stand at `back.at` in visits.js: keep it off the guest's way to the door.
 
+### Claude and the little ones (fifth customer: one order of five to eight dishes)
+- He is the real one from Crumbcraft Studio: branch `claude/confident-pascal-62fa5k`, `studio/src/three/{clawd,brood,craft,bamboo}.ts` (another session works there: read only). `tools/pack_claude.mjs` packs the models, `tools/make_claude_print.py` the shirt print and cloth.
+- `src/story/plush.js` = what he looks like (fur in shells, shirt, hat, glasses, eyes of 3x3 squares, `EYES`, `KIDS`), `src/story/clawd.js` = how he moves (springs, jumps, planted feet, `face(mood, s)`), `src/story/claude.js` = the visit. Cloth materials from `craft()` are shared and already `misty`: never patch them twice.
+- One dish for each little one and the last for himself; ticks live in `guests.claude.done`, so the list may be cooked in any order over many days. The order comes from under his hat (`put`). Visits with several eaters use the hooks `_eater _close _table _tick _more _card` in visits.js.
+- Behind the door: `build_claude.py` (terminals), `make_claude_screens.py`, `build_screens.py`, `make_screens.py`. Test `?play=claude`.
+
 ## The Messy Room (furniture shop inside a cardboard box)
 - **What**: the box marked "misc." beside the bed opens; inside is an attic crammed with 214 pieces of the furniture catalogue. `src/messy/box.js` (flaps, see-through pane drawn with a second camera, climbing in without a cut), `room.js` (room, light, tags, gnome, taking and buying), `book.js` (the wallpaper and floor catalogue on the stool; pages bend), `lines.js`.
 - **Buying** goes through `Layout.give` / `profile.data.papers`, so everything bought is waiting in the plan. The gnome only moves while nobody looks. `?play=messy` starts inside.

@@ -2,11 +2,12 @@ import { Visits } from './visits.js';
 import { Nagi } from './nagi.js';
 import { Iwao } from './iwao.js';
 import { Rowan } from './rowan.js';
+import { Claude } from './claude.js';
 
 /** Everybody who may come to the door. The room is small and so is the table: they come one at a time, whoever was here longest ago first. */
 export class Guests {
   constructor(game) {
-    this.game = game; this.list = [new Visits(game), new Nagi(game), new Iwao(game), new Rowan(game)]; this.by = { knight: this.list[0], octopus: this.list[1], giant: this.list[2], soldier: this.list[3] }; const door = game.apartment.nodes.Entrance_Door;
+    this.game = game; this.list = [new Visits(game), new Nagi(game), new Iwao(game), new Rowan(game), new Claude(game)]; this.by = { knight: this.list[0], octopus: this.list[1], giant: this.list[2], soldier: this.list[3], claude: this.list[4] }; const door = game.apartment.nodes.Entrance_Door;
     if (door) this.off = game.input.register(door, { cursor: 'hover', label: 'answer the door', jp: 'どちらさま？', enabled: () => game.walker.on && !game.walker.still && !!this.knocking, onClick: () => this.knocking?.open() });
   }
   get knocking() { return this.list.find((v) => v.state === 'knocking'); }

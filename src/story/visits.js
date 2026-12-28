@@ -56,6 +56,8 @@ export class Visits {
   }
   get wish() { return this.L.wishes[this.me.n % this.L.wishes.length]; }
   get waiting() { return this.state === 'waiting'; }
+  /** is this what he came for */
+  wants(id) { return this.wish.want === id; }
   _cooked() { return Object.values(this.game.profile.data.dishes || {}).reduce((a, b) => a + b, 0); }
   /** the landlord eats first. After that they come back whenever you have been cooking, one at a time (story/guests.js) */
   get due() { return this.state === 'away' && (this.soon || !!this.game.visits?.turn(this)); }
@@ -113,12 +115,15 @@ export class Visits {
   async _world() {
     if (this.world) return this.world; const { game } = this, tex = await new THREE.TextureLoader().loadAsync(`/assets/doorstep/${this.L.place || 'moor'}.webp`); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const m = this.world = new GroundedSkybox(tex, 1.72, 9.5, 96); m.position.copy(B(0.64, -1.0, -0.125 + 1.72)); m.name = 'Prop_Moor'; m.userData.cloth = true; m.raycast = () => {}; m.renderOrder = -5; m.material.side = THREE.FrontSide; m.material.fog = false; m.material.color.setScalar(1.25);
     m.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n varying vec3 vAt;').replace('#include <project_vertex>', '#include <project_vertex>\n vAt = (modelMatrix * vec4(transformed, 1.)).xyz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vAt;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        { if (vAt.z < .02) discard; if (cameraPosition.z < .02) { float k = (.02 - cameraPosition.z) / (vAt.z - cameraPosition.z); vec3 q = mix(cameraPosition, vAt, k); if (q.x < .10 || q.x > 1.20 || q.y > 2.2 || q.y < -.3) discard; } }`); };
+        { if (vAt.z < -.012) discard; if (cameraPosition.z < .02) { float k = (.02 - cameraPosition.z) / (vAt.z - cameraPosition.z); vec3 q = mix(cameraPosition, vAt, k); if (q.x < .10 || q.x > 1.20 || q.y > 2.2 || q.y < -.3) discard; } }`); };
     // he stands on it
     const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(12,10,8,.78)'); g.addColorStop(0.45, 'rgba(12,10,8,.42)'); g.addColorStop(1, 'rgba(12,10,8,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const sh = this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.95), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.name = 'Prop_Shade'; sh.userData.cloth = true; sh.raycast = () => {}; m.visible = sh.visible = false; m.userData.keep = sh.userData.keep = true; game.apartment.scene.add(m, sh); this._outside?.(m); return m;
   }
   /** you give way: your feet take you there while you keep looking at him */
   async _step(x, y, dur) { const w = this.game.walker, a = w.pos.clone(), b = w.stand(x, y), n = Math.round(a.distanceTo(b) / 0.5); for (let i = 0; i < n; i++) setTimeout(() => this.game.audio.play('footsteps', { vol: 0.12, rate: 1 + Math.random() * 0.1, dur: 0.32 }), (i + 0.4) / n * dur * 1000); await tween(dur, (q) => { if (w.still) w.pos.lerpVectors(a, b, q); }, ease.inOut); }
+  /** where you stand while he comes in, and how you get out of the way after that */
+  _room() { return this._step(2.02, 0.60, 2.4); }
+  _aside() {}
   /** your sneakers lie where his boots go. They go elsewhere */
   _shove() {
     const { game } = this; if (game._shoved) return; game._shoved = true; const N = game.apartment.nodes; for (const [i, [x, y, a, t]] of [[0.60, 0.835, 1.42, 0], [1.00, 0.825, -1.25, 0.42]].entries()) {
@@ -140,6 +145,7 @@ export class Visits {
     const a = k.root.position.clone(); await Promise.all([tween(1.5, (q) => { k.root.position.lerpVectors(a, STEP, q); }, ease.inOut), wait(0.85).then(() => door.set(door.max))]); await wait(0.5); k.bowTo = 0.75; await wait(1.1);
     if (!me.n) await this.tell([WHO, 'I followed the smell for three days.'], [WHO, 'Sir Osric. The helmet does not come off. We tried.']); else await this.tell([WHO, ['I was hungry, and I thought of you.', 'My horse says hello.', 'It still does not come off.'][(me.n - 1) % 3]]); k.bowTo = 0;
   }
+  _in(k) { return k.walk([B(0.62, -0.45, -0.12), IN], { speed: 0.55, yaw: Math.PI / 2 - 0.2 }); }
   async _shoes() { const { k } = this, WHO = this.L.who; await this.tell([LORD, 'Shoes.', -0.5]); const boots = () => k.root.localToWorld(new V3(0, 0.05, 0.25)); this.watch = boots; this.gaze = boots; await wait(1.7); this.gaze = null; this.watch = () => k.helmet(); k.shake = 0.9; await this.tell([WHO, 'They do not come off either.', 0.2]); await this.tell([LORD, 'Then walk quietly.', -0.4]); this.scold = true; }
   /** closer, on his knees, as one does */
   async _closer() { const { k } = this, { audio } = this.game; for (let i = 0; i < 3; i++) { const x = k.root.position.x; audio.play('cloth', { vol: 0.3 * this.near(k.root.position)[0], rate: 0.7 }); k.jolt = 0.6; await tween(0.36, (q) => { k.root.position.x = x - this.L.near / 3 * q; }, ease.out); audio.play('armor', { vol: 0.22 * this.near(k.root.position)[0], rate: 1 }); await wait(0.16); } }
@@ -150,14 +156,14 @@ export class Visits {
     const { game, k, me } = this, { walker, apartment: apt, audio } = game, door = apt.hinges.Entrance_Door; this.state = 'coming'; walker.pause(true); game.input.hideCursor(true); game.overlay.clearHints?.(); const cam = game.engine.camera;
     await this._hello(door);
     // in, and as far as the step; you make room, and so do your sneakers
-    this._step(2.02, 0.60, 2.4); wait(2.25).then(() => this._shove()); await k.walk([B(0.62, -0.45, -0.12), IN], { speed: 0.55, yaw: Math.PI / 2 - 0.2 }); await k.turn(Math.PI / 2 - 0.1); if (!me.n) await this._shoes();
+    this._room(); wait(2.25).then(() => this._shove()); await this._in(k); await k.turn(Math.PI / 2 - 0.1); if (!me.n) await this._shoes(); await this._aside();
     this.gaze = () => k.path ? k.root.localToWorld(new V3(0, 1.25, 2)) : cam.position; const way = walker.route([IN.x, -IN.z], [SEAT.x, -SEAT.z]); if (!way) { this.gaze = this.watch = null; game.input.hideCursor(false); walker.pause(false); return this._instead(); }
-    this.steps = 0; this.can = game.layout?.items.get('can')?.root; this.watch = () => k.root.localToWorld(new V3(0, 1.02, 0)); await this._step(3.62, 1.02, 2.6); wait(3.4).then(() => door.set(0)); this.free = () => { if (!this.free) return; this.free = null; this.watch = null; game.input.hideCursor(false); walker.pause(false); game.input.lock(); };
-    if (me.n) wait(5.0).then(() => this.free?.()); else wait(6.2).then(async () => { if (!this.free) return; await this._step(4.74, 2.44, 2.6); });
+    this.steps = 0; this.can = game.layout?.items.get('can')?.root; this.watch = () => k.root.localToWorld(new V3(0, this.L.mid || 1.02, 0)); await this._step(3.62, 1.02, 2.6); wait(3.4).then(() => door.set(0)); this.free = () => { if (!this.free) return; this.free = null; this.watch = null; game.input.hideCursor(false); walker.pause(false); game.input.lock(); };
+    if (me.n) wait(5.0).then(() => this.free?.()); else wait(5.0).then(async () => { for (let i = 0; i < 40 && this.free && k.path && k.root.position.x < 4.95; i++) await wait(0.25); if (!this.free) return; await this._step(4.74, 2.44, 2.6); });
     this.goal = [SEAT.x, -SEAT.z]; await k.walk(this._floor([[IN.x, -IN.z], ...way]).slice(1), { speed: 0.64, yaw: WEST, clear: () => this._clear() });
     this.can = null; await k.turn(WEST); await wait(0.3); this.gaze = () => game.landlord.at(0, 0.9, 0.3); await k.sit(true);
     await this._closer();
-    game.landlord.him.nod = 1; if (!me.n) await this.tell([LORD, this.L.room, 0]); await this.put(); me.here = true; game.profile.store(); this.state = 'waiting'; this.gaze = null; this.say(this.L.who, this.L.wrote[me.n ? 1 : 0]); game.overlay.hint('his order', { anchor: () => NOTE.clone().add(new V3(0, 0.05, 0)), life: 12 }); if (this.free) { await wait(2.2); this.free?.(); }
+    game.landlord.him.nod = 1; if (!me.n) await this.tell([LORD, this.L.room, 0]); await this.put(); me.here = true; game.profile.store(); this.state = 'waiting'; this.gaze = null; this.say(this.L.who, this.L.wrote[me.n ? 1 : 0]); game.overlay.hint(this.L.order || 'his order', { anchor: () => NOTE.clone().add(new V3(0, 0.05, 0)), life: 12 }); if (this.free) { await wait(2.2); this.free?.(); }
   }
   /** no way through (you moved the furniture): he simply is there when you look again */
   async _instead() { const { game } = this; await game.life.veil(true, 0.35); game.apartment.hinges.Entrance_Door.shut(); this._seat(); await this.put(true); this.me.here = true; game.profile.store(); this.state = 'waiting'; await game.life.veil(false, 0.5); }
@@ -169,32 +175,39 @@ export class Visits {
     const { game, k } = this; if (!this.note) {
       const w = 0.108, h = w * 1480 / 1080, g = new THREE.PlaneGeometry(w, h, 18, 24), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w * 2, v = p.getY(i) / h * 2; p.setZ(i, 0.0125 * Math.max(0, Math.abs(v) - 0.62) ** 2 * (v > 0 ? 5.2 : 3.6) + 0.0035 * Math.max(0, Math.abs(u) - 0.7) ** 2 * 6 + 0.0004 * Math.sin(u * 5 + v * 3)); const e = 0.0016 * Math.sin(v * 23) * Math.sin(v * 7 + 1); if (Math.abs(u) > 0.99) p.setX(i, p.getX(i) + e); if (Math.abs(v) > 0.99) p.setY(i, p.getY(i) + 0.0016 * Math.sin(u * 19 + 2)); } g.computeVertexNormals();
       this.cv = Object.assign(document.createElement('canvas'), { width: 1080, height: 1480 }); this.tex = new THREE.CanvasTexture(this.cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8; const n = this.note = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.88, side: THREE.DoubleSide, alphaTest: 0.5 })); n.name = 'Prop_' + this.L.sheet; n.userData.keep = true; n.castShadow = n.receiveShadow = true; game.apartment.scene.add(n);
-      game.input.register(n, { cursor: 'hover', label: 'his order', jp: '注文', enabled: () => n.visible && this.state === 'waiting' && game.walker.on && !game.walker.still, onClick: () => this.read() });
+      game.input.register(n, { cursor: 'hover', label: this.L.order || 'his order', jp: '注文', enabled: () => n.visible && this.state === 'waiting' && game.walker.on && !game.walker.still, onClick: () => this.read() });
     }
     await this.L.draw(this.cv.getContext('2d'), this.wish); this.tex.needsUpdate = true; const n = this.note, flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2 + 0.16)); n.visible = true; if (now) { n.position.copy(NOTE); n.quaternion.copy(flat); return; }
     k.reach(0, () => ({ p: n.position.clone().add(new V3(0.045, 0.016, 0)), fingers: [-0.25, -0.35, 0.9], palm: [-0.2, -0.95, -0.2] }), { speed: 2.6, curl: 0.3 }); n.position.copy(k.root.localToWorld(new V3(0.10, 0.45, k.sitZ + 0.34))); n.quaternion.copy(flat); n.scale.setScalar(0.01); game.audio.play('page_turn', { vol: 0.25, rate: 0.8 }); tween(0.5, (q) => n.scale.setScalar(Math.max(0.01, q))); await wait(0.35); await arc(n, { pos: NOTE.clone(), quat: flat }, { dur: 1.0, height: 0.05, squash: 0 }); game.audio.play('page_turn', { vol: 0.15, rate: 1.2 }); await wait(0.3); k.reach(0, null, { speed: 2.4 });
   }
-  async read() { const { game } = this, w = this.wish; game.walker.pause(true); this.note.visible = false; const yes = await game.overlay.sheet.show('note', { draw: (ctx) => this.L.draw(ctx, w) }); this.note.visible = this.state === 'waiting'; game.walker.pause(false); if (yes) game.life.order?.(w.want); else game.input.lock(); }
+  async read() { const { game } = this, w = this.wish; game.walker.pause(true); game.overlay.clearHints?.(); this.note.visible = false; const yes = await game.overlay.sheet.show('note', { draw: (ctx) => this.L.draw(ctx, w) }); this.note.visible = this.state === 'waiting'; game.walker.pause(false); if (yes) game.life.order?.(w.want); else game.input.lock(); }
   chat() { const { k } = this, n = this._chat = (this._chat ?? -1) + 1; k.nod = 0.7; if (n % 2 === 0) return this.say(this.L.who, this.wish.ask); const { chat, about, who } = this.L, i = (n >> 1) % chat.length, p = this.say(who, chat[i]); if (i === about[0]) wait(2.6).then(() => this.say(LORD, about[1])); return p; }
 
   // ---------------------------------------------------------------- what he came for
   /** You bring it to him. He has no mouth to speak of, only a crack under the faceplate. */
   async serve(s) {
-    const { k, game, me } = this, { engine: eng, rig, audio, apartment: apt, landlord: lord } = game, plate = s.state.plateObj || s.k.p.PlateRinka, life = game.life, w = this.wish, wanted = w.want === s.recipe, bad = verdict(s), tea = game.layout?.items.get('tea')?.root, SIT = B(4.88, 2.28, 1.08), EYES = B(5.62, 1.63, this.L.eye), CLOSE = this.L.close, WHO = this.L.who, sun = eng.scene.userData.shafts, cam = eng.camera, snd = (n, v = 0.4, r = 1, o = {}) => audio.play(n, { vol: v, rate: r, ...o }), piece = new V3();
-    game.input.hideCursor(true); game.overlay.clearHints(); snd('ceramic_clink', 0.4); await life.veil(true, 0.4); if (tea) tea.visible = false; this.note.visible = false; apt.sit = null; if (sun) eng.shafts.set(sun[0], sun[1] * 0.3); s.k.scene.attach(plate); plate.position.copy(PLATE).add(new V3(-0.16, 0.17, -0.10)); this.gaze = () => plate.position; rig.set(SIT, EYES, 50); rig.update(0); const focus = () => eng.focus(cam.position.distanceTo(k.meal?.on ? k.food().pos : k.helmet()), 0.55, 1.0), foc = eng.add(focus); life.veil(false, 0.5); await wait(0.4);
+    const { k, game, me } = this, { engine: eng, rig, audio, apartment: apt, landlord: lord } = game, plate = s.state.plateObj || s.k.p.PlateRinka, life = game.life, w = this.wish, wanted = this.wants(s.recipe), who = this._eater(s.recipe), bad = verdict(s), tea = game.layout?.items.get('tea')?.root, SIT = B(4.88, 2.28, 1.08), EYES = B(5.62, 1.63, this.L.eye), CLOSE = this._close(s.recipe), WHO = this.L.who, sun = eng.scene.userData.shafts, cam = eng.camera, snd = (n, v = 0.4, r = 1, o = {}) => audio.play(n, { vol: v, rate: r, ...o }), piece = new V3();
+    game.input.hideCursor(true); game.overlay.clearHints(); snd('ceramic_clink', 0.4); await life.veil(true, 0.4); if (tea) tea.visible = false; this.note.visible = false; apt.sit = null; if (sun) eng.shafts.set(sun[0], sun[1] * 0.3); s.k.scene.attach(plate); plate.position.copy(PLATE).add(new V3(-0.16, 0.17, -0.10)); this.gaze = () => plate.position; this._table(s); rig.set(SIT, EYES, 50); rig.update(0); const focus = () => eng.focus(cam.position.distanceTo(who.meal?.on ? who.food().pos : k.helmet()), 0.55, 1.0), foc = eng.add(focus); life.veil(false, 0.5); await wait(0.4);
     await arc(plate, { pos: PLATE.clone(), quat: plate.quaternion.clone() }, { dur: 0.8, height: 0.01, squash: 0 }); snd('plate_set', 0.6); game.hands?.drop?.(plate); game.hands?.use?.('off'); k.bowTo = 0.35; await wait(0.7); await this.tell([WHO, wanted ? this.L.right[me.n ? 1 : 0] : this.L.wrong]); k.bowTo = 0.12;
     const crumbs = new Crumbs(apt.scene, (p) => (Math.hypot(p.x - TABLE.x, p.z - TABLE.z) < 0.42 ? TOP + 0.001 : p.x > 5.5 && Math.abs(p.z + 1.62) < 0.25 ? 0.30 : 0.012)), offC = eng.add((dt) => crumbs.update(dt, () => { if (Math.random() < 0.3) snd('crumbs', 0.05, 1.5); }));
     this._tidy = () => { this._tidy = null; if (sun) eng.shafts.set(...sun); offC?.(); foc?.(); crumbs.mesh.removeFromParent(); crumbs.mesh.dispose(); if (tea) tea.visible = true; if (this.coin) this.coin.visible = false; this._ate?.(); };
     const at = new V3(), left = s.state.plated.filter((c) => !c.eaten && c.vol).sort((a, b) => b.holder.getWorldPosition(at).x - a.holder.getWorldPosition(at).x), c = (w.pick && left.find(w.pick)) || left[0];
     if (c) {
-      s.k.lifts?.delete(c.holder); await c.vol.info?.(); c.vol.mesh.geometry.computeBoundingBox(); const bb = c.vol.mesh.geometry.boundingBox.clone(), mid = bb.getCenter(new V3()), rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2; s.k.scene.attach(c.holder); k.take(c.holder, rad); k.bowTo = 1; this.gaze = () => c.holder.getWorldPosition(piece); await wait(1.0); this._lifts(snd); k.lift(); flop(s, left.filter((q) => q !== c), plate); k.bowTo = 0.12; rig.goTo(...CLOSE, { fov: this.L.fov || 47, duration: 1.7 }); await wait(1.3); this.gaze = null; await wait(0.7);
+      s.k.lifts?.delete(c.holder); await c.vol.info?.(); c.vol.mesh.geometry.computeBoundingBox(); const bb = c.vol.mesh.geometry.boundingBox.clone(), mid = bb.getCenter(new V3()), rad = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) / 2; s.k.scene.attach(c.holder); who.take(c.holder, rad); k.bowTo = 1; this.gaze = () => c.holder.getWorldPosition(piece); await wait(1.0); this._lifts(snd); who.lift(); flop(s, left.filter((q) => q !== c), plate); k.bowTo = 0.12; rig.goTo(...CLOSE, { fov: this.L.fov || 47, duration: 1.7 }); await wait(1.3); this.gaze = null; await wait(0.7);
       await this._eat({ s, c, mid, rad, snd, crumbs, w, bad, wanted });
-      k.letGo(); c.holder.removeFromParent(); c.eaten = true; c.vol.dispose(); (c.extra || []).forEach((x) => x.dispose()); k.pleasedTo = 0.25; await wait(0.5);
+      who.letGo(); c.holder.removeFromParent(); c.eaten = true; c.vol.dispose(); (c.extra || []).forEach((x) => x.dispose()); k.pleasedTo = 0.25; await wait(0.5);
     }
-    let extra = 0; if (wanted) { k.nod = 0.7; await this.tell([WHO, w.thanks]); rig.goTo(B(5.02, 2.04, 0.60), B(5.36, 1.755, 0.375), { fov: 38, duration: 1.5 }); foc?.(); eng.focus(0.46, 0.30, 1.1); await this.pay(); extra = w.pay; if (!me.n) { lord.him.curious = 1; await this.tell([LORD, this.L.gift, 0]); lord.him.curious = 0; } else await wait(0.5); rig.goTo(...CLOSE, { fov: (this.L.fov || 47) - 1, duration: 1.3 }); eng.focus(0.95, 0.5, 0.8); await wait(0.8); me.n++; me.here = false; me.seen = this._cooked() + 1; this.state = 'fed'; game.profile.store(); } else { await this.tell([WHO, this.L.other]); this.note.visible = true; }
+    let extra = 0; if (wanted && this._tick(s.recipe)) { await this._more(); this.note.visible = true; } else if (wanted) { k.nod = 0.7; await this.tell([WHO, w.thanks]); rig.goTo(B(5.02, 2.04, 0.60), B(5.36, 1.755, 0.375), { fov: 38, duration: 1.5 }); foc?.(); eng.focus(0.46, 0.30, 1.1); await this.pay(); extra = w.pay; if (!me.n) { lord.him.curious = 1; await this.tell([LORD, this.L.gift, 0]); lord.him.curious = 0; } else await wait(0.5); rig.goTo(...CLOSE, { fov: (this.L.fov || 47) - 1, duration: 1.3 }); eng.focus(0.95, 0.5, 0.8); await wait(0.8); me.n++; me.here = false; me.seen = this._cooked() + 1; this.state = 'fed'; game.profile.store(); } else { await this.tell([WHO, this.L.other]); this.note.visible = true; }
     k.pleasedTo = 0; k.bowTo = 0; foc?.(); game.input.hideCursor(false); game.hands?.use?.(null);
-    return { extra, bad, wanted, back: { at: [4.24, 1.26], look: [5.9, 1.62, 0.62] }, after: async () => { this.gaze = null; this._tidy?.(); if (this.state === 'fed') { await wait(1.2); this.leave(); } } };
+    return { extra, bad, wanted, note: wanted ? this._card() : null, back: { at: [4.24, 1.26], look: [5.9, 1.62, 0.62] }, after: async () => { this.gaze = null; this._tidy?.(); if (this.state === 'fed') { await wait(1.2); this.leave(); } } };
   }
+  /** for those who are more than one: who eats this, seen from where, and are there more things on the list */
+  _eater() { return this.k; }
+  _close() { return this.L.close; }
+  _table() {}
+  _card() { return null; }
+  _tick() { return false; }
+  _more() {}
   _lifts(snd) { snd('armor', 0.16, 1.2); snd('cloth', 0.2, 0.8); }
   async _eat({ s, c, mid, rad, snd, crumbs, w, bad, wanted }) {
     const { k, game } = this, WHO = this.L.who;

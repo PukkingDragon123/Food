@@ -448,7 +448,7 @@ export async function phaseEat(s) {
   eng.focus(d * 1.13, 0.3, 0);
   // eat it yourself, or bring it to the one who asked
   const lord = s.game.landlord, guest = s.game.visits?.waiting, who = lord && await new Promise((res) => {
-    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', ask(guest.L.name, guest.wish.want)], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
+    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', (guest.wants(s.recipe) ? 'take it to ' : 'offer it to ') + guest.L.name], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
     all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
   }), served = who === 'guest' ? await guest.serve(s) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
   if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
@@ -604,6 +604,6 @@ export async function phaseEat(s) {
   prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };
   const stars = bad ? Math.max(1, 3 - bad.count) : 3; if (stars === 3) prof.stat('three_stars'); await prof.store();
   s.audio.play('plate_set', { vol: 0.4 });
-  await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: served ? (bad ? 'He ate it anyway.' : served.wanted ? 'Exactly what he asked for.' : 'He did not ask. He did not mind.') : bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
+  await s.ov.result({ id: s.recipe, name: NAMES[s.recipe], stars, line: served ? (bad ? 'He ate it anyway.' : served.wanted ? served.note || 'Exactly what he asked for.' : 'He did not ask. He did not mind.') : bad ? bad.line[0] : first ? 'First time, and it looks like the picture.' : 'Not bad, roommate. Not bad at all.', gain });
   if (served && s.game.life) { s.game.life.back = served.back || { at: [5.55, 0.98], look: [4.5, 1.62, 0.7] }; s.game.life.after = () => { s.game.apartment.sit = null; return served.after(); }; } else await wait(2.5);
 }

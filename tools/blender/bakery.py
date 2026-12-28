@@ -25,7 +25,7 @@ def oldbone(n, clean=False):                                                    
     return c, n.f(mo, n.f(n.ramp(n.mid, .3, .7), .55, .76), .96), 0., n.bump(n.sum(n.sum(n.mul(cr, -1.2), n.mul(pit, -.5)), n.sum(n.mul(mo, 2.), n.mul(n.mid, .3))), .0011, .7)
 def bake(objs, name, size, setups, work, samples=10, say=print):
     """setups(kind)->(colour, roughness, metal, normal socket or None); each object's materials are called T_<kind>. All of it lands in one set of pictures `name`"""
-    S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.render.bake.margin = 8; res = {t: bpy.data.images.new(f'{name}_{t}', size, size, alpha=False) for t in ('base', 'orm', 'nor')}; [setattr(res[t].colorspace_settings, 'name', 'sRGB' if t == 'base' else 'Non-Color') for t in res]; ms = {s.material for o in objs for s in o.material_slots}; W = []
+    S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.render.bake.margin = min(8, max(3, S.render.bake.margin)) if S.render.bake.margin != 16 else 8; res = {t: bpy.data.images.new(f'{name}_{t}', size, size, alpha=False) for t in ('base', 'orm', 'nor')}; [setattr(res[t].colorspace_settings, 'name', 'sRGB' if t == 'base' else 'Non-Color') for t in res]; ms = {s.material for o in objs for s in o.material_slots}; W = []
     for m in ms:
         c, ro, me, nor = setups(m); n = N(m); out = next(x for x in n.n if x.type == 'OUTPUT_MATERIAL'); em = [n.add('Emission', i={0: x if hasattr(x, 'links') else (*x, 1.)}) for x in (c, n.add('CombineColor', i={0: 1., 1: ro, 2: me}).outputs[0])]; b = n.add('BsdfDiffuse'); nor is not None and n.link(nor, b.inputs['Normal']); W.append((n, out, dict(base=em[0], orm=em[1], nor=b)))
     for o in S.objects: o.select_set(o in objs)
