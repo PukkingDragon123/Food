@@ -37,3 +37,5 @@ export const NOT: { id: string; name: string; why: string; link: string }[] = [
   { id: 'devforum', name: 'Roblox and DevForum', why: 'They have no way in for programs. The studio reminds you and has everything ready.', link: 'https://create.roblox.com/docs/production/promotion' },
 ];
 export const LATE = 2 * 36e5, NOON = '12:00';
+/** The account a post goes through: the one it names, or else the one that serves its game. */
+export const wayOf = (l: Way[] | undefined, p: { channel: string; projectId: string; way?: string }): Way | null => (p.way ? (l || []).find((w) => w.id === p.way && serves(w).includes(p.channel)) || null : wayFor(l, p.channel, p.projectId));

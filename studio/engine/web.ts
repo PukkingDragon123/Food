@@ -3,7 +3,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 export interface Page { url: string; title: string; text: string; links: { text: string; url: string }[]; picture?: string; mime?: string }
 import type { PaintJob, Painted } from '../electron/paint';
 export interface Browser { page(a: { url: string; look?: boolean; scroll?: number }): Promise<Page>; shot(a: { url: string }): Promise<{ path: string; title: string; url: string; w: number; h: number }>; paint?(a: PaintJob): Promise<Painted> }
-export const DOWNLOAD = 'mcp__studio__download', WEB = /^(WebSearch|WebFetch|mcp__studio__(open_page|pin_reference|download|find_model|add_model|find_asset|add_asset|study_looks))$/;
+export const DOWNLOAD = 'mcp__studio__download', WEB = /^(WebSearch|WebFetch|mcp__studio__(open_page|pin_reference|download|find_model|add_model|find_asset|add_asset|study_looks|pinterest))$/;
 
 /** Where an address leads: the public web, this computer (your own dev server), or something private on the home network. */
 export function place(u: string): 'web' | 'here' | 'home' | 'bad' {

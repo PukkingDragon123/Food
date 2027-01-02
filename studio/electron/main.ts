@@ -1,4 +1,4 @@
-import { place } from '../engine/web'; import * as startup from './startup'; import { far } from './far'; import { helpers } from './hands'; import { Badge } from './badge'; import { desktopCapturer, app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeImage, net, powerSaveBlocker, protocol, safeStorage, session, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { place } from '../engine/web'; import * as startup from './startup'; import { far } from './far'; import { onPinterest, pinterest } from './pinterest'; import { helpers } from './hands'; import { Badge } from './badge'; import { desktopCapturer, app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, ipcMain, nativeImage, net, powerSaveBlocker, protocol, safeStorage, session, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { randomUUID } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 
 /** The shell: a window, a private address for the game's own art, and a leash on the engine. All thinking happens in the engine's process. */
@@ -10,7 +10,7 @@ const badge = new Badge(app.getPath('userData'), ICON), DATA = path.join(app.get
 // 3D must start on every computer. An old driver on Chromium's list, or none at all, would otherwise leave the whole studio without it. A laptop with two graphics cards uses the strong one.
 for (const k of ['ignore-gpu-blocklist', 'enable-unsafe-swiftshader', 'force_high_performance_gpu', 'disable-gpu-process-crash-limit']) app.commandLine.appendSwitch(k); app.disableDomainBlockingFor3DAPIs(); if (!app.requestSingleInstanceLock()) app.exit(0); app.on('second-instance', (_e, argv) => { if (!startup.started(argv)) show(); });
 function show() { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
-const send = (ev: string, p: any = {}) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ev, p); };
+const send = (ev: string, p: any = {}) => { if (win && !win.isDestroyed()) win.webContents.send('ev', ev, p); }; onPinterest(() => send('pins', {}));
 
 // ------------------------------------------------------------ extra keys, locked by Windows itself (DPAPI); only this Windows user can open them
 const vault = {
@@ -41,7 +41,7 @@ class Engine {
     this.born = false; const c = this.child = utilityProcess.fork(path.join(HERE, 'engine.mjs'), [DATA, cli()], { serviceName: 'Crumbcraft Studio engine', stdio: 'pipe', env: { ...process.env } as any }); let err = ''; c.stderr?.on('data', (d) => { err = (err + d).slice(-3000); if (test) process.stderr.write(d); });
     c.on('message', (m: any) => {
       if (m.ready) { vault.open().catch(() => ({})).then((keys) => { if (this.child !== c) return; c.postMessage({ id: 0, method: '_unlock', args: { keys } }); this.born = true; for (const q of this.queue.splice(0)) c.postMessage(q); send('engine', { up: true }); }); return; } if (m.closed) { this.ended?.(); return; }
-      if (m.ask) { const t = c; (m.what === 'page' ? page(m.args) : m.what === 'shot' ? shot(m.args.url) : m.what === 'hands' ? hands.frame(m.args) : m.what === 'shrink' ? shrink(m.args) : m.what === 'paint' ? paint(m.args) : Promise.reject(new Error('The window does not know that.'))).then((ok: any) => t.postMessage({ answer: m.ask, ok }), (e: any) => t.postMessage({ answer: m.ask, err: e?.message || String(e) })); return; }
+      if (m.ask) { const t = c; (m.what === 'page' ? page(m.args) : m.what === 'shot' ? shot(m.args.url) : m.what === 'hands' ? hands.frame(m.args) : m.what === 'shrink' ? shrink(m.args) : m.what === 'paint' ? paint(m.args) : m.what === 'pinterest' ? pinterest(m.args) : Promise.reject(new Error('The window does not know that.'))).then((ok: any) => t.postMessage({ answer: m.ask, ok }), (e: any) => t.postMessage({ answer: m.ask, err: e?.message || String(e) })); return; }
       if (m.ev) { this.watch(m.ev, m.p); send(m.ev, m.p); return; } const w = this.wait.get(m.id); if (!w) return; this.wait.delete(m.id); m.err !== undefined ? w.no(new Error(m.err)) : w.ok(m.ok);
     });
     c.on('exit', (code) => { if (this.child !== c) return; this.child = null; for (const w of this.wait.values()) w.no(new Error('The engine stopped before it could answer. It is starting again.')); this.wait.clear(); this.ended?.(); if (quitting) return; const t = Date.now(); this.falls = [...this.falls.filter((x) => t - x < 60000), t]; const ok = this.falls.length < 4; send('engine', { up: false, again: ok, code, detail: err.trim().slice(-900) }); if (ok) setTimeout(() => this.start(), 500 * this.falls.length); });

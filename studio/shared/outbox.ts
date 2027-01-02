@@ -14,7 +14,7 @@ export const no = (site: string, m: Media) => unfit(channelFor(site, m), m);
 export const wordsFor = (site: string, f: { text: string; short?: string; own?: Record<string, string> }) => { const own = f.own?.[site]; if (own !== undefined) return own; const most = outlet(site === 'youtube' ? 'youtube' : site).text || 0; return most && most < 600 && f.short?.trim() && [...f.text].length > most * .9 ? f.short : f.text; };
 export interface Auto { on: boolean; to: string[]; /** next: the next free day at `time`. now: a quarter of an hour after it was saved, time enough to stop it. */ when: 'next' | 'now'; time: string; words: 'claude' | 'name' }
 export const AUTO: Auto = { on: false, to: [], when: 'next', time: '18:00', words: 'claude' };
-export interface Batch { id: string; title: string; file: string; day: string; time: string; projectId: string; posts: Pick<Post, 'id' | 'channel' | 'state' | 'going' | 'link'>[]; state: 'waits' | 'draft' | 'going' | 'out' | 'stuck' }
+export interface Batch { /** The channel of the factory it belongs to. */ chan?: string; id: string; title: string; file: string; day: string; time: string; projectId: string; posts: Pick<Post, 'id' | 'channel' | 'state' | 'going' | 'link'>[]; state: 'waits' | 'draft' | 'going' | 'out' | 'stuck' }
 export { siteOf };
 /** A file name as a person would write it. */
 export const nameOfFilm = (f: string) => { let s = f.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, '').replace(/_+/g, ' '); for (let was = ''; was !== s;) { was = s; s = s.replace(/[\s-]*(\d{3,4}p|final|export(ed)?|v\d+|copy|\(\d+\))\s*$/i, ''); } s = s.replace(/\s+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : 'New film'; };

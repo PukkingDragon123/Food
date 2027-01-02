@@ -1,0 +1,3 @@
+import type { DB } from './db'; import type { Jobs } from './jobs'; import type { Assets } from './assets'; import type { Project } from '../shared/types';
+interface Deps { db: DB; jobs: Jobs; assets: Assets; project: (k: string) => Project; told: (p: string) => void; emit: (c: string, p: any) => void }
+export class Atelier { constructor(private d: Deps) { void this.d; } /** A step has ended somewhere. */ look() {} async wake() {} tools(_c: { dev: boolean; convId: string; projectId: string; root: string; web: () => string; show: (d: any) => void }): any[] { return []; } api(): Record<string, (a: any) => any> { return {}; } }
