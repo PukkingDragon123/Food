@@ -102,7 +102,8 @@ export class DB {
     }
   }
   backup() { if (this.file === ':memory:') return; const t = `${this.file}.backup.tmp`; fs.rmSync(t, { force: true }); this.sql.prepare('vacuum into ?').run(t); fs.renameSync(t, `${this.file}.backup`); }
-  private st(q: string) { let s = this.cache.get(q); if (!s) this.cache.set(q, s = this.sql.prepare(q)); return s; }
+  /** Something still on its way when the studio closes finds an empty house, not an error. */
+  private st(q: string) { if (!this.sql.isOpen) return { all: () => [], get: () => undefined, run: () => ({ changes: 0, lastInsertRowid: 0 }) } as any; let s = this.cache.get(q); if (!s) this.cache.set(q, s = this.sql.prepare(q)); return s; }
   all<T = any>(q: string, ...a: any[]): T[] { return this.st(q).all(...a).map(unpack) as T[]; }
   get<T = any>(q: string, ...a: any[]): T | undefined { const r = this.st(q).get(...a); return r ? unpack(r) as T : undefined; }
   run(q: string, ...a: any[]) { return this.st(q).run(...a); }
