@@ -4,7 +4,12 @@ const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = Math.ma
 // 2D cookie-cutter outlines (units: meters, centered); smooth unions of circles/ellipses
 const C = (x, z, r) => ({ t: 'c', x, z, r });
 const E = (x, z, rx, rz, a = 0) => ({ t: 'e', x, z, rx, rz, a });
+const R = (x, z, rx, rz, e = 0.001) => ({ t: 'b', x, z, rx, rz, e });
 export const SHAPES = {
+  hex: { parts: [{ t: 'x', x: 0, z: 0, r: 0.0150 }], k: 0 },
+  slab: { parts: [R(0, 0, 0.0062, 0.040)], k: 0 },
+  shield: { parts: [{ t: 's', w: 0.0245, h: 0.0265, z0: -0.004, R: 0.050 }], k: 0 },
+  clawd: { parts: [R(0, -0.004, 0.024, 0.0165), R(-0.0265, -0.0045, 0.0058, 0.0055), R(0.0265, -0.0045, 0.0058, 0.0055), R(-0.0185, 0.0165, 0.0032, 0.0075), R(-0.0095, 0.0165, 0.0032, 0.0075), R(0.0095, 0.0165, 0.0032, 0.0075), R(0.0185, 0.0165, 0.0032, 0.0075)], k: 0.0012 },
   circle: { parts: [C(0, 0, 0.03)], k: 0 },
   bear: { parts: [C(0, 0.002, 0.026), C(-0.0205, -0.0185, 0.0105), C(0.0205, -0.0185, 0.0105)], k: 0.005 },   // = the steel cutter (build_props.py bear_outline)
   cat: { parts: [E(0, 0.004, 0.03, 0.026), E(-0.019, -0.022, 0.009, 0.014, -0.45), E(0.019, -0.022, 0.009, 0.014, 0.45)], k: 0.004 },
@@ -18,7 +23,10 @@ export function sd2(shape, x, z) {
   let d = 1e9;
   for (const p of S.parts) {
     let v;
-    if (p.t === 'c') v = Math.hypot(x - p.x, z - p.z) - p.r;
+    if (p.t === 'b') { const a = Math.abs(x - p.x) - p.rx + p.e, b = Math.abs(z - p.z) - p.rz + p.e; v = Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - p.e; }
+    else if (p.t === 's') { const a = Math.abs(x), sd = z < p.z0 ? a - p.w : Math.hypot(a + p.R - p.w, z - p.z0) - p.R, top = -z - p.h + 0.0022 * Math.cos(a / p.w * 4.7); v = Math.max(sd, top); }
+    else if (p.t === 'x') { const a = Math.abs(x - p.x), b = Math.abs(z - p.z), q = Math.max(b, a * 0.8660254 + b * 0.5); v = q - p.r; }
+    else if (p.t === 'c') v = Math.hypot(x - p.x, z - p.z) - p.r;
     else {
       const ca = Math.cos(p.a), sa = Math.sin(p.a);
       const lx = (x - p.x) * ca + (z - p.z) * sa, lz = -(x - p.x) * sa + (z - p.z) * ca;

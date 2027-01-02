@@ -3,6 +3,7 @@ import { SkillDial, Meter } from '../ui/qte.js';
 import { DoughVolume, DOUGH_COLORS } from '../food/dough.js';
 import { outline, sd2 } from '../food/shapes.js';
 import { B } from '../core/assets.js';
+import { MORE } from './more/index.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease, spring } from './motion.js';
 
@@ -589,7 +590,7 @@ export function setupCutters(s) {
   const k = s.k;
   const steel = Object.values(k.p.CutterBear.parts).find((o) => o.isMesh)?.material;
   const mat = steel ? steel.clone() : new THREE.MeshStandardMaterial({ color: 0xd8d8d6, metalness: 1, roughness: 0.28 });
-  mat.side = THREE.DoubleSide;
+  mat.side = THREE.DoubleSide; s.cutterMat = mat;
   s.cutters = [];
   const spots = [[1.5, 2.72], [1.39, 2.70], [1.29, 2.71], [1.42, 2.81], [1.31, 2.82], [1.21, 2.77]];
   CUTTERS.forEach((c, i) => {
@@ -619,7 +620,9 @@ export function setupCutters(s) {
 }
 
 const HH_SCALE = 0.86;                       // 5.2 cm round: a 3.6 cm hedgehog after rolling and doming
-const recipeCutters = (s) => (s.recipe === 'hedgehog' && s.roundCutter ? [s.roundCutter] : s.cutters);
+/** a recipe from elsewhere brings the one cutter it needs */
+const ownCutter = (s) => { const c = MORE[s.recipe]?.cutter; if (!c) return null; return (s.special ||= {})[c.shape] ||= (() => { const w = new THREE.Group(), body = new THREE.Mesh(cutterGeometry(c.shape), s.cutterMat); body.castShadow = body.receiveShadow = true; w.add(body); Object.assign(w, { name: 'Cutter_' + c.shape, body, parts: {}, tags: { tool: 'cutter', shape: c.shape } }); w.position.copy(B(1.30, 2.66, 0.85)); w.scale.setScalar(CUT_SCALE); w.userData.cutter = c; s.k.scene.add(w); s.k.p[w.name] = w; return w; })(); };
+const recipeCutters = (s) => (s.recipe === 'hedgehog' && s.roundCutter ? [s.roundCutter] : MORE[s.recipe]?.cutter ? [ownCutter(s)] : s.cutters);
 const cutDims = (s) => (s.recipe === 'hedgehog' ? [CN, CNY_DOME, CN] : [CN, CNY, CN]);
 
 // ------------------------------------------------------------------ tray
@@ -735,6 +738,7 @@ export async function phaseCut(s) {
   const wide = k.frame(center.clone().add(new V3(0.08, 0, -0.07)), { back: 0.46, up: 0.49, fov: 40 }), close = s.recipe === 'hedgehog' ? k.frame(center.clone().add(new V3(-0.01, 0, 0.018)), { back: 0.23, up: 0.32, fov: 40 }) : k.frame(center.clone().add(new V3(-0.055, 0, 0.030)), { back: 0.26, up: 0.36, fov: 40 }), over = k.frame(center.clone().add(new V3(0, 0.01, -0.005)), { back: 0.29, up: 0.33, fov: 40 });
   await s.view(wide, { duration: 1.3 });
   if (s.recipe === 'hedgehog') s.say('Round cutter. Same size each, so they bake evenly.', '丸型で。大きさをそろえると焼きむらがない');
+  else if (MORE[s.recipe]?.cutter) s.say(`Tray. And the cutter: ${MORE[s.recipe].cutter.en}.`);
   else s.say('Tray. And cutters. Pick a shape.', '天板と型。好きな型をどうぞ');
   await trayToTable(s);
   const slots = traySlots(s);
@@ -1070,7 +1074,7 @@ export async function skipBoard(s, ph) {
   const tray = s.k.p.Tray;
   tray.position.copy(TRAY_HOME.pos()); tray.quaternion.copy(yaw(TRAY_HOME.yaw)); tray.userData.onTable = true;
   const slots = traySlots(s);
-  const shapes = ['bear', 'cat', 'bunny', 'seal', 'bear', 'heart'];
+  const own = MORE[s.recipe]?.cutter?.shape, shapes = own ? Array(6).fill(own) : ['bear', 'cat', 'bunny', 'seal', 'bear', 'heart'];
   // cut where the dough really is: a rolled sheet is rarely centred
   if (!v.hm) v.hm = new Float32Array(HMN * HMN);
   heightmap(v);
@@ -1087,9 +1091,9 @@ export async function skipBoard(s, ph) {
     slots[i].used = true;
     s.state.cookies.push({ vol: ck, holder, shape: shapes[i] });
   }
-  if (idx <= order.indexOf('decorate')) return;
+  if (idx <= order.indexOf('decorate')) return; if (own) await (await MORE[s.recipe].code()).finish(s);
   const S = CUT_SCALE;
-  for (const c of s.state.cookies) {
+  for (const c of own ? [] : s.state.cookies) {
     const m = CHALF, rc = new THREE.Raycaster(), me = c.vol.mesh; me.updateWorldMatrix(true, false);
     // the dough is as thick as it was rolled: find its face where each detail goes
     const topAt = (x, z) => { const a = me.localToWorld(new THREE.Vector3(x, 0.05, z)), d = me.localToWorld(new THREE.Vector3(x, 0, z)).sub(a).normalize(); rc.set(a, d); const h = rc.intersectObject(me, false)[0]; return h ? me.worldToLocal(h.point.clone()).y : 0.0062; };
@@ -1173,4 +1177,4 @@ async function skipHedgehogBoard(s, ph, order, idx, v) {
 
 function plainOf(s) { return (s.state.dough?.color || [240, 222, 182]).map((c) => Math.min(255, c + 8)); }
 
-export { onPieces, pressOn, tearOff, carry, workIn, SHALF, CHALF, CH, CN, CNY_DOME, COCOA_DOUGH, boardFrame, rayHit, clickOn, TRAY_HOME, makeSheet, traySlots, trayToTable, squash, toLocal, plainOf };
+export { cutterGeometry, onPieces, pressOn, tearOff, carry, workIn, SHALF, CHALF, CH, CN, CNY_DOME, COCOA_DOUGH, boardFrame, rayHit, clickOn, TRAY_HOME, makeSheet, traySlots, trayToTable, squash, toLocal, plainOf };

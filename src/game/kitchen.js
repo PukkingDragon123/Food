@@ -4,6 +4,8 @@ import { PropKit } from './props.js';
 import { spring } from './motion.js';
 import { loadMagnets, makeMagnet } from './magnets.js';
 import { dirtKit } from './dirt.js';
+import { MORE, SHELF, COUNTER } from './more/index.js';
+import { moreKit } from './more/play.js';
 
 export const TABLE_Y = 0.72;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -26,6 +28,7 @@ export class Kitchen {
 
   async setup(recipe) {
     await Promise.all([this.kit.load(), loadMagnets()]); if (recipe === 'dirt' || this.game.book?.brought('dirt')) await dirtKit(this.kit);        // what somebody brought from home
+    const far = Object.keys(MORE).filter((id) => id === recipe || this.game.book?.brought(id)); if (far.length) await moreKit(this.kit);
     const { apt } = this;
     const place = (name, pos, rotDeg = 0, parent = this.scene) => {
       const o = this.kit.make(name);
@@ -143,6 +146,8 @@ export class Kitchen {
       place('RationTin', B(0.215, 1.885, 0.918), 90); const key = place('TinKey', B(0, 0, 0), 0), tin = this.p.RationTin; tin.body.add(key); key.position.set(-0.009, tin.tags.h + 0.0024, 0.0175);
       place('WormPack', B(0.215, 1.868, 1.318), 84); place('TinMug', B(1.76, 2.66, 0.85), 200); pin('dirt', 2, 3);
     }
+    // the same for every other recipe somebody brought: its things stand ready, out of sight until its card is picked
+    if (far.length) { for (const [n, [x, y, z, a]] of Object.entries({ ...SHELF, ...COUNTER })) if (this.kit.src[n]) place(n, B(x, y, z), a).visible = false; for (const id of far) pin(id, ...MORE[id].pin); }
     this.scene.add(this.game.engine.camera);   // camera-held objects (the basket) render as its children
     this.game.engine.add((dt) => this.update(dt));
     return this;
@@ -150,6 +155,7 @@ export class Kitchen {
 
   /** the tools one recipe needs come out onto the table when its card is picked; the others keep it clear */
   layFor(recipe) {
+    const M = MORE[recipe]; if (M || this.p.Rice) { const want = new Set(M ? [...M.needs.pantry, ...M.needs.fridge, ...(M.props || [])] : []); for (const n of [...Object.keys(SHELF), ...Object.keys(COUNTER)]) if (this.p[n]) this.p[n].visible = want.has(n); for (const n of ['Flour', 'Sugar', 'Cocoa', 'Strawberry', 'RationTin']) if (this.p[n]) this.p[n].visible = !M || want.has(n); }
     const { HexMold: m, HoneyDipper: d } = this.p; if (!m || !d) return;
     const on = recipe === 'honey';
     const dora = recipe === 'dorayaki', { Pan, Griddle, Ladle, Turner } = this.p;

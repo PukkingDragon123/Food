@@ -13,6 +13,7 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
   const ring = (c, r, turns = 2) => Array.from({ length: 24 * turns + 1 }, (_, i) => new THREE.Vector2(c.x + Math.cos(i / 24 * 6.283) * r, c.y + Math.sin(i / 24 * 6.283) * r)), saw = (c, r, n = 6) => Array.from({ length: n * 2 + 1 }, (_, i) => new THREE.Vector2(c.x + (i % 2 ? r : -r), c.y)), line = (c, x, y) => [new THREE.Vector2(c.x - x, c.y - y), new THREE.Vector2(c.x + x, c.y + y)];
   // the middle of one of its pieces: a prop in several parts can have nothing in its own middle
   const some = (o) => { const m = []; o.traverse((q) => { if (q.isMesh && q.visible) m.push(q); }); return mid(m[(tries >> 1) % m.length] || o); };
+  const at2 = (p) => at(p), line2 = (c, x, y) => [c.clone(), c.clone().add(new THREE.Vector2(x / 2, y / 2)), c.clone().add(new THREE.Vector2(x, y))], rndI = (i) => ((i * 7919) % 13) / 6.5 - 1;
   const mid = (o) => new THREE.Box3().setFromObject(o).getCenter(new V3());
   if (from) await L.clear(); const dish = from ? L.cook(id, from) : L.dish; dish.then((r) => { A.done = r; });
   let ph = null, since = 0, tries = 0; const seen = new Map(), t0 = performance.now(); A.wall = () => ((performance.now() - t0) / 1000) | 0;
@@ -41,6 +42,20 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
     if (hint && /set a pearl/.test(txt)) { const c = scr(w(hint)); await click(c.add(new THREE.Vector2((tries % 3 - 1) * 3, (tries % 2) * 2))); continue; }
     if (g.overlay.sheet.open) { await run(1.2); await pose(); g.overlay.sheet.open?.end?.(true); await run(0.8); continue; }                                    // a sheet of paper in your hand: read it, put it down
     const btn = document.querySelector('.viewfinder .shutter, .viewfinder button, .card .ice, .result button, .again button'); if (btn && btn.offsetParent) { btn.click(); await run(0.6); continue; }
+    if (s.want && s.want.ph === ph && !live.length && !['plate', 'photo', 'eat', 'bake'].includes(ph)) {      // the recipes from elsewhere say what they are waiting for (game/more/play.js)
+      const W = s.want, t = W.t || '', a = W.at(), c = scr(a), all = (s.state.pools || s.state.cookies || []).map((q) => scr(mid(q.vol.mesh))).filter(inside), one = all[tries % Math.max(1, all.length)], up = new THREE.Vector2(0, -1); if (!inside(c)) { await run(0.5); continue; }
+      if (/rhythm|bring it down/.test(t)) { for (let i = 0; i < 3; i++) { await click(c); await run(0.45); } }
+      else if (/snow|and shake|and let/.test(t)) { const P = all.length > 1 ? [...all, ...all.slice().reverse()] : ring(one || c, H * 0.05, 1); await path(P, 3.2); }
+      else if (/lands where|drop it in/.test(t)) { const o = all[(A.n = (A.n || 0) + 1) % all.length]; I._move(at2(o)); await run(0.9); await click(o); await run(0.5); }
+      else if (/pour|slide out|the other one/.test(t) && W.g !== 'drag-down') { const q = scr(a.clone().add(new V3(-0.03, -0.05, 0))); await path([q, q.clone().add(new THREE.Vector2(2, 1))], 3); await run(0.6); }
+      else if (W.g === 'circle' || /swirl|round/.test(t)) await path(ring(c, H * (/stir|fast|once|clear|shines|amber/.test(t) ? 0.06 : 0.045), 5), 3.2);
+      else if (W.g === 'drag-up') await path(line2(c, 0, -H * 0.24), 1.0);
+      else if (W.g === 'drag-down') await path(line2(c, 0, H * 0.36), 1.3);
+      else if (W.g === 'drag-right') { const q = scr(a.clone().add(new V3(-0.03, -0.006, 0))), e = scr(a.clone().add(new V3(0.07, -0.006, 0))); await path([q, e], 0.9); }
+      else if (/hold/.test(t)) { await path([c, c.clone().add(new THREE.Vector2(2, 1))], 2.3); if (/saw/.test(t)) await path(line2(c, 0, H * 0.3), 1.5); }
+      else { await click(c.clone().add(new THREE.Vector2(rndI(tries) * H * 0.025, rndI(tries + 3) * H * 0.02))); }
+      await run(0.25); continue;
+    }
     if (ph === 'knead' && !/pinch|rub|cocoa/.test(txt) && s.sheetPivot && !s.state.face && !live.length) { const c = scr(s.sheetPivot.getWorldPosition(new V3()).add(new V3(0, 0.02, 0))); await path([c.clone().add(new THREE.Vector2(0, H * 0.02)), c.clone().add(new THREE.Vector2(0, -H * 0.13))], 0.7); await run(0.8); continue; }
     if (/timer|\d min/.test(txt)) { const c = scr(w(hint)), turn = ['puff', 'honey'].includes(id) ? 2.6 : 2.4; await path(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(c.x + Math.cos(-1.57 + i / 15 * turn) * 14, c.y + Math.sin(-1.57 + i / 15 * turn) * 14)), 1.4); await run(0.6); continue; }
     if (ges && tries % 5 !== 4) {

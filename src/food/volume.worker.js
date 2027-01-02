@@ -120,7 +120,10 @@ class Vol {
   }
 }
 
+const Y_ = (v) => (v.ny - 1) * v.h;
 // ---------------------------------------------------------------- operations
+/** colour n from wherever (x, y, z) was */
+const pull = (v, s, n, x, y, z) => { const fx = clamp(x / v.h, 0, v.nx - 1.001), fy = clamp(y / v.h, 0, v.ny - 1.001), fz = clamp(z / v.h, 0, v.nz - 1.001), i = fx | 0, j = fy | 0, k = fz | 0, a = fx - i, b = fy - j, c = fz - k, N = v.nx * v.ny; for (let q = 0; q < 3; q++) { const at = (di, dj, dk) => s[(i + di + (j + dj) * v.nx + (k + dk) * N) * 3 + q], l = (p, r, t) => p + (r - p) * t; v.col[n * 3 + q] = l(l(l(at(0, 0, 0), at(1, 0, 0), a), l(at(0, 1, 0), at(1, 1, 0), a), b), l(l(at(0, 0, 1), at(1, 0, 1), a), l(at(0, 1, 1), at(1, 1, 1), a), b), c); } };
 const OPS = {
   ball(v, o) { // {c:[x,y,z], r:[rx,ry,rz], color:[r,g,b], lump, k, seed, flatBottom, grit, ruffle}
     const [cx, cy, cz] = o.c, [rx, ry, rz] = o.r, k = o.k ?? 0.004, lump = o.lump ?? 0.002, sd = o.seed ?? 1;
@@ -149,6 +152,72 @@ const OPS = {
       if (o.dust && nd < v.h && nd < before - 1e-6) v.flour[n] = Math.max(v.flour[n], o.dust);   // powder is powder all the way through
       v.d[n] = nd;
     });
+  },
+  /** Any solid you can write down: parts are joined (or cut away) one after another, and the food eases towards the result.
+   *  parts: [{s: ball|box|pyr|hex|cap|cut|cyl|moon, c, r, e, k, sub, ry, color, mat, paint, lump, holes}] · t 0..1 · lump, seed, floor
+   *  color on a part colours what it adds; vein {color, n, w, seed, spin, c} draws one batter through another; holes [size, amount] is sponge */
+  form(v, o) {
+    const P = o.parts, t = o.t ?? 1, sd = o.seed ?? 1, lump = o.lump ?? 0, X = (v.nx - 1) * v.h, Y = (v.ny - 1) * v.h, Z = (v.nz - 1) * v.h, rb = (x, y, z, a, b, c, e) => { const qx = Math.abs(x) - a + e, qy = Math.abs(y) - b + e, qz = Math.abs(z) - c + e; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - e; };
+    const pre = P.map((p) => ({ p, co: Math.cos(p.ry || 0), si: Math.sin(p.ry || 0), e: p.e ?? 0.001 }));
+    const one = ({ p, co, si, e }, x, y, z) => {
+      let dx = x - p.c[0], dy = y - p.c[1], dz = z - p.c[2]; if (p.ry) { const q = dx * co - dz * si; dz = dx * si + dz * co; dx = q; } const r = p.r; let d;
+      if (p.s === 'box') d = rb(dx, dy, dz, r[0], r[1], r[2], e);
+      else if (p.s === 'pyr') { const H = r[1], n = p.steps || 0; let yy = dy; if (n) { const u = clamp(dy / H, 0, 0.999) * n, f = u - Math.floor(u); yy = (Math.floor(u) + smoothstep(0.62, 1, f)) * H / n; } const k = Math.max(0, 1 - yy / H), w = r[0] * k + (p.top || 0), sl = Math.cos(Math.atan2(r[0], H)); const a = smax(Math.abs(dx) - w, Math.abs(dz) - w, e) * (n ? 0.85 : sl); d = smax(smax(a, -dy, e), dy - H, e); }
+      else if (p.s === 'hex') { const a = Math.abs(dx), b = Math.abs(dz), q = Math.max(b, a * 0.866 + b * 0.5) - r[0] + e, h = Math.abs(dy) - r[1] + e; d = Math.hypot(Math.max(q, 0), Math.max(h, 0)) + Math.min(Math.max(q, h), 0) - e; }
+      else if (p.s === 'cyl') { const q = Math.hypot(dx, dz) - (r[2] == null ? r[0] : r[0] + (r[2] - r[0]) * clamp(dy / r[1] * 0.5 + 0.5, 0, 1)) + e, h = Math.abs(dy) - r[1] + e; d = Math.hypot(Math.max(q, 0), Math.max(h, 0)) + Math.min(Math.max(q, h), 0) - e; }
+      else if (p.s === 'cap') { const b = p.b, bx = b[0] - p.c[0], by = b[1] - p.c[1], bz = b[2] - p.c[2], l = bx * bx + by * by + bz * bz || 1e-9, u = clamp(((x - p.c[0]) * bx + (y - p.c[1]) * by + (z - p.c[2]) * bz) / l, 0, 1); d = Math.hypot(x - p.c[0] - bx * u, y - p.c[1] - by * u, z - p.c[2] - bz * u) - (r[0] + (r[1] - r[0]) * u + (r[2] || 0) * 4 * u * (1 - u)); }
+      else if (p.s === 'cut') d = smax(sd2(p.shape, dx / (p.scale || 1), dz / (p.scale || 1)) * (p.scale || 1), Math.abs(dy) - r[1], e * 2);
+      else d = sdEllipsoid(dx, dy, dz, r[0], r[1], r[2]);
+      if (p.lump) d += (fbm(x * (p.lf || 110) + sd, y * (p.lf || 110), z * (p.lf || 110) + sd) * 2 - (p.lo ?? 0)) * p.lump; return d;
+    };
+    // bubbles in a set foam: round holes of two sizes, denser towards the middle
+    const hole = (x, y, z, sz) => { const u = x / sz, w = y / sz, q = z / sz, i = Math.floor(u), j = Math.floor(w), k = Math.floor(q); let m = 9; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const n = (i + a) * 157 + (j + b) * 311 + (k + c) * 743 + sd, h1 = Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1, h2 = Math.abs(Math.sin(n * 78.233) * 12543.123) % 1, h3 = Math.abs(Math.sin(n * 39.425) * 24634.634) % 1; m = Math.min(m, Math.hypot(i + a + h1 - u, j + b + h2 - w, k + c + h3 - q) - 0.22 - 0.30 * h2 * h1); } return m * sz; };
+    const V = o.vein, B0 = v.band;
+    // `add` joins the parts to what is there, `carve` takes them out of it: only the box round them is touched
+    const own = o.add || o.carve, bb = [X, Y, Z, 0, 0, 0]; if (own) for (const { c, r, b } of P) for (const e of b ? [c, b] : [c]) { const m = Math.max(...r.slice(0, b ? 2 : 3)) * 1.05 + v.h * 3; for (let i = 0; i < 3; i++) { bb[i] = Math.min(bb[i], e[i] - m); bb[i + 3] = Math.max(bb[i + 3], e[i] + m); } } else bb.splice(0, 6, 0, 0, 0, X, Y, Z);
+    v.each(...bb, (n, x, y, z) => {
+      let d = 1e9, C = null, M = null, Q = null;
+      for (const q of pre) { const p = q.p, e = one(q, x, y, z), k = p.k ?? 0.001; if (p.sub) { d = smax(d, -e, k); if (p.color && e < v.h * 2.2) { C = p.color; M = p.mat; } } else { if (e < d + k * 0.3) { C = p.color || C; if (p.mat != null) M = p.mat; if (p.paint) Q = p.paint; } d = d > 1e8 ? e : smin(d, e, k); } }
+      if (lump) d += fbm(x * 130 + sd, y * 130, z * 130) * lump; if (o.holes && d < v.h * 3) d = smax(d, -hole(x, y, z, o.holes[0]), 0.0004); if (o.floor != null) d = smax(d, o.floor - y, 0.0012); d = Math.min(d, B0);
+      if (C && (o.carve ? d < v.h * 1.4 && v.d[n] < v.h * 2 : d < v.h * (o.add ? 0.9 : 2.6))) {
+        let c = C; if (V) { const cx = x - V.c[0], cy = y - V.c[1], cz = z - V.c[2], a = Math.atan2(cy, cx), rr = Math.hypot(cx, cy), w0 = fbm(x * 60 + sd, y * 60, z * 38), u = V.spin ? Math.sin(rr * V.n * 2 + a * 2 * V.spin + w0 * 5.5 + cz * 30) : Math.sin(cy * V.n + w0 * (V.wild ?? 2) + Math.sin(cx * 140 + cz * 40) * 1.2); const m = smoothstep(V.w - 0.18, V.w + 0.18, u); c = [C[0] + (V.color[0] - C[0]) * m, C[1] + (V.color[1] - C[1]) * m, C[2] + (V.color[2] - C[2]) * m]; }
+        if (o.sky) { const q = smoothstep(o.sky.y0, o.sky.y1, y + vnoise(x * 50 + sd, y * 50, z * 50) * 0.003), w = o.sky.color; c = [c[0] + (w[0] - c[0]) * q, c[1] + (w[1] - c[1]) * q, c[2] + (w[2] - c[2]) * q]; }
+        const g = o.grain ? 1 + vnoise(x * 900, y * 900, z * 900) * 0.5 * o.grain : 1, tc = o.tc ?? t; for (let i = 0; i < 3; i++) v.col[n * 3 + i] += (Math.min(255, c[i] * g) - v.col[n * 3 + i]) * tc; if (M != null) v.mat[n] = M;
+      }
+      if (Q && d < v.h * (o.add ? 0.9 : 1.6)) { for (let i = 0; i < 4; i++) v.paint[n * 4 + i] = Q[i]; } else if (o.bare) v.paint[n * 4 + 3] = 0;
+      if (own) { v.d[n] = o.carve ? smax(v.d[n], -d * 1, o.k ?? 0.0006) : smin(v.d[n], d, o.k ?? 0.0006); return; }
+      v.d[n] += (d - v.d[n]) * t;
+    });
+  },
+  /** dark batter poured on pale: a column of colour sinks in where it lands. {c:[x,z], r, color, amt, seed} */
+  dye(v, o) {
+    const [cx, cz] = o.c, m = o.r * 1.5; v.each(cx - m, 0, cz - m, cx + m, (v.ny - 1) * v.h, cz + m, (n, x, y, z) => { const top = o.top || 0.03, q = Math.hypot(x - cx, z - cz) / (o.r * (0.74 + 0.26 * clamp(y / top, 0, 1))) + vnoise(x * 170 + o.seed, y * 170, z * 170) * 0.3, a = (o.amt ?? 1) * (1 - smoothstep(0.78, 1, q)) * (y < (o.foot ?? 0.003) ? 0 : 1); if (a > 0) for (let i = 0; i < 3; i++) v.col[n * 3 + i] += (o.color[i] - v.col[n * 3 + i]) * a; });
+  },
+  /** dipped: everything beyond `to` on the z axis wears a coat, thicker where it ran. {to, color, grow, mat, seed} */
+  coat(v, o) { const e = o.seed || 0; v.each(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, o.to + 0.004, (n, x, y, z) => { if (v.d[n] > v.h * 3) return; const q = o.to - z + vnoise(x * 210 + e, y * 210, 3) * 0.0022; if (q < 0) return; const r = smoothstep(0, 0.0022, q); if (!(v.coated ||= new Uint8Array(v.d.length))[n]) { v.coated[n] = 1; v.d[n] -= o.grow * r * (1 + 0.5 * Math.exp(-(((q - 0.002) / 0.0016) ** 2))); } if (v.d[n] < v.h * 2) { for (let i = 0; i < 3; i++) { v.col[n * 3 + i] = o.color[i]; v.paint[n * 4 + i] = o.color[i]; } if (v.d[n] > -v.h * 1.6) { v.paint[n * 4 + 3] = 255; v.mat[n] = o.mat ?? 1; } } }); },
+  /** colours only, dragged along by a skewer from a to b: the shape stays, the streaks stretch. {a:[x,z], b:[x,z], r, k} */
+  rake(v, o) {
+    const [ax, az] = o.a, dx = o.b[0] - ax, dz = o.b[1] - az, L = dx * dx + dz * dz || 1e-9, r = o.r, s = (v._rk = v._rk?.length === v.col.length ? v._rk : new v.col.constructor(v.col.length)); s.set(v.col);
+    v.each(Math.min(ax, o.b[0]) - r * 2, 0, Math.min(az, o.b[1]) - r * 2, Math.max(ax, o.b[0]) + r * 2, (v.ny - 1) * v.h, Math.max(az, o.b[1]) + r * 2, (n, x, y, z) => {
+      const u = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), q = Math.hypot(x - ax - dx * u, z - az - dz * u) / r, w = Math.exp(-q * q) * (o.k ?? 1); if (w < 0.03) return; pull(v, s, n, x - dx * w, y + w * (o.lift || 0) * Math.sin(y * 260), z - dz * w);
+    });
+  },
+  /** the slow turn a batter makes while it climbs: colours folded by soft noise. {amt, seed} */
+  fold(v, o) { const s = v.col.slice(), e = o.seed || 0; v.each(0, 0, 0, (v.nx - 1) * v.h, (v.ny - 1) * v.h, (v.nz - 1) * v.h, (n, x, y, z) => { if (v.d[n] > v.h * 4) return; const a = o.amt; pull(v, s, n, x + vnoise(x * 62 + e, y * 62, z * 62) * a, y + vnoise(x * 62, y * 62 + e + 9, z * 62) * a * 1.3, z + vnoise(x * 62, y * 62, z * 62 + e + 5) * a); }); },
+  /** climbs: everything above the floor stretches by k, more in the middle. {k, dome, w, d, floor} */
+  swell(v, o) { const X = (v.nx - 1) * v.h, Z = (v.nz - 1) * v.h; v.warp(0, 0, 0, X, (v.ny - 1) * v.h, Z, (x, y, z, s) => { const u = clamp(Math.abs(x - X / 2) / o.w, 0, 1), q = clamp(Math.abs(z - Z / 2) / o.d, 0, 1), f = 1 + o.k * (1 + (o.dome ?? 0.5) * ((1 - u ** 4) * (1 - q * q) * 2 - 1)); s[0] = x; s[2] = z; s[1] = o.floor + (y - o.floor) / f; return true; }); },
+  /** Powder from above: it lies where a falling grain would land, thick in the middle. {c, r, color, amt, seed} */
+  sift(v, o) {
+    const C = o.color, X0 = Math.max(0, Math.floor((o.c[0] - o.r) / v.h)), X1 = Math.min(v.nx - 1, Math.ceil((o.c[0] + o.r) / v.h)), Z0 = Math.max(0, Math.floor((o.c[2] - o.r) / v.h)), Z1 = Math.min(v.nz - 1, Math.ceil((o.c[2] + o.r) / v.h));
+    for (let k = Z0; k <= Z1; k++) for (let i = X0; i <= X1; i++) {
+      const q = Math.hypot(i * v.h - o.c[0], k * v.h - o.c[2]) / o.r; if (q > 1) continue; let j = v.ny - 1; while (j > 0 && v.d[v.idx(i, j, k)] > 0) j--; if (j <= 0) continue;
+      const a = o.amt * (1 - q * q) * Math.max(0, 0.62 + 0.5 * vnoise(i * 0.9 + (o.seed || 0), 7, k * 0.9)); for (let d = -3; d <= 1; d++) { const jj = j + d; if (jj < 0 || jj >= v.ny) continue; const n = v.idx(i, jj, k), sh = 0.97 + 0.10 * vnoise(i * 1.7, jj * 1.7, k * 1.7), w = Math.min(1, a * (d < -1 ? 0.6 : 1)); const p0 = v.paint[n * 4 + 3]; for (let c = 0; c < 3; c++) v.paint[n * 4 + c] = p0 < 4 ? C[c] * sh : v.paint[n * 4 + c] + (C[c] * sh - v.paint[n * 4 + c]) * w; v.paint[n * 4 + 3] = Math.min(255, Math.max(p0, p0 + 255 * w)); if (o.fur) v.d[n] -= w * o.fur * v.h * (0.5 + 0.5 * vnoise(i * 2.3, jj, k * 2.3)); }
+    }
+  },
+  /** A carved block pressed into the top: {map: Float32Array n*n (0..1, 1 = deepest), n, c, w (half width), depth, y} */
+  stamp(v, o) {
+    const { n: N, map, w } = o; v.warp(o.c[0] - w, 0, o.c[2] - w, o.c[0] + w, Y_(v), o.c[2] + w, (x, y, z, s) => { const u = ((x - o.c[0]) / w * 0.5 + 0.5) * (N - 1), q = ((z - o.c[2]) / w * 0.5 + 0.5) * (N - 1); if (u < 0 || q < 0 || u > N - 1.01 || q > N - 1.01) return false; const i = u | 0, k = q | 0, a = u - i, b = q - k, m = (map[k * N + i] * (1 - a) + map[k * N + i + 1] * a) * (1 - b) + (map[(k + 1) * N + i] * (1 - a) + map[(k + 1) * N + i + 1] * a) * b; s[0] = x; s[2] = z; s[1] = y + m * o.depth * clamp(y / (o.y * 0.8), 0, 1); return true; });
+    v.each(o.c[0] - w, 0, o.c[2] - w, o.c[0] + w, Y_(v), o.c[2] + w, (n, x, y, z) => { const i = Math.round(((x - o.c[0]) / w * 0.5 + 0.5) * (N - 1)), k = Math.round(((z - o.c[2]) / w * 0.5 + 0.5) * (N - 1)); if (i < 0 || k < 0 || i >= N || k >= N || y < o.y * 0.4) return; const f = 1 - 0.20 * map[k * N + i]; for (let q = 0; q < 3; q++) v.col[n * 3 + q] *= f; });      // pressed dough is denser, and darker for it
   },
   /** Something piped in one long squeeze is drawn again from the same start every time, bigger, so it never blends into
    *  itself and swells: snap once, then back + the grown shape. back {end:true} lets the copy go. */
@@ -214,7 +283,7 @@ const OPS = {
     });
   },
   /** A baked hollow (signed distance grid, aligned with this volume's voxels) kept for later fills. {dims, data(Int16), unit, off:[i,j,k]} */
-  clear(v) { v.d.fill(v.band); v.paint.fill(0); v.mat.fill(0); v.flour.fill(0); },
+  clear(v, o) { v.d.fill(v.band); if (o?.color) for (let i = 0; i < v.col.length; i++) v.col[i] = o.color[i % 3]; v.paint.fill(0); v.mat.fill(0); v.flour.fill(0); },
   setGrid(v, o) { v.grid = { dims: o.dims, data: o.data instanceof Int16Array ? o.data : new Int16Array(o.data), unit: o.unit, off: o.off || [0, 0, 0] }; },
   /** Fill the baked hollow up to a level. grow: push the surface into the wall so nothing gaps at the pith.
    *  pattern 'lemon': juice cells in wedge segments round the long axis (axis:[y,z], n segments), white membranes
@@ -441,17 +510,17 @@ const OPS = {
       // cutter wall: faint vertical drag striations where the steel slid through
       const s2 = local(x, z) + vnoise(x * 900, y * 90, z * 900) * 0.00012;
       const inside = Math.max(0, -s2);
-      const pillow = 0.001 * Math.exp(-inside / 0.0018);      // steel pushes the rim down -> soft pillowed edge
+      const keen = o.keen ? 0.12 : 1, pillow = keen * 0.001 * Math.exp(-inside / 0.0018);      // steel pushes the rim down -> soft pillowed edge
       const foot = 0.0005 * Math.exp(-Math.max(0, y) / 0.0011);  // dough squashes out at the board
       const lumpy = fbm(x * 170 + 3.1, y * 170, z * 170) * 0.00045 + vnoise(x * 620, y * 620, z * 620) * 0.00007;
-      nv.d[n] = smax(d0 + pillow + lumpy, s2 - foot, 0.0024);
+      nv.d[n] = o.keen ? smax(d0, s2 + vnoise(x * 1300, y * 1300, z * 1300) * 0.0002, 0.0005) : smax(d0 + pillow + lumpy, s2 - foot, 0.0024);
       const ii = clamp(Math.round(x / v.h), 0, v.nx - 1), jj = clamp(Math.round(y / v.h), 0, v.ny - 1), kk = clamp(Math.round(z / v.h), 0, v.nz - 1);
       const m = v.idx(ii, jj, kk);
       nv.col[n * 3] = v.col[m * 3]; nv.col[n * 3 + 1] = v.col[m * 3 + 1]; nv.col[n * 3 + 2] = v.col[m * 3 + 2];
       nv.flour[n] = v.flour[m]; nv.mat[n] = v.mat[m];
-      for (let cc = 0; cc < 4; cc++) nv.paint[n * 4 + cc] = v.paint[m * 4 + cc];
+      for (let cc = 0; cc < 4; cc++) nv.paint[n * 4 + cc] = v.paint[m * 4 + cc]; if (o.keen) { nv.depth0[n] = v.depth0[m]; nv.expo[n] = v.expo[m]; }
     }
-    nv.clampBand();
+    nv.clampBand(); if (o.keen) nv.baked = v.baked;
     // remove from source (slightly wider -> visible cut line)
     v.each(c[0] - 0.06 * scale, 0, c[1] - 0.06 * scale, c[0] + 0.06 * scale, (v.ny - 1) * v.h, c[1] + 0.06 * scale, (n, x, y, z) => {
       v.d[n] = smax(v.d[n], -(local(x, z) - 0.0012), 0.0006);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { B } from '../core/assets.js';
 import { arc, tween, ease, wait } from '../game/motion.js';
 import { verdict } from '../game/fails.js';
+import { MORE } from '../game/more/index.js';
 
 /**
  * Bringing somebody what you made. The plate is the plate you filled and the piece in his paws is the piece you shaped:
@@ -15,7 +16,7 @@ const FIRST = {
 
 /** `bite(n)`: the nth bite out of piece `c`, from its -z side: the shell, the filling, the fruit and the almonds all lose their share. */
 export function biter(s, c, mid, rad, { vol = 0.5, lowpass = 0, puff = null } = {}) {
-  const cup = !!c.container, soft = /seal|puff|dorayaki|honey|lemon|dirt/.test(s.recipe); return async (n) => {
+  const cup = !!c.container, soft = MORE[s.recipe]?.soft ?? /seal|puff|dorayaki|honey|lemon|dirt/.test(s.recipe); return async (n) => {
     const a = [-0.55, 0.6, 0][n] ?? 0, out = new V3(Math.sin(a), 0, -Math.cos(a)), r = rad * (0.62 + 0.10 * n), bc = mid.clone().addScaledVector(out, rad * (0.86 - 0.42 * n)); s.audio.play(soft ? 'squeeze' : 'cookie_bite', { vol, rate: soft ? 0.62 : 0.8, ...(lowpass ? { lowpass } : {}) });
     if (c.cherry) c.cherry.visible = false; if (c.decor) for (const o of c.decor) if (o.visible && o.position.distanceTo(bc) < r * 1.2) o.visible = false;
     for (const xv of c.extra || []) { const l = xv.mesh.worldToLocal(c.vol.mesh.localToWorld(bc.clone())), d = out.clone().negate().transformDirection(c.vol.mesh.matrixWorld).transformDirection(xv.mesh.matrixWorld.clone().invert()); xv.ops([{ op: 'bite', c: l.toArray(), dir: d.toArray(), r }]); }
@@ -50,7 +51,7 @@ export async function serve(s, lord = s.game.landlord) {
     const bite = biter(s, c, mid, rad, { puff: () => lord.at(0, 0.84, 0.34) });
     for (; bites < 3; bites++) {
       him.onBite = () => bite(bites); him.eat = 0; him.munch(); await wait(1.05 + 1.15);
-      if (bites === 0) { await wait(1.6); if (bad) { him.shake(); await lord.say(bad.line[0]); } else { him.cheer(); await lord.say((FIRST[s.recipe] || ['Hm. Good.', 'Good.'])[(profile.data.dishes?.[s.recipe] || 0) ? 1 : 0]); } await wait(2.0); }
+      if (bites === 0) { await wait(1.6); if (bad) { him.shake(); await lord.say(bad.line[0]); } else { him.cheer(); await lord.say((FIRST[s.recipe] || MORE[s.recipe]?.first || ['Hm. Good.', 'Good.'])[(profile.data.dishes?.[s.recipe] || 0) ? 1 : 0]); } await wait(2.0); }
       else await wait(1.2);
     }
     him.onBite = null; c.holder.removeFromParent(); c.eaten = true; c.vol.dispose(); (c.extra || []).forEach((x) => x.dispose()); snd('ceramic_clink', 0.1, 1.5);

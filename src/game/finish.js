@@ -6,6 +6,7 @@ import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { save, pack } from '../core/save.js';
 import { ASKS } from '../market/asks.js';
+import { MORE } from './more/index.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _rc = new THREE.Raycaster();
@@ -69,6 +70,7 @@ function arrange(s, plate, P, from) {
       spots.push({ x: 0.003, z: 0.002, lift: 0, tilt: 0, yaw: 0 });
     }
   }
+  if (cookies.every((c) => c.spot)) { spots.length = 0; spots.push(...cookies.map((c) => c.spot)); }        // it knows where it wants to lie
   const facing = (c, pos) => {
     const qh = c.holder.getWorldQuaternion(new THREE.Quaternion());
     const fw = c.face.clone().applyQuaternion(qh).setY(0).normalize();
@@ -79,7 +81,7 @@ function arrange(s, plate, P, from) {
   };
   const seat = (c, sp) => {
     const pos = plate.localToWorld(new THREE.Vector3(sp.x, 0, sp.z)); pos.y = P.y + sp.lift;
-    const quat = c.face ? facing(c, pos) : plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
+    const quat = c.rest ? plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.lean || 0)).multiply(c.rest) : c.face ? facing(c, pos) : plate.getWorldQuaternion(new THREE.Quaternion()).multiply(yaw(THREE.MathUtils.radToDeg(sp.yaw))).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), sp.tilt));
     return { pos, quat };
   };
   return { cookies, spots, seat };
@@ -524,7 +526,7 @@ export async function phaseEat(s) {
         tween(0.25, (e) => { hold.pull = 0.03 * (1 - e); }, ease.out);
         bites++;
         if (c.nibble?.(L, r)) { s.audio.play('squelch', { vol: 0.35, rate: 1.5 }); s.say(['Sour. Chewy. Good.', 'Strawberry. I knew it.', 'It stuck to my tooth.'][bites % 3]); }
-        else if (bites === 1 && eaten === 0) setTimeout(() => s.say(...(s.recipe === 'dirt' ? ['Crunchy, then cold, then crunchy. Very good dirt.', ''] : ['Cold, tangy, smooth. The lemon smell. Yes.', 'ひんやり、さわやか。レモンの香り'])), 900);
+        else if (bites === 1 && eaten === 0) setTimeout(() => s.say(...(s.recipe === 'dirt' ? ['Crunchy, then cold, then crunchy. Very good dirt.', ''] : s.recipe === 'tide' ? ['Cold. Blue. It tastes like holding your breath.', ''] : ['Cold, tangy, smooth. The lemon smell. Yes.', 'ひんやり、さわやか。レモンの香り'])), 900);
         h?.remove();
         const inf = await v.info();
         if (inf.volume < info0.volume * (c.enough || 0.30)) { await v.ops([{ op: 'fill', empty: true }]); c.clear?.(); s.audio.play('ceramic_clink', { vol: 0.25, rate: 1.8 }); break; }
@@ -602,7 +604,7 @@ export async function phaseEat(s) {
   const bad = verdict(s), gain = Math.round(((first ? 800 : 0) + eaten * 60) * (bad?.pay ?? 1) * (prof.data.unlocked.sky_stars ? 1.1 : 1) / 10) * 10 + (served?.extra || 0);
   prof.data.unlocked[key] = true;
   prof.data.yen += gain;
-  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', dirt: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
+  const skill = { bear: 'cutout_cookies', hedgehog: 'cutout_cookies', seal: 'wagashi', lemon: 'chilled_desserts', dirt: 'chilled_desserts', puff: 'choux_pastry', honey: 'honey_cakes', dorayaki: 'wagashi' }[s.recipe] || MORE[s.recipe]?.skill || (s.recipe.startsWith('tart') ? 'fruit_tarts' : 'cutout_cookies');
   prof.data.skills[skill] = (prof.data.skills[skill] || 0) + 1;
   await prof.store();
   prof.data.dishes = { ...(prof.data.dishes || {}), [s.recipe]: (prof.data.dishes?.[s.recipe] || 0) + 1 };

@@ -8,6 +8,9 @@ import { NAMES, RECIPES } from '../game/paper.js';
  * back: the colour of the card · print: what was printed on it before · by: who wrote it
  */
 const PX = 720, PY = 1016; export const CW = 0.094, CH = CW * PY / PX;
+/** what the dish needs and this kitchen never had: they bring that too. gift('Stamp') -> thing(s) */
+export const gift = (name, rot = 0, scale = 1) => async (s) => { const { moreKit } = await import('../game/more/play.js'); await moreKit(s.k.kit); const o = s.k.kit.make(name), g = new THREE.Group(); o.visible = true; o.position.set(0, 0, 0); o.rotation.set(0, rot, 0); o.scale.setScalar(scale); g.add(o); return g; };
+
 export async function recipeCard(id, { back = '#cbb78c', print = '', by = '', note = '' } = {}) {
   const cv = Object.assign(document.createElement('canvas'), { width: PX, height: PY }), x = cv.getContext('2d'), R = RECIPES[id], d = await img(`/assets/ui/dish_${id}.webp`); await document.fonts.load('600 40px Hand').catch(() => {});
   x.fillStyle = back; x.fillRect(0, 0, PX, PY); let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;

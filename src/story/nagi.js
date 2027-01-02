@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gift } from './recipe.js';
 import { B } from '../core/assets.js';
 import { tween, ease, wait } from '../game/motion.js';
 import { write, pen, paper } from '../ui/sheet.js';
@@ -14,6 +15,7 @@ const INK = '#2a1c3a', DOOR = [0.10, 1.20, -0.12, 2.16], clamp = THREE.MathUtils
 const WISHES = [
   { want: 'seal', pick: (c) => c.shape === 'seal', text: ['To the dry one.', 'I hear you make a seal', 'that does not eat octopus.', 'I would like to see that.'], pay: 900, ask: 'The seal. The safe one.', taste: 'He tastes of milk. I forgive the others.', thanks: 'I ate a seal. Nobody at home will believe me.' },
   { want: 'dorayaki', text: ['To the dry one.', 'A shell that is soft,', 'with something sweet asleep', 'in it. I will be quiet.'], pay: 800, ask: 'A soft shell. With somebody sweet in it.', taste: 'It gets softer in here. Everything should.', thanks: 'I kept a crumb. I have eight places to keep it.' },
+  { want: 'tide', text: ['To the dry one.', 'Home, in a glass,', 'so that I can look at it', 'from the other side.'], pay: 1200, ask: 'My street. In a glass.', taste: 'I know that fish. We do not talk.', thanks: 'I have never eaten my own street before. It was very good.' },
   { want: 'hedgehog', text: ['To the dry one.', 'You have urchins on land.', 'With faces.', 'Ours never had the time.'], pay: 700, ask: 'The urchins. The ones with faces.', taste: 'No spines at all. A very polite urchin.', thanks: 'I will tell ours to try harder.' },
   { want: 'honey', text: ['To the dry one.', 'Gold that is slow.', 'Where I live', 'all the gold swims away.'], pay: 900, ask: 'The slow gold.', taste: 'All eight of my arms are stuck. Leave them.', thanks: 'It stayed. Gold never stays.' },
   { want: 'tartgrape', text: ['To the dry one.', 'Round things, in a row.', 'I have those too, but mine', 'hold on to people.'], pay: 900, ask: 'Round things, in a row.', taste: 'They let go so easily.', thanks: 'I held one in every arm. It was a good evening.' },
@@ -37,7 +39,7 @@ async function draw(ctx, w) {
 }
 
 const NAGI = {
-  key: 'nagi', who: 'Nagi', name: 'Nagi', sheet: 'Inknote', place: 'sea', near: 0.13, wishes: WISHES, chat: CHAT, about: [4, 'I am a tanuki. I am dry.'], draw, shiny: /HELMET|METAL|NECK/, glow: 1.25, beat: 260, eye: 0.66, fov: 41, close: [B(4.90, 1.96, 0.96), B(5.72, 1.62, 0.76)], door: 'The door. It is dripping.',
+  brings: { say: ['I have something in the fourth arm. No. The sixth.', 'This is the blue. We have a lot of it at home. Nobody will notice.', 'You make it stand still, and then you put somebody in it.'], after: 'When it wobbles, that is the tide. You may say hello back.', card: { back: '#a9c4c4', print: 'THIS SIDE|DOWN', note: 'three fish each. not two', by: 'Nagi' }, thing: gift('BlueSyrup', 0.3) }, key: 'nagi', who: 'Nagi', name: 'Nagi', sheet: 'Inknote', place: 'sea', near: 0.13, wishes: WISHES, chat: CHAT, about: [4, 'I am a tanuki. I am dry.'], draw, shiny: /HELMET|METAL|NECK/, glow: 1.25, beat: 260, eye: 0.66, fov: 41, close: [B(4.90, 1.96, 0.96), B(5.72, 1.62, 0.76)], door: 'The door. It is dripping.',
   can: 'Sorry, small tower.', polite: ['After you.', 'I am slow. It is the boots.', 'I can wait. I have three hearts.', 'After you, dry one.'], room: 'He brought his own bath.', wrote: ['I wrote it down. The ink is mine.', 'I wrote it down. It may run.'], wrong: 'That is not mine. It looks warm, though.', right: ['Oh. It is looking at me.', 'That is the one.'], other: 'I will wait. The tide taught me.', gift: 'A pearl. I will hold it for you.', bye: ['The tide is calling. It has no patience.', 'I must go. I left the light on.', 'The suit is getting dry. It hates that.'],
 };
 

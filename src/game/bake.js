@@ -46,7 +46,7 @@ function ovenBits(apt) {
 
 /** Cookies set in whatever shape their dough deserves: greasy ones run, dry ones tear. */
 /** butter cookies stay pale gold on top with a browned edge */
-const goldOf = (s) => { if (s.recipe === 'bear') for (const c of s.state.cookies) c.vol.material.userData.uniforms.uToast.value = 0.7; };
+const goldOf = (s) => { if (s.base === 'bear') for (const c of s.state.cookies) c.vol.material.userData.uniforms.uToast.value = 0.7; };
 function finishCookie(s, c, amt, eq) {
   goldOf(s);
   const m = mood(s), sp = ((s.recipe === 'hedgehog' ? 0.03 : 0.05) + Math.max(0, -m) * 0.2) * Math.min(1, eq / 10), crack = Math.max(Math.max(0, m), Math.max(0, amt - 1.45) * 0.8);
@@ -58,7 +58,7 @@ function finishCookie(s, c, amt, eq) {
 export async function phaseBake(s) {
   const apt = s.game.apartment, k = s.k, tray = k.p.Tray, N = apt.nodes;
   const bits = ovenBits(apt);
-  const puff = s.recipe === 'puff', tart = s.base === 'tart', honey = s.recipe === 'honey';
+  const puff = s.recipe === 'puff', tart = s.base === 'tart', honey = s.recipe === 'honey' || !!s.state.loaf, rise = s.state.loaf?.rise || honeyRise, risen = s.state.loaf?.risen || honeyFinish;
   if (puff) s.say('Toaster oven, one-ninety. And do NOT open the door.', 'トースターで190度。扉はあけないで');
   else if (tart) s.say('One-eighty. Golden all over, no pale corners.', '180度。すみまできつね色に');
   else if (honey) s.say('One-seventy. They will climb right over the rim.', '170度。ふちからもりあがるよ');
@@ -169,8 +169,8 @@ export async function phaseBake(s) {
     s.almonds?.setToast(Math.min(1, b / 1.1));
     if (puff && !spread && t > 0.8 && rises >= 4 && !risePend) { spread = true; puffFinish(s, amt); }
     if (tart && !spread && t > 0.5) { spread = true; tartFinish(s, amt); }
-    if (honey && !risePend && rises < 4 && t > 0.1 + rises * 0.15) { risePend = true; honeyRise(s, rises++).then(() => { risePend = false; }); }
-    if (honey && !spread && t > 0.82 && rises >= 4 && !risePend) { spread = true; honeyFinish(s, amt); }
+    if (honey && !risePend && rises < 4 && t > 0.1 + rises * 0.15) { risePend = true; rise(s, rises++).then(() => { risePend = false; }); }
+    if (honey && !spread && t > 0.82 && rises >= 4 && !risePend) { spread = true; risen(s, amt); }
     if (!puff && !tart && !honey && !spread && t > 0.5) {
       spread = true;
       for (const c of s.state.cookies) finishCookie(s, c, amt, eqMin);
@@ -182,7 +182,7 @@ export async function phaseBake(s) {
   const early = at < 0.995, got = amt * Math.pow(at, 1.2);
   hum.stop(0.6); tick.stop(0.1);
   if (puff && !spread) { while (risePend) await wait(0.05); while (rises < 4) await puffRise(s, rises++); await puffFinish(s, amt); }
-  if (honey && !spread) { while (risePend) await wait(0.05); while (rises < 4) await honeyRise(s, rises++); await honeyFinish(s, amt); }
+  if (honey && !spread) { while (risePend) await wait(0.05); while (rises < 4) await rise(s, rises++); await risen(s, amt); }
   if (tart && !spread) await tartFinish(s, got);
   if (!puff && !tart && !honey && !spread) await Promise.all(s.state.cookies.map((c) => finishCookie(s, c, got, eqMin * at)));
   if (puff && at < 0.86) {     // steam holds choux up until the walls have set

@@ -14,6 +14,7 @@ import { drawPad } from '../ui/sheet.js';
 import { canvasMaterial } from './props.js';
 import { phaseIcon } from '../ui/icons.js';
 import { phaseCream, phaseEgg, phaseFlour } from './prep.js';
+import { MORE, moreFlow, moreNeeds, TABLE, MORE_LABEL } from './more/index.js';
 import { phaseKnead, phaseRoll, phaseCut, phaseDecorate, setupCutters } from './board.js';
 import { phaseBake } from './bake.js';
 import { phaseShape, phaseAlmonds } from './hedgehogCookie.js';
@@ -50,13 +51,15 @@ const NOTE_OF_TART = { recipe: 0, gather: 0, unpack: 0, cream: 0, egg: 0, flour:
 const NOTE_OF_HONEY = { recipe: 0, gather: 0, unpack: 0, cream: 1, egg: 1, honey: 2, batter: 3, pour: 4, bake: 5, trim: 6, unmold: 6, bees: 7, photo: 7, eat: 7 };
 const NOTES = { dirt: NOTE_OF_DIRT, dorayaki: NOTE_OF_DORA, honey: NOTE_OF_HONEY, bear: NOTE_OF, hedgehog: NOTE_OF_HH, seal: NOTE_OF_SEAL, lemon: NOTE_OF_LEMON, puff: NOTE_OF_PUFF, tart: NOTE_OF_TART, tartcat: NOTE_OF_TART, tartgrape: NOTE_OF_TART, tartmango: NOTE_OF_TART };
 
+for (const [id, M] of Object.entries(MORE)) { FLOW[id] = moreFlow(M); NOTES[id] = M.note; }
+
 // where each ingredient rests on the prep table (Blender xy, yaw)
 export const HOME = {
   Flour: [1.12, 1.55, 2], Sugar: [1.29, 1.57, -4], Cocoa: [1.43, 1.56, 12], Eggs: [1.70, 1.55, -3],
   Butter: [1.56, 1.41, -9], Strawberry: [1.27, 1.40, 6], ChocoChips: [1.12, 1.36, 3], Almonds: [1.35, 1.41, 14],
   ShiroAn: [1.6, 1.53, 8], Lemon: [1.36, 1.43, 10], CreamCheese: [1.74, 1.44, -6], KuroGoma: [1.48, 1.56, 5],
   CreamJug: [1.76, 1.42, 200], Cherries: [1.36, 1.44, 0], FreshStrawberries: [1.36, 1.43, 8], FreshBlueberries: [1.36, 1.43, -6], FreshMuscat: [1.205, 1.40, 12], FreshMango: [1.27, 1.40, 4], HoneyJar: [1.40, 1.40, 0], Anko: [1.565, 1.545, 8],
-  RationTin: [1.23, 1.42, 6], WormPack: [1.60, 1.53, 0],
+  RationTin: [1.23, 1.42, 6], WormPack: [1.60, 1.53, 0], ...TABLE,
 };
 const NEEDS = {
   bear: { fridge: ['Butter', 'Eggs'], pantry: ['Flour', 'Sugar', 'Cocoa'], extra: ['Strawberry', 'ChocoChips'], line: ['Flour, sugar, cocoa. Extras if you like.', '粉と砂糖とココア。おまけもどうぞ'] },
@@ -72,7 +75,8 @@ const NEEDS = {
   dirt: { fridge: ['CreamJug'], pantry: ['RationTin', 'WormPack', 'Cocoa'], extra: [], line: ['His biscuit tin, the sweet ration, and cocoa. For the soil.', ''], fline: ['Only the cream. The rest never needed a fridge.', ''] },
   lemon: { fridge: ['Lemon', 'CreamCheese'], pantry: ['Sugar', 'ChocoChips', 'KuroGoma'], extra: [], line: ['Sugar, chocolate, and my black sesame paste.', '砂糖、チョコ、黒ごまペースト'], fline: ['A lemon and the cream cheese. Middle shelf.', 'レモンとクリームチーズ。まんなかの段'] },
 };
-const LABEL = {
+for (const [id, M] of Object.entries(MORE)) NEEDS[id] = moreNeeds(M);
+const LABEL = { ...Object.fromEntries(Object.entries(MORE_LABEL).map(([n, t]) => [n, [t, '']])),
   Butter: ['butter', 'バター'], Eggs: ['eggs', 'たまご'], Flour: ['cake flour', '薄力粉'], Sugar: ['sugar', '砂糖'], Cocoa: ['cocoa', 'ココア'],
   Strawberry: ['strawberry powder', 'いちごパウダー'], ChocoChips: ['choco chips', 'チョコチップ'], Almonds: ['caramel almonds', 'キャラメルアーモンド'], ShiroAn: ['white bean paste', '白あん'],
   Lemon: ['lemon', 'レモン'], CreamCheese: ['cream cheese', 'クリームチーズ'], KuroGoma: ['black sesame paste', '黒ごまペースト'],
@@ -181,7 +185,7 @@ export class CookieSession {
       this.note(['plate', 'photo', 'eat'].includes(ph) && this.lastStep ? this.lastStep : NOTES[this.recipe][ph]);
       window.__phase = ph;
       this.ov.keepClear([]);
-      await this['phase_' + ph]();
+      const own = (await MORE[this.recipe]?.code())?.phases?.[ph]; await (own ? own(this) : this['phase_' + ph]());       // a recipe from elsewhere brings its own steps
       if (!['recipe', 'gather', 'photo'].includes(ph)) this.game.hedgehog?.react('happy');   // a little hop for every finished step
     }
   }
@@ -197,6 +201,7 @@ export class CookieSession {
       this.state.have = new Set([...N.fridge, ...N.pantry]);
       k.p.Basket.position.copy(B(2.42, 1.3, 0)); k.p.Basket.quaternion.copy(yaw(-30));
     }
+    const far = MORE[this.recipe], code = await far?.code(), how = code && await code.skip(Object.assign(this, { skipping: true }), ph, PHASES); this.skipping = false; if (far && !how) return;
     if (this.recipe === 'seal') { await skipSeal(this, ph); return; }
     if (this.recipe === 'lemon') { await skipLemon(this, ph); return; }
     if (this.recipe === 'puff') { await skipPuff(this, ph); return; }
@@ -222,8 +227,8 @@ export class CookieSession {
       await this.bowl.ops([{ op: 'ball', c: [0.1, 0.03, 0.11], r: [0.03, 0.007, 0.026], color: [236, 178, 64], lump: 0.0004, k: 0.008 }, { op: 'contain', ...BOWLC },
         ...swirl(30, 0.035, 0.8, { mix: 0.5, bowl: BOWLC })], { nomesh: true });
     }
-    if (this.recipe === 'honey') {
-      if (idx > PHASES.indexOf('honey')) {
+    if (this.recipe === 'honey' || how === 'later') {
+      if (!how && idx > PHASES.indexOf('honey')) {
         this.bowl.parts.honey = 45; this.bowl.grams += 45;
         await this.bowl.ops([{ op: 'ball', c: [0.105, 0.03, 0.105], r: [0.034, 0.006, 0.03], color: [214, 150, 50], lump: 0.0004, k: 0.008 }, { op: 'contain', ...BOWLC },
           ...swirl(36, 0.032, 0.75, { mix: 0.5, toward: [242, 214, 146], towardK: 0.06, puff: 0.00004, bowl: BOWLC })], { nomesh: true });
@@ -233,17 +238,17 @@ export class CookieSession {
         await this.bowl.ops([{ op: 'ball', c: [0.105, 0.03, 0.105], r: [0.044, 0.014, 0.044], color: [240, 205, 124], lump: 0.0006, k: 0.01 }, { op: 'contain', ...BOWLC },
           ...swirl(30, 0.03, 0.8, { mix: 0.5, toward: [240, 205, 124], towardK: 0.1, bowl: BOWLC })], { nomesh: true });
       }
-      await this.bowl.vol.remesh();
+      await this.bowl.vol.remesh(); if (how) { this.skipping = true; await code.later(this, ph, PHASES); this.skipping = false; return; }
       await skipHoney(this, ph, PHASES);
       return;
     }
     if (idx > PHASES.indexOf('flour')) {
       this.bowl.parts.flour = 110; this.bowl.grams += 110;
       await this.bowl.ops([{ op: 'ball', c: [0.105, 0.03, 0.105], r: [0.045, 0.02, 0.045], color: [240, 222, 182], lump: 0.002, k: 0.01 }, { op: 'contain', ...BOWLC }], { nomesh: true });
-      this.state.doughInfo = await this.bowl.gather();
+      this.state.doughInfo = await this.bowl.gather(); await this.afterBowl?.();
     } else await this.bowl.vol.remesh();
     const { skipBoard } = await import('./board.js');
-    await skipBoard(this, ph);
+    await skipBoard(this, far?.cutter && !['knead', 'roll', 'cut', 'bake', 'plate', 'photo', 'eat'].includes(ph) ? 'decorate' : ph);
   }
 
   _putHome(name) {

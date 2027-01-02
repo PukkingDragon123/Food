@@ -7,8 +7,8 @@ import { write, pen, paper } from '../ui/sheet.js';
 import { Knight } from './knight.js';
 import { biter, flop } from './serve.js';
 import { FOLK } from './guestbook.js';
-import { recipeCard } from './recipe.js';
-import { NAMES } from '../game/paper.js';
+import { recipeCard, gift } from './recipe.js';
+import { NAMES, RECIPES } from '../game/paper.js';
 import { Crumbs } from '../game/finish.js';
 
 /**
@@ -23,6 +23,7 @@ export const OUT = B(0.52, -0.80, -0.12), STEP = B(0.62, -1.26, -0.12), IN = B(0
 const WISHES = [
   { want: 'dorayaki', text: ['To the cook.', 'One small shield. Round, soft,', 'with beans inside.', 'It must fit through here:'], gap: true, pay: 700, ask: 'A small round shield. Soft. With beans inside.', taste: 'It is warm in here now.', thanks: 'I have been paid worse for real shields.' },
   { want: 'bear', text: ['To the cook.', 'I was told of bears. Small', 'ones, made with butter.', 'I would like to win for once.'], pay: 600, ask: 'The bears. The small ones.', taste: 'He did not fight back.', thanks: 'A brave bear. All of them were.' },
+  { want: 'shield', text: ['To the cook.', 'You have the lion now.', 'Six small shields, please.', 'I will lose to all of them.'], pay: 1100, ask: 'The shields of my house. All six.', taste: 'It is Sunday in here.', thanks: 'My mother would have liked your kitchen. She would have moved the table.' },
   { want: 'puff', text: ['To the cook.', 'Clouds. Filled ones.', 'What does not fit under,', 'I will push through the holes.'], pay: 900, ask: 'Clouds. Filled ones.', taste: 'There is cream on the inside. Leave it.', thanks: 'I will find some of it tomorrow.' },
   { want: 'lemon', text: ['To the cook.', 'Something cold. It is always', 'summer in here.', 'I mean the helmet.'], pay: 900, ask: 'Something cold. For in here.', taste: 'I can feel my face. Good evening, face.', thanks: 'It rained in my helmet. Thank you.' },
   { want: 'tart', text: ['To the cook.', 'A crown, with red stones,', 'that a man can eat.', 'I will not tell the king.'], pay: 900, ask: 'The crown with the red stones.', taste: 'So this is what kings do all day.', thanks: 'Long live the cook.' },
@@ -43,7 +44,7 @@ async function drawWish(ctx, w) {
 
 /** what is his alone; the rest of a visit goes the same way for everybody who comes to the door */
 const OSRIC = {
-  key: 'osric', who: 'Osric', name: 'Sir Osric', sheet: 'Parchment', near: 0.46, wishes: WISHES, chat: CHAT, about: [4, 'Tanuki.'], draw: drawWish, shiny: /^metal$/, glow: 1, eye: 0.54, close: [B(5.02, 2.00, 0.95), B(5.80, 1.62, 0.655)],
+  brings: { say: ['I carry something for you. It is not for eating. Well. Afterwards.', 'The seal of my house. It has pressed wax on four treaties and one apology.', 'My mother pressed it into dough on Sundays. I was allowed one shield a year.'], after: 'Now there are two kitchens that know it.', card: { back: '#cfc09a', print: 'BY ORDER|OF THE KING', note: 'press hard. he is a lion', by: 'Osric' }, thing: gift('Stamp', 0.4) }, key: 'osric', who: 'Osric', name: 'Sir Osric', sheet: 'Parchment', near: 0.46, wishes: WISHES, chat: CHAT, about: [4, 'Tanuki.'], draw: drawWish, shiny: /^metal$/, glow: 1, eye: 0.54, close: [B(5.02, 2.00, 0.95), B(5.80, 1.62, 0.655)],
   can: 'Pardon me, madam.', polite: ['After you.', 'No. After you.', 'I have all day. I am mostly metal.', 'After you.'], room: 'He takes up a lot of room.', wrote: ['I wrote it down. My voice gets lost in here.', 'I wrote it down.'], wrong: 'That is not what I wrote. It smells good, though.', right: ['A shield.', 'That is the one.'], other: 'I will wait for the other one.', gift: 'Gold. Bite it. No, let me.', bye: ['I must ride before dark.', 'The horse is getting ideas.', 'Same time. Whenever that is.'],
 };
 
@@ -206,12 +207,12 @@ export class Visits {
   }
   /** On a later visit they bring something from home: how to make what they miss. L.brings: { say, after, card, thing(s) → an object for the table } */
   async _bring(s) {
-    const { game, k, me } = this, { rig, overlay: ov, audio, engine: eng } = game, f = FOLK.find((q) => q.key === this.L.key)?.brings, b = this.L.brings; if (!f || !b || me.n + 1 !== f.at) return;
+    const { game, k, me } = this, { rig, overlay: ov, audio, engine: eng } = game, f = FOLK.find((q) => q.key === this.L.key)?.brings, b = this.L.brings; if (!f || !b || !RECIPES[f.id] || me.n + 1 !== f.at) return;
     const card = await recipeCard(f.id, b.card), G = this.present = new THREE.Group(), to = B(5.235, 1.710, TOP + 0.0008), hand = () => k.hands[1].p.clone().add(new V3(-0.045, -0.022, 0.0)); G.name = 'Prop_Present'; G.userData.keep = true; game.apartment.scene.add(G); card.rotation.y = WEST + 0.10; card.visible = false; G.add(card);
     await wait(0.4); await this.tell(...b.say.slice(0, 1).map((t) => [this.L.who, t, 0.2])); const thing = await b.thing?.(s); if (thing) { thing.traverse((o) => { o.userData.keep = true; o.raycast = () => {}; }); G.add(thing); thing.position.copy(B(5.318, 1.530, TOP)); thing.visible = false; }
     // what it is made from, then the card
     const lay = async (o, end, off, sound) => { this.gaze = () => (o.visible ? o.position : k.root.localToWorld(new V3(-0.08, 1.0, 0.3))); k.reach(1, () => ({ p: k.root.localToWorld(new V3(-0.085, 0.74, (k.sitZ || 0) + 0.20)), fingers: [0.55, 0.45, 0.45], palm: [0.45, -0.1, -0.85] }), { speed: 2.6, curl: 0.55 }); await wait(1.0); audio.play('cloth', { vol: 0.35, rate: 1.1 }); o.visible = true; const over = end.clone().add(new V3(0.055, 0.075, 0)), fol = eng.add(() => { o.position.copy(hand()).add(off); }); k.reach(1, () => ({ p: over, fingers: [0.05, -0.45, 0.85], palm: [0.10, -0.90, -0.40] }), { speed: 2.0, curl: 0.42 }); await wait(1.35); fol(); const a = o.position.clone(); await tween(0.42, (q) => o.position.lerpVectors(a, end, q), ease.inOut); audio.play(...sound); k.reach(1, null, { speed: 2.2 }); await wait(0.7); };
-    if (thing) { await lay(thing, thing.position.clone(), new V3(-0.02, -0.075, 0), ['tray', { vol: 0.3, rate: 1.25 }]); if (b.say[1]) await this.tell([this.L.who, b.say[1], 0.2]); }
+    if (thing) { await lay(thing, thing.position.clone(), new V3(-0.02, -0.075, 0), ['tray', { vol: 0.3, rate: 1.25 }]); if (b.say[1]) await this.tell([this.L.who, b.say[1], 0.2]); } else if (b.say[1]) await this.tell([this.L.who, b.say[1], 0.2]);
     await lay(card, to, new V3(0, 0, 0), ['page_turn', { vol: 0.35, rate: 1.3 }]); this.gaze = () => card.position; rig.goTo(to.clone().add(new V3(-0.170, 0.300, 0.0)), to.clone().add(new V3(0.016, 0, 0)), { fov: 34, duration: 1.4 }); eng.focus(0.33, 0.12, 0.8); await wait(1.2); for (const t of b.say.slice(2)) await this.tell([this.L.who, t, 0.2]);
     game.input.hideCursor(false); await new Promise((res) => { const h = ov.hint('take the recipe', { anchor: () => to.clone().add(new V3(-0.045, 0, -0.088)), choice: () => { h.remove(); res(); } }); }); game.input.hideCursor(true); audio.play('page_turn', { vol: 0.4 }); const cam = eng.camera, end = () => cam.localToWorld(new V3(0.03, -0.16, -0.10)); await arc(card, () => ({ pos: end(), quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), 1.2)) }), { dur: 0.8, height: 0.02, squash: 0 }); card.visible = false; ov.say(`New on the fridge: ${NAMES[f.id]}`); audio.play('furin', { vol: 0.25 }); await wait(1.3); this.gaze = null; if (b.after) { rig.goTo(...this.L.close, { fov: this.L.fov || 47, duration: 1.4 }); eng.focus(0.95, 0.5, 0.8); await wait(0.9); await this.tell([this.L.who, b.after, 0.2]); }
   }

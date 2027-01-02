@@ -55,7 +55,7 @@ function pearl(c, p, n, r, nose = false) {
 }
 
 // ------------------------------------------------------------------ the pan: its inner profile, the liquid, the flame
-class PanSim {
+export class PanSim {
   constructor(s) {
     this.s = s;
     const pan = this.pan = s.k.p.Pan;

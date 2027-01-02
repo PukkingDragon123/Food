@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gift } from './recipe.js';
 import { B } from '../core/assets.js';
 import { tween, arc, ease, wait } from '../game/motion.js';
 import { pen, tick, paper, RED } from '../ui/sheet.js';
@@ -29,7 +30,7 @@ const MINE = { honey: 'I would like to meet the bees and thank them one at a tim
 const WISHES = [
   { list: ['dorayaki', 'lemon', 'puff', 'bear', 'tart', 'honey'], pay: 6200, thanks: 'That was all of it. Every single one. Thank you.' },
   { list: ['hedgehog', 'seal', 'tartgrape', 'lemon', 'dorayaki'], pay: 5400, thanks: 'All five. I checked the list twice, for fun.' },
-  { list: ['puff', 'tartcat', 'honey', 'bear', 'tartmango', 'seal', 'dorayaki', 'lemon'], pay: 9000, thanks: 'Eight out of eight. I have never felt so complete.' },
+  { list: ['claude', 'puff', 'tartcat', 'honey', 'bear', 'seal', 'dorayaki', 'lemon'], pay: 9600, thanks: 'Eight out of eight. I have never felt so complete.' },
   { list: ['tart', 'hedgehog', 'puff', 'honey', 'tartgrape', 'dorayaki', 'bear'], pay: 7600, thanks: 'Seven for seven. We will talk about this for a long time. To ourselves.' },
 ];
 const CHAT = [
@@ -49,7 +50,7 @@ async function drawOrder(c, w) {
 }
 
 const CLAUDE = {
-  key: 'claude', who: WHO, name: 'Claude', sheet: 'Printout', order: 'the order', place: 'screens', near: 0.10, wishes: WISHES, chat: CHAT, about: [6, 'No.'], draw: drawOrder, shiny: /(?!)/, glow: 1, beat: 300, eye: 0.60, fov: 45, close: [B(5.00, 2.10, 0.74), B(5.74, 1.64, 0.57)],
+  brings: { say: ['We wrote something for you. It took nine drafts. It is a biscuit.', 'This is for the colour. We tried a lot of orange. This one felt like us.', 'Six steps. We left out the seventh, it was just us saying thank you.'], after: 'If one comes out crooked, keep it. That one is usually the funny one.', card: { back: '#e6d9c6', print: 'PAGE 1|OF 1', note: 'two eyes. level. it matters', by: 'Claude' }, thing: gift('SquashTin', -0.3) }, key: 'claude', who: WHO, name: 'Claude', sheet: 'Printout', order: 'the order', place: 'screens', near: 0.10, wishes: WISHES, chat: CHAT, about: [6, 'No.'], draw: drawOrder, shiny: /(?!)/, glow: 1, beat: 300, eye: 0.60, fov: 45, close: [B(5.00, 2.10, 0.74), B(5.74, 1.64, 0.57)],
   mid: 0.42, can: 'Sorry, small green elephant.', polite: ['After you. I have all the time there is.', 'You first. I insist, politely.', 'I can wait. I am very good at it.', 'After you.'], room: 'How many of you are there.', wrote: ['It is in writing. I like things in writing.', 'I made a list again.'], wrong: 'That is not on the list. It looks very kind, though.', right: ['Number', 'Number'], other: 'We will wait for the others.', gift: 'These are arcade tokens.', bye: ['We will let you rest. Thank you for having all of us.', 'Good night, small kitchen.', 'We are going home. It is behind the hill with all the lights on.'], door: 'That was a very polite knock. I do not trust it.',
 };
 

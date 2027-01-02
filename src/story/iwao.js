@@ -3,6 +3,9 @@ import { B, loadGLTF, loadTex } from '../core/assets.js';
 import { beeSkin } from '../market/bees.js';
 import { arc, tween, ease, wait } from '../game/motion.js';
 import { verdict } from '../game/fails.js';
+import { NAMES, RECIPES } from '../game/paper.js';
+import { FOLK } from './guestbook.js';
+import { recipeCard } from './recipe.js';
 import { Crumbs } from '../game/finish.js';
 import { write } from '../ui/sheet.js';
 import { Visits, V3, clamp, S, LORD } from './visits.js';
@@ -17,6 +20,7 @@ const Q = (x, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Eul
 const WISHES = [
   { want: 'honey', text: ['Something the bees made.', 'I had bees once,', 'in the left ear.', 'It was never quiet. I miss it.'], pay: 900, ask: 'What the bees made. The bees need not come.', taste: 'Yes. That is what they were always talking about.', thanks: 'My ear is less empty now.' },
   { want: 'hedgehog', text: ['The small one with spines.', 'One of them slept on me', 'for a winter.', 'He was very polite.'], pay: 900, ask: 'The small one with spines. He was polite.', taste: 'He is louder than he used to be.', thanks: 'I will remember where I put him.' },
+  { want: 'moss', text: ['Stones.', 'Soft ones, with moss.', 'You have the leaf now.', 'I will bring the quiet.'], pay: 1200, ask: 'The stones. I will be careful with them.', taste: 'This one is from behind my knee. I would know it anywhere.', thanks: 'Nobody ever made me a hill before.' },
   { want: 'bear', text: ['A bear.', 'Smaller than the last one.', 'The last one sat on my nose', 'until spring.'], pay: 900, ask: 'A bear. A small one, please.', taste: 'He did not even growl.', thanks: 'Tell his mother he was brave.' },
   { want: 'seal', text: ['A grey one, round, smooth,', 'lying down.', 'I thought it was a stone.', 'I would like it to be a stone.'], pay: 950, ask: 'The grey one who lies there. I respect that.', taste: 'Not a stone. I am not disappointed.', thanks: 'He had the right idea.' },
   { want: 'dorayaki', text: ['Two round ones,', 'with something dark in between,', 'held together.', 'I know how that is.'], pay: 800, ask: 'Two that are held together. Without string, if you can.', taste: 'So that is how it is done.', thanks: 'I will tell the hands about this.' },
@@ -34,7 +38,7 @@ let leaf; async function draw(ctx, w) {
 }
 
 const IWAO = {
-  key: 'iwao', who: 'Iwao', name: 'Iwao', sheet: 'Leaf', place: 'forest', near: 0, wishes: WISHES, chat: CHAT, about: [3, 'Mostly dinner.'], draw, shiny: /(?!)/, glow: 1, beat: 520, door: 'That was not a fist. That was a hill.',
+  brings: { say: ['Something grew while I was waiting.', 'It is for stones. But you have small teeth. So you make the stones soft.'], after: 'Put it somewhere it can be slow.', card: { back: '#b3b48c', print: 'N|W + E|S', note: 'do not hurry the moss', by: 'Iwao' } }, key: 'iwao', who: 'Iwao', name: 'Iwao', sheet: 'Leaf', place: 'forest', near: 0, wishes: WISHES, chat: CHAT, about: [3, 'Mostly dinner.'], draw, shiny: /(?!)/, glow: 1, beat: 520, door: 'That was not a fist. That was a hill.',
   can: '', polite: ['I am not in a hurry. I am never in a hurry.'], room: 'He is letting the moss in.', wrote: ['I wrote it on a leaf. Take your time. I have some.', 'It is on the leaf. I will be here.'], wrong: 'That is not the one. I will hold it anyway.', right: ['Oh. It weighs nothing.', 'That is the one.'], other: 'I will wait. I am good at it.', gift: 'There is a bee in it. She looks rested.', bye: ['I will drift home. It takes all night.', 'The hands are tired. The head is always tired.', 'Do not get up. I cannot either.'],
 };
 /** where the open hand waits, where the other one holds on, and where he keeps his head */
@@ -148,7 +152,7 @@ export class Iwao extends Visits {
       s.k.lifts?.delete(c.holder); await c.vol.info?.(); c.vol.mesh.geometry.computeBoundingBox(); const bb = c.vol.mesh.geometry.boundingBox, low = bb.min.y; s.k.scene.attach(c.holder); snd('cloth', 0.2, 0.9); const flat = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), 0.5); await arc(c.holder, () => ({ pos: k.give.palm(0.012 - low), quat: flat }), { dur: 1.1, height: 0.10, squash: 0 }); k.give.B.hand.attach(c.holder); snd('plate_set', 0.12, 0.7); k.give.tap = 0; k.give.set({ f: [0.42, 0.50, 0.36], th: [0.25, 0.45, 0.3], sp: 0.9 }); rig.goTo(B(1.44, 0.80, 0.90), B(0.62, 0.22, 0.34), { fov: 48, duration: 1.8 }); await wait(0.7); await this.tell([WHO, wanted ? this.L.right[me.n ? 1 : 0] : this.L.wrong, 0]);
       plate.visible = false; await this._eat({ s, c, low, snd, crumbs, w, bad, wanted, foc: (f) => { foc?.(); foc = f; } }); c.holder.removeFromParent(); c.eaten = true; c.vol.dispose(); (c.extra || []).forEach((x) => x.dispose());
     }
-    let extra = 0; if (wanted) { k.nod = 1; await this.tell([WHO, w.thanks]); await this.pay(); extra = w.pay; if (!me.n) { lord.him.curious = 1; await this.tell([LORD, this.L.gift, 0]); lord.him.curious = 0; } else await wait(0.8); me.n++; me.here = false; me.seen = this._cooked() + 1; this.state = 'fed'; game.profile.store(); } else { await this.tell([WHO, this.L.other]); this._offer(1.6); this.note.visible = true; }
+    let extra = 0; if (wanted) { k.nod = 1; await this.tell([WHO, w.thanks]); await this.pay(); await this._bring(s); extra = w.pay; if (!me.n) { lord.him.curious = 1; await this.tell([LORD, this.L.gift, 0]); lord.him.curious = 0; } else await wait(0.8); me.n++; me.here = false; me.seen = this._cooked() + 1; this.state = 'fed'; game.profile.store(); } else { await this.tell([WHO, this.L.other]); this._offer(1.6); this.note.visible = true; }
     foc?.(); foc = null; k.lookAt = null; k.jawTo = 0; k.pleasedTo = 0.3; game.input.hideCursor(false); game.hands?.use?.(null); const last = this.state;
     return { extra, bad, wanted, back: { at: [1.24, 1.26], look: [0.62, 0.0, 1.18] }, after: async () => { this._tidy?.(); if (last === 'fed' && this.state === 'fed') { await wait(0.8); this.leave(); } } };
   }
@@ -160,6 +164,13 @@ export class Iwao extends Visits {
     // stone teeth, if he has teeth. Leaves come down
     k.lidTo = 0.75; for (let i = 0; i < 5; i++) { k.jawTo = 0.10 + 0.05 * (i % 2); k.tiltTo = 0.025 * (i % 2 ? 1 : -1); await wait(0.24); k.jawTo = 0; snd('stone', 0.34, 0.75 + 0.15 * Math.random(), { dur: 0.45 }); snd('cookie_bite', 0.30, 0.50, { lowpass: 1100 }); this.quake(0.0022); for (let q = 0; q < 7; q++) crumbs.spawn(k.mouth(0.03).add(new V3((Math.random() - 0.5) * 0.26, -0.02, 0)), [[154, 92, 42], [217, 168, 96], [74, 96, 34], [58, 76, 26]][q % 4], new V3((Math.random() - 0.5) * 0.3, 0.05, -0.12 - 0.2 * Math.random())); await wait(0.30); }
     snd('boom', 0.16, 0.6); k.nod = 0.6; k.lidTo = 0; k.tiltTo = 0; await wait(0.8); if (bad) { k.shake = 1.1; k.browTo = -0.6; this.creak(0.4); await this.tell([WHO, bad.line[0]]); k.browTo = 0.3; } else { k.pleasedTo = 1; k.browTo = 0.8; k.hold.wiggle = 1; k.give.wiggle = 1; await wait(0.5); await this.tell([WHO, wanted ? w.taste : 'I do not know what it was. It was kind.', 0.3]); k.pleasedTo = 0.6; }
+  }
+  /** his hands are too big for a table: it lies on the palm, and he holds it in through the door */
+  async _bring() {
+    const { game, k, me } = this, { rig, engine: eng, overlay: ov, audio } = game, f = FOLK.find((q) => q.key === this.L.key)?.brings, b = this.L.brings; if (!f || !RECIPES[f.id] || me.n + 1 !== f.at) return; const card = await recipeCard(f.id, b.card), cam = eng.camera;
+    k.give.set('fist'); this.creak(0.4); await k.give.go(at(new V3(0.72, 0.10, -0.10), Q(0.1, 0.05, Math.PI)), 1.3); if (this.coin) this.coin.visible = false; await this.tell([WHO, b.say[0], 0.2]); card.traverse((o) => { o.userData.keep = true; }); game.apartment.scene.add(card); card.visible = false; const lie = () => k.give.palm(0.030), fol = eng.add(() => { card.position.copy(lie()); card.rotation.set(0, 0.5, 0); });
+    await k.give.go(at(new V3(0.69, 0.13, 0.05), Q(0.04, 0.05, Math.PI)), 1.5); this.inn = 1; rig.goTo(B(0.94, 0.86, 0.80), B(0.69, 0.33, 0.14), { fov: 40, duration: 1.4 }); card.visible = true; audio.play('page_turn', { vol: 0.35, rate: 1.1 }); k.give.set({ f: [0.10, 0.14, 0.10], th: [0.02, 0.12, 0.1], sp: 0.8 }); k.lookAt = lie; await wait(0.9); eng.focus(cam.position.distanceTo(card.position), 0.4, 0.9); await this.tell([WHO, b.say[1], 0.2]);
+    game.input.hideCursor(false); await new Promise((res) => { const h = ov.hint('take the recipe', { anchor: () => card.position.clone().add(new V3(0.06, 0.06, 0)), choice: () => { h.remove(); res(); } }); }); game.input.hideCursor(true); fol(); audio.play('page_turn', { vol: 0.4 }); await arc(card, () => ({ pos: cam.localToWorld(new V3(0.03, -0.18, -0.12)), quat: cam.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), 1.2)) }), { dur: 0.8, height: 0.03, squash: 0 }); card.removeFromParent(); ov.say(`New on the fridge: ${NAMES[f.id]}`); audio.play('furin', { vol: 0.25 }); await wait(1.3); await this.tell([WHO, b.after, 0.2]);
   }
   /** Resin, a very old drop of it, and somebody who got stuck in it on a warm day */
   async pay() {

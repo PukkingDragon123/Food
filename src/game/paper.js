@@ -1,4 +1,6 @@
 /** Recipe data, and the kitchen scale's liquid-crystal figures. */
+import { MORE, moreCard } from './more/index.js';
+
 export const RECIPE = {
   title: 'くまさんクッキー', en: 'little bear butter cookies',
   items: [['無塩バター', 'butter', '50g'], ['砂糖', 'sugar', '40g'], ['卵', 'egg', '1こ'], ['薄力粉', 'flour', '110g'], ['ココア', 'cocoa', 'ひとふり']],
@@ -84,9 +86,9 @@ export const RECIPE_DIRT = {
   steps: [['', 'wind the tin open with its key'], ['', 'pound the biscuits to dirt. mind the corners'], ['', 'cocoa, until it looks like a garden'], ['', 'whip the cream stiff'],
     ['', 'a mug: dirt, cream, dirt, cream, dirt'], ['', 'jelly worms on top. all five']],
 };
-export const RECIPES = { dirt: RECIPE_DIRT, bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY, dorayaki: RECIPE_DORAYAKI };
+export const RECIPES = { ...Object.fromEntries(Object.entries(MORE).map(([id, M]) => [id, moreCard(M)])), dirt: RECIPE_DIRT, bear: RECIPE, hedgehog: RECIPE_HEDGEHOG, seal: RECIPE_SEAL, lemon: RECIPE_LEMON, puff: RECIPE_PUFF, tart: RECIPE_TART, tartcat: RECIPE_TART_CAT, tartgrape: RECIPE_TART_GRAPE, tartmango: RECIPE_TART_MANGO, honey: RECIPE_HONEY, dorayaki: RECIPE_DORAYAKI };
 
-export const NAMES = { dirt: 'Jelly Worm Dirt Cup', bear: 'Little Bear Cookies', hedgehog: 'Hedgehog Cookies', seal: 'Seal Nerikiri', lemon: 'Lemon Seal Cake', puff: 'Seal Cream Puffs', tart: 'Strawberry Bear', tartcat: 'Blueberry Cat', tartgrape: 'Muscat Bear', tartmango: 'Mango Chick', honey: 'Honeycomb Bees', dorayaki: 'Dorayaki' };
+export const NAMES = { ...Object.fromEntries(Object.entries(MORE).map(([id, M]) => [id, M.name])), dirt: 'Jelly Worm Dirt Cup', bear: 'Little Bear Cookies', hedgehog: 'Hedgehog Cookies', seal: 'Seal Nerikiri', lemon: 'Lemon Seal Cake', puff: 'Seal Cream Puffs', tart: 'Strawberry Bear', tartcat: 'Blueberry Cat', tartgrape: 'Muscat Bear', tartmango: 'Mango Chick', honey: 'Honeycomb Bees', dorayaki: 'Dorayaki' };
 const QTY = { 'すこし': 'a little', '少し': 'a little', 'ひとふり': 'a dusting', 'ひとつまみ': 'a pinch', 'ひとつかみ': 'a handful', '1パック': '1 punnet' };
 /** A recipe as the board shows it: playful name, amounts anyone can read. */
 export const boardOf = (id) => { const R = RECIPES[id]; return { ...R, name: NAMES[id], items: R.items.map(([jp, en, q]) => [jp, en, QTY[q] || q.replace(/^(\d+)(こ|つぶ|個)$/, 'x$1')]) }; };
