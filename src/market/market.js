@@ -6,6 +6,7 @@ import { Keeper } from './keeper.js';
 import { Basket } from './basket.js';
 import { Walls } from './walls.js';
 import { GOODS, TALK, SHUT, BASKET } from './goods.js';
+import { Asks } from './asks.js';
 
 /**
  * The old street behind the shoe cupboard. You walk it on your own feet, pick a basket up from the counter, look at it,
@@ -38,8 +39,11 @@ export class Market {
     for (const s of SHUT) { let n = 0; box(s.at, s.size, { label: s.sign, onClick: async (hit) => { this.busy = true; for (let i = 0; i < 3; i++) { this.game.audio.play('wood_tap', { vol: 0.34, rate: 0.72 + Math.random() * 0.05 }); await wait(0.19); } await wait(0.5); this.busy = false; this.game.overlay.say(s.says[n++ % s.says.length]); void hit; } }); }
     for (const [n, w] of Object.entries(WHO)) box([w.at[0], w.at[1], w.mouth], [0.8, 0.9, 1.0], { label: { rabbit: 'Usu', bear: 'Kuma', monkey: 'Saru' }[n], onClick: () => { this.keepers[n].mood?.(); this.talk(n, 'again'); } });
     box([0, 0.02, 1.0], [0.95, 0.2, 2.0], { label: 'home', onClick: () => this.leave() });
-    this.touch = input.items; input.items = home;
+    this.asks = this.game.asks ||= new Asks(this.game); this.asks.stand(this); this.touch = input.items; input.items = home;
   }
+
+  /** something to read on a counter */
+  note(m, h) { this.game.input.register(m, { cursor: 'hover', enabled: () => this.game.walker.on && !this.game.walker.still && !this.busy, ...h }); }
 
   talk(n, kind, o) { const t = TALK[n], l = Array.isArray(t[kind]) ? t[kind] : [t[kind]]; this.said ||= {}; const i = this.said[n + kind] = (this.said[n + kind] ?? -1) + 1; return this.speak(n, l[i % l.length], o); }
   speak(n, text, o) { const k = this.keepers[n]; k.speak(Math.min(3.4, 0.5 + text.length * 0.052)); this.game.audio.play('squeak', { vol: 0.06, rate: 0.42 * TALK[n].voice + 0.1 + Math.random() * 0.06 }); return this.game.overlay.say(text, o); }
@@ -77,13 +81,20 @@ export class Market {
     game.place = this; walker.place = this; walker.scene = this.scene; this.quiet = [...audio.loops].map((h) => [h, h.vol]); for (const [h] of this.quiet) h.set(0, 0.6); this.sounds = [audio.loop('city_jp', { vol: 0.16, lowpass: 900, fadeIn: 2 })].filter(Boolean); if (cut) { walker.pos.set(0, 0.75); walker.yaw = walker.lookYaw = Math.PI / 2; walker.pitch = walker.lookPitch = 0.02; }
     this.met ||= {}; this.closest = null; this.since = 0; this.walls.open();
   }
+  /** back to the flat's own scene, whoever is standing in it */
+  exit() {
+    const { engine, input, apartment, walker, audio } = this.game, game = this.game; void audio; void apartment; for (const h of this.sounds) h.stop?.(0.6); this.walls.close(); this.in = false; game.place = null; walker.place = null; walker.scene = null; input.release(); input.items = this.back.items; engine.camera.remove(this.basket); this.basket.visible = false; game.apartment.scene.add(engine.camera); engine.setScene(game.apartment.scene, engine.camera); engine.focus(2.2, 3, 0); for (const [h, v] of this.quiet) h.set(v, 0.8);
+  }
   /** Home again, through the paper door. */
   async leave() {
     if (this.busy) return; this.busy = true; const { game } = this, { walker, engine, input, audio, overlay: ov } = game; walker.pause(true); audio.play('door_open', { vol: 0.35, rate: 1.1 }); ov.purse.classList.add('off');
-    await game.life.veil(true, 0.55); for (const h of this.sounds) h.stop?.(0.6); this.walls.close(); this.in = false; game.place = null; walker.place = null; walker.scene = null; input.release(); input.items = this.back.items; engine.camera.remove(this.basket); this.basket.visible = false; game.apartment.scene.add(engine.camera); engine.setScene(game.apartment.scene, engine.camera); engine.focus(2.2, 3, 0);
-    walker.pos.copy(walker.stand(0.86, 0.47)); walker.yaw = walker.lookYaw = 0.55; walker.pitch = walker.lookPitch = -0.05; walker.still = false; walker.vel.set(0, 0); walker.floor = walker._ground(); game.door?.shut(); this.busy = false; for (const [h, v] of this.quiet) h.set(v, 0.8);
+    await game.life.veil(true, 0.55); this.exit();
+    walker.pos.copy(walker.stand(0.86, 0.47)); walker.yaw = walker.lookYaw = 0.55; walker.pitch = walker.lookPitch = -0.05; walker.still = false; walker.vel.set(0, 0); walker.floor = walker._ground(); game.door?.shut(); this.busy = false;
     await game.life.veil(false, 0.6); if (this.basket.empty()) audio.play('paper_bag', { vol: 0.3 });
   }
+
+  /** they have been looking at the paper, and then at you */
+  hungry(n) { const m = this.asks.slip[n]; this.speak(n, { rabbit: 'The paper. Read the paper.', bear: 'I wrote something down. You do not have to. It is only if you like.', monkey: 'Psst. The paper. Read it like a secret.' }[n]); this.game.overlay.hint('a note', { anchor: () => m.getWorldPosition(new V3()).add(new V3(0, 0.07, 0)), circle: 34, life: 5 }); }
 
   dist(x, y) { return this.street.dist(x, y); }
 
@@ -91,8 +102,8 @@ export class Market {
     const { game } = this, { walker, engine: { camera: cam } } = game; this.street.update(dt); this.walls.update(dt, cam, this.in); if (this.in) U.uWalk.value.copy(cam.position).setY(cam.position.y); else U.uWalk.value.set(0, -9, 0);
     for (const it of this.items.values()) if (!it.held) { it.up = damp(it.up, it.to, 11, dt); it.node.position.set(it.pos.x, it.pos.y + 0.022 * it.up, it.pos.z); it.node.rotation.z = 0.03 * it.up * Math.sin(U.uT.value * 5); }
     // they notice you, one at a time
-    const F = cam.getWorldDirection(this.fwd ||= new V3()); let near = null, nd = 9; for (const [n, k] of Object.entries(this.keepers)) { const d = Math.hypot(k.root.position.x - cam.position.x, k.root.position.z - cam.position.z); if (d < nd) { nd = d; near = n; } if (d < 4.6 && this.in) k.look.lerp(cam.position, 1 - Math.exp(-dt * 5)); else k.look.lerp(k.home, 1 - Math.exp(-dt * 2)); k.root.visible = d < 13 && (d < 1.6 || (k.root.position.x - cam.position.x) * F.x + (k.root.position.z - cam.position.z) * F.z > -0.35 * d); k.detail(d); if (k.root.visible) k.update(dt); }
-    if (this.in && nd < 2.75 && near !== this.closest && !this.busy && walker.on) { this.closest = near; const k = this.keepers[near]; if (!this.met[near]) { this.met[near] = 1; k.greet(); this.talk(near, 'first').then(() => { if (this.in && this.closest === near && !this.busy) this.talk(near, 'first'); }); } else k.greet(); } else if (nd > 3.6) this.closest = null;
+    const F = cam.getWorldDirection(this.fwd ||= new V3()); let near = null, nd = 9; for (const [n, k] of Object.entries(this.keepers)) { const d = Math.hypot(k.root.position.x - cam.position.x, k.root.position.z - cam.position.z); if (d < nd) { nd = d; near = n; } if (k.gaze) k.look.lerp(k.gaze(), 1 - Math.exp(-dt * 7)); else if (d < 4.6 && this.in) k.look.lerp(cam.position, 1 - Math.exp(-dt * 5)); else k.look.lerp(k.home, 1 - Math.exp(-dt * 2)); k.root.visible = d < 13 && (d < 1.6 || (k.root.position.x - cam.position.x) * F.x + (k.root.position.z - cam.position.z) * F.z > -0.35 * d); k.detail(d); if (k.root.visible) k.update(dt); }
+    if (this.in && nd < 2.75 && near !== this.closest && !this.busy && walker.on) { this.closest = near; const k = this.keepers[near]; if (!this.met[near]) { this.met[near] = 1; k.greet(); this.talk(near, 'first').then(() => { if (this.in && this.closest === near && !this.busy) this.talk(near, 'first'); }).then(() => { if (this.in && this.closest === near && !this.busy && !this.asks.me(near).asked) this.hungry(near); }); } else k.greet(); } else if (nd > 3.6) this.closest = null;
     // the basket on your arm: comes up when something goes in, or when you look down at it
     const down = walker.pitch < -0.62 && this.basket.things.length ? 0.8 : 0; this.hold = damp(this.hold, Math.max(this.want, down), 7, dt); this.dip = damp(this.dip || 0, 0, 6, dt); const h = this.hold, b = this.basket, t = U.uT.value; b.visible = this.in && h > 0.02;
     const half = Math.tan(cam.fov * Math.PI / 360) * 0.62, X = Math.min(half * cam.aspect - 0.16, 0.36); b.position.set(X, -half + 0.045 - (1 - h) * 0.34 - this.dip * 0.022 + Math.sin(t * 1.3) * 0.002, -0.62); b.rotation.set(0.52, -0.35 + Math.sin(t * 0.9) * 0.02, this.dip * 0.06);

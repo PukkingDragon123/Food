@@ -9,6 +9,8 @@ import { Market } from './market.js';
  */
 const V3 = THREE.Vector3, M4 = THREE.Matrix4, X = 0.3408, Y0 = 0.125, Y1 = 0.815, Z0 = -0.052, Z1 = 0.712, W = Y1 - Y0, H = Z1 - Z0, K = 0.90 / W;       // the opening; the market's doorway is 0.90 wide
 export class CupboardDoor {
+  /** where a slip of paper can hang: in a row on the wall above the shoes */
+  slips() { const x = 0.0075; return [0, 1, 2].map((i) => ({ pos: new V3(x, 1.235 + [0, 0.018, -0.006][i], -(0.44 + i * 0.112)), quat: new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2) })); }
   constructor(game) {
     this.game = game; this.open = 0; this.to = 0; const apt = game.apartment, N = apt.nodes, S = apt.scene; this.market = game.market ||= new Market(game);
     // the doors swing on their outer edges

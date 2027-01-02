@@ -147,6 +147,14 @@ function reach(o, s, d, palm = new V3(0, 1, 0), along = d) {
   const { R } = o, m = s ? 1 : -1, fore = new V3(...R.wr[s]).sub(new V3(...R.el[s])).normalize(), f = new V3(...R.hand[0]), n = new V3(...R.hand[1]); f.x *= m; n.x *= m;                       // R.hand is the right one's (s = 1)
   const qf = new THREE.Quaternion().setFromUnitVectors(fore, d.clone().normalize()), qh = frame(along, palm).multiply(frame(f, n).invert()); return [qv(qf), qv(qf.clone().invert().multiply(qh))];
 }
+/** Both bones of an arm, and the paw: fingertips to T, fingers along f, palm towards n. Everything as rotations from how he stands at rest. */
+function limb(o, s, T, f, n) {
+  const { R } = o, m = s ? 1 : -1, v = (a) => new V3(...a), S = v(R.sh[s]), E = v(R.el[s]), W = v(R.wr[s]), f0 = v(R.hand[0]), n0 = v(R.hand[1]); f0.x *= m; n0.x *= m; const Q = frame(f, n).multiply(frame(f0, n0).invert()), w = T.clone().sub(f0.clone().multiplyScalar(o.tip).applyQuaternion(Q));
+  const a = E.distanceTo(S), b = W.distanceTo(E), D = w.sub(S), d = clamp(D.length(), Math.abs(a - b) + 0.01, a + b - 0.004), dir = D.normalize(), pole = new V3(s ? -0.85 : 0.85, -0.55, -0.1); pole.addScaledVector(dir, -pole.dot(dir)).normalize(); const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const e = dir.clone().multiplyScalar(a * c).addScaledVector(pole, a * Math.sqrt(1 - c * c)), q1 = new THREE.Quaternion().setFromUnitVectors(E.clone().sub(S).normalize(), e.clone().normalize()), i1 = q1.clone().invert(), q2 = new THREE.Quaternion().setFromUnitVectors(W.clone().sub(E).normalize(), dir.clone().multiplyScalar(d).sub(e).applyQuaternion(i1).normalize());
+  return [qv(q1), qv(q2), qv(q1.clone().multiply(q2).invert().multiply(Q))];
+}
+const rv = (v) => { const a = v.length(); return new THREE.Quaternion().setFromAxisAngle(a < 1e-6 ? U1 : v.clone().divideScalar(a), a); };
 const hump = (a, c, w) => Math.max(0, 1 - ((a - c) / w) ** 2) ** 2, U1 = new V3(0, 1, 0);
 
 /** who they are: colours, wardrobe, eyes, how they stand and what they do when nobody asks them to */
@@ -244,7 +252,7 @@ export class Keeper {
       put(geo, bends(std({ roughness: 0.95 }), { ...U, uH: v(0) }, part, 'skin', { head: COAT_V, body: carry + ' vH = 0.;', frag: skin }), part);
       for (let i = 1; i <= n; i++) { const h = i / n, m = bends(std({ roughness: 0.92, transparent: true, depthWrite: false, envMapIntensity: 0.8 }), { ...U, uH: v(h) }, part, 'hair', { head: COAT_V, pre: hairV, body: carry, frag: hair }), s = put(geo, m); s.castShadow = false; s.userData.cloth = true; s.renderOrder = 4 + i; (this.fur ||= []).push([s, n - i]); }
     };
-    hairy(P.Head, 'HEAD', lite ? 7 : 14); hairy(P.Arms, 'ARM', lite ? 5 : 10);
+    this.headGeo = P.Head; hairy(P.Head, 'HEAD', lite ? 7 : 14); hairy(P.Arms, 'ARM', lite ? 5 : 10);
     put(P.Cloth, bends(new THREE.MeshPhysicalMaterial({ roughness: 0.96, sheen: 0.25, sheenRoughness: 0.7, sheenColor: new THREE.Color(0.6, 0.55, 0.5) }), U, 'CLOTH', kind, { head: 'attribute vec4 _clo; attribute vec2 _wev; varying vec4 vC; varying vec2 vW; varying vec3 vO;', body: 'vC = _clo; vW = _wev * 2.; vO = position;', frag: cloth(K.dye) }), 'CLOTH');
     // eyes and scars: painted on
     const F = this.face = new Face(P.Head), [ex, ey, rx, ry] = R.dot, dots = [1, -1].map((k) => F.dot(ex * k, ey, rx, ry, k)); U.uEyeP.value = dots.map((g) => g.userData.at); U.uEyeR.value = ry; put(mergeGeometries(dots), bends(std({ roughness: 0.72, color: K.choc ?? CHOC, envMapIntensity: 0.35 }), U, 'HEAD', 'eye', { head: EYE_V, pre: EYE_P })).castShadow = false;
@@ -270,6 +278,14 @@ export class Keeper {
   /** one of his own small habits; without a name, any of them */
   mood(name) { const m = this.K.moods || {}; name = m[name] ? name : Object.keys(m)[Math.floor(Math.random() * Object.keys(m).length)]; if (name) this.acts[name] = 0; return name; }
 
+  /** Food. A paw (s: 1 = his right) goes where you say: {T, f, n} in his own space; k 0..1 how much of it. `grip()` is where the fingertips really are. */
+  reach(s, at) { this.goal ||= [null, null]; this.goalK ||= [0, 0]; if (at) this.goal[s] = at; this.goalTo ||= [0, 0]; this.goalTo[s] = at ? 1 : 0; }
+  grip(s = 1) { const { R, U } = this, v = (a) => new V3(...a), m = s ? 1 : -1, S = v(R.sh[s]), E = v(R.el[s]), W = v(R.wr[s]), T = U.uTurn.value, f = v(R.hand[0]); f.x *= m; f.multiplyScalar(this.tip).applyQuaternion(rv(T[s * 3 + 2])).add(W).add(U.uSlide.value[s]).sub(E).applyQuaternion(rv(T[s * 3 + 1])).add(E).sub(S).applyQuaternion(rv(T[s * 3])).add(S); f.y += this.inner.position.y; return this.root.localToWorld(f); }
+  get tip() { return this.K.tipAt ?? { rabbit: 0.085, bear: 0.125, monkey: 0.105 }[this.kind]; }
+  /** the front of the mouth in his own space, wherever his head is turned */
+  mouth(out = 0) { const { R } = this, a = this.lips ||= this._lips(), n = new V3(...R.neck); return new V3(0, a.y, a.z + out).sub(n).applyQuaternion(this.headQ || new THREE.Quaternion()).add(n); }
+  _lips() { const P = this.headGeo.attributes.position, y = this.R.hinge[1] - (this.kind === 'rabbit' ? 0.012 : 0.02); let z = 0; for (let i = 0; i < P.count; i++) if (Math.abs(P.getX(i)) < 0.02 && Math.abs(P.getY(i) - y) < 0.012) z = Math.max(z, P.getZ(i)); return new V3(0, y, z); }
+
   /** palm along palm */
   rub(p, r) { const f = new V3(...this.R.hand[0]); p.slide[0].copy(f).multiplyScalar(-r); p.slide[1].copy(f).multiplyScalar(r); }
   /** flour, out of everything he owns */
@@ -284,12 +300,14 @@ export class Keeper {
     /** this moment's pose; each kind adds its own */
     const p = this.p = { yaw: this.yaw, pitch: this.pitch + (this.nodding > 0 ? Math.sin(this.nodding * Math.PI * 3) ** 2 * 0.16 : 0), roll: this.yaw * -0.12 + Math.sin(t * 0.47) * 0.018 + talk * Math.sin(t * 2.3) * 0.02, jaw: syl * (K.gape ?? 0.22), brow: [0, 0, 0, 0], lid: [0, 0, 0, 0], puff: 0, grin: 0, ear: [new V3(), new V3()], arm: [0, 1].map(() => [new V3(), new V3(), new V3()]), slide: [new V3(), new V3()], bow: new V3(Math.sin(t * 0.53) * 0.006, 0, Math.sin(t * 0.61) * 0.012), y: 0, talk, syl };
     this.pt = damp(this.pt, this.pointing, 5, dt); K.pose(this, p, t, dt); if (this.greeting > 0) K.greet(this, p, this.greeting);
-    this.idleT -= dt; if (this.idleT < 0) { this.idleT = rand(7, 14); if (!p.talk && this.pointing < 0.1) this.mood(); }
+    this.idleT -= dt; if (this.idleT < 0) { this.idleT = rand(7, 14); if (!p.talk && this.pointing < 0.1 && !this.goalTo?.some((v) => v) && !(this.chew > 0)) this.mood(); }
     for (const n in this.acts) { const m = K.moods[n], a = (this.acts[n] += dt / m.time); if (a >= 1) delete this.acts[n]; else m.run(this, p, a, t, dt); }
+    if (this.chew > 0) { this.chew -= dt; p.jaw = Math.max(0, 0.10 * Math.sin(t * 11)) + 0.015; p.puff = Math.max(p.puff, 0.006 + 0.004 * Math.sin(t * 11 + 1)); p.roll += 0.02 * Math.sin(t * 5.5); } if (this.wide) p.jaw = Math.max(p.jaw, this.wide * (K.gulp ?? 0.42));
+    if (this.goalTo) for (const s of [0, 1]) { const k = this.goalK[s] = damp(this.goalK[s], this.goalTo[s], 7, dt), g = this.goal[s]; if (!g || k < 0.004) continue; const { T, f, n } = typeof g === 'function' ? g() : g; limb(this, s, T, f, n).forEach((v, j) => p.arm[s][j].lerp(v, k)); p.slide[s].multiplyScalar(1 - k); }
     this.blinkT -= dt; if (this.blinkT < 0) { this.blinkT = Math.random() < 0.18 ? 0.28 : rand(1.8, 5.2); this.blink = 1; } this.blink = Math.max(0, this.blink - dt / (K.slow ?? 0.20)); const b = Math.sin(Math.min(1, this.blink) * Math.PI) ** 0.7;
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, p.yaw, p.roll, 'YXZ')), an = 2 * Math.acos(clamp(q.w, -1, 1)), sn = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w)); H.set(q.x, q.y, q.z).multiplyScalar(an < 1e-4 ? 2 : an / sn);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.pitch, p.yaw, p.roll, 'YXZ')), an = 2 * Math.acos(clamp(q.w, -1, 1)), sn = Math.sqrt(Math.max(1e-9, 1 - q.w * q.w)); this.headQ = q; H.set(q.x, q.y, q.z).multiplyScalar(an < 1e-4 ? 2 : an / sn);
     U.uJaw.value = damp(U.uJaw.value, p.jaw, 20, dt); const bv = U.uBrow.value, lv = U.uLid.value; for (let i = 0; i < 4; i++) { bv.setComponent(i, damp(bv.getComponent(i), p.brow[i] * R.cheek[0] * 0.2, 9, dt)); const o = (this.lid ||= [0, 0, 0, 0])[i] = damp(this.lid?.[i] ?? 0, p.lid[i], 9, dt); lv.setComponent(i, Math.max(o, b)); }
-    U.uPuff.value = damp(U.uPuff.value, p.puff, 12, dt); U.uGrin.value = damp(U.uGrin.value, p.grin, 9, dt); U.uBow.value.lerp(p.bow, 1 - Math.exp(-9 * dt)); for (const s of [0, 1]) { U.uEar.value[s].lerp(p.ear[s], 1 - Math.exp(-10 * dt)); U.uSlide.value[s].lerp(p.slide[s], 1 - Math.exp(-14 * dt)); for (let j = 0; j < 3; j++) U.uTurn.value[s * 3 + j].lerp(p.arm[s][j], 1 - Math.exp(-7 * dt)); }
+    U.uPuff.value = damp(U.uPuff.value, p.puff, 12, dt); U.uGrin.value = damp(U.uGrin.value, p.grin, 9, dt); U.uBow.value.lerp(p.bow, 1 - Math.exp(-9 * dt)); for (const s of [0, 1]) { U.uEar.value[s].lerp(p.ear[s], 1 - Math.exp(-10 * dt)); U.uSlide.value[s].lerp(p.slide[s], 1 - Math.exp(-14 * dt)); for (let j = 0; j < 3; j++) U.uTurn.value[s * 3 + j].lerp(p.arm[s][j], 1 - Math.exp(-(this.goalK?.[s] > 0.02 ? 12 : 7) * dt)); }
     this.inner.position.y = damp(this.inner.position.y, p.y, 26, dt); this.flour?.update(dt);
   }
   dispose() { this.flour?.dispose(); this.specs?.dispose(); this.body.geometry.dispose(); this.root.traverse((o) => { if (o.isMesh) { if (o.geometry.attributes._side) o.geometry.dispose(); o.material.dispose(); o.customDepthMaterial?.dispose?.(); } }); this.root.removeFromParent(); }

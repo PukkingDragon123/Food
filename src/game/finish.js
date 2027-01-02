@@ -5,6 +5,7 @@ import { B } from '../core/assets.js';
 import { TABLE_Y, yaw } from './kitchen.js';
 import { tween, wait, arc, ease } from './motion.js';
 import { save, pack } from '../core/save.js';
+import { ASKS } from '../market/asks.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _rc = new THREE.Raycaster();
@@ -448,10 +449,10 @@ export async function phaseEat(s) {
   await s.rig.goTo(new THREE.Vector3(P.c.x, P.y + d * 0.74, P.c.z + d * 0.86), new THREE.Vector3(P.c.x, P.y + 0.008, P.c.z + 0.006), { fov: 36, duration: 1.3 });
   eng.focus(d * 1.13, 0.3, 0);
   // eat it yourself, or bring it to the one who asked
-  const lord = s.game.landlord, guest = s.game.visits?.waiting, who = lord && await new Promise((res) => {
-    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', (guest.wants(s.recipe) ? 'take it to ' : 'offer it to ') + guest.L.name], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
-    all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
-  }), served = who === 'guest' ? await guest.serve(s) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
+  const lord = s.game.landlord, guest = s.game.visits?.waiting, shop = s.game.asks?.wants(s.recipe), who = lord && await new Promise((res) => {
+    const ask = (name, want) => (want === s.recipe ? 'take it to ' : 'offer it to ') + name, all = [guest && ['guest', (guest.wants(s.recipe) ? 'take it to ' : 'offer it to ') + guest.L.name], shop && ['shop', `take it to ${ASKS[shop].name}`], ['lord', ask('Daifuku', s.game.orders?.now?.want)], ['me', 'eat it myself']].filter(Boolean), H = [], n = all.length - 1;
+    all.forEach(([v, text], i) => H.push(s.ov.hint(text, { anchor: () => new THREE.Vector3(P.c.x + P.r * (n > 2 ? 1.95 : n > 1 ? 1.42 : 1.0) * (i / n * 2 - 1), P.y + 0.01, P.c.z + P.r * 1.16), choice: () => { H.forEach((h) => h.remove()); res(v); } })));
+  }), served = who === 'guest' ? await guest.serve(s) : who === 'shop' ? await (await import('../market/treat.js')).treat(s, shop) : who === 'lord' && await (await import('../story/serve.js')).serve(s);
   if (served && who === 'guest') s.game.book?.ate(guest.L.key, s.recipe, served.wanted);
   if (!served) s.say('Now the best part. Pick one.', 'いちばん大事なところ。どれにする？');
   const bake = s.state.bake?.amount ?? 0.82;
