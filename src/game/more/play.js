@@ -15,6 +15,8 @@ export const V3 = THREE.Vector3, Q4 = THREE.Quaternion, UP = new V3(0, 1, 0), cl
 export const CHOC = [66, 36, 21], MAT = { choc: 1, icing: 2, powder: 3, caramel: 4 };
 const rc = new THREE.Raycaster();
 export const hitOn = (s, objs) => { rc.setFromCamera(s.input.ndc, s.game.engine.camera); return rc.intersectObjects(objs, false)[0] || null; };
+/** the piece under the pointer, or the one right beside it: nobody should have to aim at dough */
+export const nearest = (s, cs, reach = 0.027) => { const q = hitOn(s, cs.map((c) => c.vol.mesh)); if (q) return cs.find((c) => c.vol.mesh === q.object); let best = null, d = reach; for (const c of cs) { const o = c.holder.getWorldPosition(new V3()), p = onPlane(s, o.y + 0.008), l = p ? Math.hypot(p.x - o.x, p.z - o.z) : 9; if (l < d) { d = l; best = c; } } return best; };
 export const onPlane = (s, y) => s.input.planeHit(UP, new V3(0, y, 0));
 const now = Promise.resolve(), val = (f) => (typeof f === 'function' ? f() : f);
 export const T = (s, d, f, e = ease.inOut) => (s.skipping ? (f(1), now) : tween(d, f, e));
@@ -75,27 +77,27 @@ export async function pound(s, { usu, top, hits = 10, hit, text = 'bring it down
 // ------------------------------------------------------------------ pulling pieces off
 /** n times: take hold of the lump, pull, and a piece comes away. make(i) -> piece; spot(i) -> where it is set down. lump: {o: what you grab, c: () => middle, less(k)} */
 export async function tear(s, { lump, n, make, spot, text = 'pull a piece off', quatOf = (i) => yaw(i * 37 - 30), onto = null }) {
-  const cs = [], h = s.skipping ? null : hint(s, text, () => lump.c().add(new V3(0.02, 0.04, 0)), { offset: [70, -56] }), g = gest(s, 'drag-right', () => lump.c().add(new V3(0.03, 0.02, 0)), 50), m = beads(s, n); let fly = now;
+  s.game.hands?.use?.('off'); const cs = [], h = s.skipping ? null : hint(s, text, () => lump.c().add(new V3(0.02, 0.04, 0)), { offset: [70, -56] }), g = gest(s, 'drag-right', () => lump.c().add(new V3(0.03, 0.02, 0)), 50), m = beads(s, n); let fly = now;
   for (let i = 0; i < n; i++) {
-    const c = await make(i); cs.push(c); c.holder.visible = false; lump.less?.((i + 1) / n);
+    const c = await make(i); cs.push(c); c.holder.visible = false; if (s.skipping) lump.less?.((i + 1) / n);
     if (s.skipping) { c.holder.visible = true; await A(s, c.holder, { pos: spot(i), quat: quatOf(i) }); onto?.attach(c.holder); continue; }
     await new Promise((res) => {
-      let held = false, a = 0; const y = lump.c().y + 0.012, H = c.holder; const off = s.input.on((e) => { if (e === 'down' && hitOn(s, [].concat(lump.o))) { held = true; H.visible = true; H.position.copy(lump.c()); snd(s, 'squeeze', 0.3, 1.1); } if (e === 'up' && held && a < 1) { held = false; H.visible = false; } });
+      let held = false, a = 0; const y = lump.c().y + 0.012, H = c.holder; const off = s.input.on((e) => { if (e === 'down' && (hitOn(s, [].concat(lump.o)) || (onPlane(s, lump.c().y)?.distanceTo(lump.c()) ?? 1) < 0.026)) { held = true; lump.less?.((i + 1) / n); H.visible = true; H.position.copy(lump.c()); snd(s, 'squeeze', 0.3, 1.1); } if (e === 'up' && held && a < 1) { held = false; H.visible = false; lump.less?.(i / n); } });
       const o2 = s.game.engine.add((dt) => { if (!held) return; const p = onPlane(s, y), C = lump.c(); if (!p) return; const d = p.sub(C).setY(0), l = d.length(); a = clamp(l / 0.062, 0, 1); const k = Math.min(l, 0.085); d.setLength(Math.max(k, 1e-4)); H.position.lerp(C.clone().add(d).setY(y + 0.018 * a), 1 - Math.exp(-dt * 16)); const st = 1 + 0.35 * Math.sin(a * PI); H.scale.set(st, 1 / Math.sqrt(st), 1 / Math.sqrt(st)).multiplyScalar(0.55 + 0.45 * a); H.rotation.set(0, -Math.atan2(d.z, d.x), 0);
         if (a >= 1) { off(); o2(); H.scale.setScalar(1); res(); } });
     });
     h?.remove(); g.remove(); snd(s, 'pop', 0.3, 0.8 + i * 0.07); snd(s, 'squelch', 0.18, 1.3); squash(c.holder, 0.2, 0.5); m.count(i + 1); fly = A(s, c.holder, { pos: spot(i), quat: quatOf(i) }, { dur: 0.6, height: 0.05, squash: 0.16, onLand: () => snd(s, 'knead', 0.2, 1.4) }).then(() => onto?.attach(c.holder)); if (i === n - 1 || lump.wait) await fly;
   }
-  m.remove(); return cs;
+  m.remove(); s.game.hands?.use?.(null); return cs;
 }
 
 // ------------------------------------------------------------------ shaping
 /** kind: rub (round and round on it) | pull (away from you) | push (hold it down). shape(c, k) -> op; done(c). Each in turn, in any order. */
 export async function work(s, cs, { kind = 'rub', text, shape, done, sound = 'knead', rate = 1.5, len = 1, icon }) {
   const doneOf = new Set(); if (s.skipping) { for (const c of cs) { const o = shape(c, 1); if (o) await c.vol.ops([o].flat()); done?.(c, 1); } return; }
-  const at = () => topOf(cs.find((c) => !doneOf.has(c)) || cs[0]).add(new V3(0, 0.006, 0)); let h = hint(s, text, at, { offset: [78, -54] }), g = gest(s, { rub: 'circle', pull: 'drag-up', push: 'tap' }[kind], at, 38); const m = beads(s, cs.length, icon); let cur = null, last = null; const lp = loop(s, 'knead_loop');
+  if (kind !== 'rub') s.game.hands?.use?.('off'); const at = () => topOf(cs.find((c) => !doneOf.has(c)) || cs[0]).add(new V3(0, 0.006, 0)); let h = hint(s, text, at, { offset: [78, -54] }), g = gest(s, { rub: 'circle', pull: 'drag-up', push: 'tap' }[kind], at, 38); const m = beads(s, cs.length, icon); let cur = null, last = null; const lp = loop(s, 'knead_loop');
   const end = async (c) => { cur = null; doneOf.add(c); c.busy = true; while (c.vol.busy) await wait(0.02); const o = shape(c, 1); if (o) await c.vol.ops([o].flat()); squash(c.holder, 0.16, 0.5); snd(s, 'pop', 0.22, rnd(0.9, 1.1)); m.count(doneOf.size); c.busy = false; done?.(c, doneOf.size); };
-  const off = s.input.on((e) => { if (e === 'down') { const q = hitOn(s, cs.filter((c) => !doneOf.has(c)).map((c) => c.vol.mesh)); cur = q && cs.find((c) => c.vol.mesh === q.object); if (cur) { cur.k ||= 0; cur.sent ||= 0; last = { x: s.input.px.x, y: s.input.px.y, y0: s.input.px.y, k0: cur.k }; h?.remove(); g?.remove(); h = g = null; snd(s, sound, 0.25, rate); } } if (e === 'up') cur = null; });
+  const off = s.input.on((e) => { if (e === 'down') { cur = nearest(s, cs.filter((c) => !doneOf.has(c))); if (cur) { cur.k ||= 0; cur.sent ||= 0; last = { x: s.input.px.x, y: s.input.px.y, y0: s.input.px.y, k0: cur.k }; h?.remove(); g?.remove(); h = g = null; snd(s, sound, 0.25, rate); } } if (e === 'up') cur = null; });
   await until(s, (dt) => {
     const c = cur; lp.set(c ? 0.25 : 0, 0.08); if (c) {
       const dx = s.input.px.x - last.x, dy = s.input.px.y - last.y, d = Math.hypot(dx, dy); last.x = s.input.px.x; last.y = s.input.px.y;

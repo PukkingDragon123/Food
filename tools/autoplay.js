@@ -38,17 +38,18 @@ window.autoplay = async (id, from = 'unpack', { limit = 400, shots = {} } = {}) 
     if (ph === 'shape' && s.state.cookies?.some((c) => !c.domed && !c.busy)) { const c = s.state.cookies.find((q) => !q.domed && !q.busy); await rub(c.holder, H * 0.035, 4, 1.7, 0.010); await run(0.3); continue; }
     if (ph === 'shape' && id === 'seal') { const c = s.state.cookies.find((q) => !q.muzzled && !q.busy); if (c) { const a = scr(lump(c.holder, 0, 0.016, 0.013)); await path([a, a.clone().add(new THREE.Vector2(0, H * 0.05))], 0.8); await run(0.5); } else await run(0.5); continue; }
     if (hint && /to the line/.test(txt)) { const c = scr(w(ges || hint)); await path([c.clone().add(new THREE.Vector2(9, 0)), c], 0.94); await run(0.35); continue; }                       // honey: a cell at a time
-    if (hint && /ease it up|turn it over|peel it up/.test(txt)) { const c = scr(w(hint)); await path(line(c, 0, -H * 0.14), 0.8); continue; }
+    if (hint && /honey|tart/.test(id) && /ease it up|turn it over|peel it up/.test(txt)) { const c = scr(w(hint)); await path(line(c, 0, -H * 0.14), 0.8); continue; }
     if (hint && /set a pearl/.test(txt)) { const c = scr(w(hint)); await click(c.add(new THREE.Vector2((tries % 3 - 1) * 3, (tries % 2) * 2))); continue; }
     if (g.overlay.sheet.open) { await run(1.2); await pose(); g.overlay.sheet.open?.end?.(true); await run(0.8); continue; }                                    // a sheet of paper in your hand: read it, put it down
     const btn = document.querySelector('.viewfinder .shutter, .viewfinder button, .card .ice, .result button, .again button'); if (btn && btn.offsetParent) { btn.click(); await run(0.6); continue; }
+    { const ch = items.filter((i) => i.choice), own = ch.find((i) => /myself/.test(i.el.textContent)) || ch[0]; if (own) { await run(0.6); own.el.onpointerdown({ stopPropagation() {} }); await run(0.8); continue; } }      // floating words to choose from: eats it itself
     if (s.want && s.want.ph === ph && !live.length && !['plate', 'photo', 'eat', 'bake'].includes(ph)) {      // the recipes from elsewhere say what they are waiting for (game/more/play.js)
-      const W = s.want, t = W.t || '', a = W.at(), c = scr(a), all = (s.state.pools || s.state.cookies || []).map((q) => scr(mid(q.vol.mesh))).filter(inside), one = all[tries % Math.max(1, all.length)], up = new THREE.Vector2(0, -1); if (!inside(c)) { await run(0.5); continue; }
+      const W = s.want, t = W.t || '', a = W.at().clone().add(new V3(0, ['circle', 'drag-up'].includes(W.g) && !/stir|fast|once|clear|shines|amber/.test(W.t || '') ? -0.014 : 0, 0)), c = scr(a), all = (s.state.pools || s.state.cookies || []).map((q) => scr(mid(q.vol.mesh))).filter(inside), one = all[tries % Math.max(1, all.length)], up = new THREE.Vector2(0, -1); if (!inside(c)) { await run(0.5); continue; }
       if (/rhythm|bring it down/.test(t)) { for (let i = 0; i < 3; i++) { await click(c); await run(0.45); } }
       else if (/snow|and shake|and let/.test(t)) { const P = all.length > 1 ? [...all, ...all.slice().reverse()] : ring(one || c, H * 0.05, 1); await path(P, 3.2); }
       else if (/lands where|drop it in/.test(t)) { const o = all[(A.n = (A.n || 0) + 1) % all.length]; I._move(at2(o)); await run(0.9); await click(o); await run(0.5); }
       else if (/pour|slide out|the other one/.test(t) && W.g !== 'drag-down') { const q = scr(a.clone().add(new V3(-0.03, -0.05, 0))); await path([q, q.clone().add(new THREE.Vector2(2, 1))], 3); await run(0.6); }
-      else if (W.g === 'circle' || /swirl|round/.test(t)) await path(ring(c, H * (/stir|fast|once|clear|shines|amber/.test(t) ? 0.06 : 0.045), 5), 3.2);
+      else if (W.g === 'circle' || /swirl|round/.test(t)) await path([c.clone(), ...ring(c, H * (/stir|fast|once|clear|shines|amber/.test(t) ? 0.06 : 0.04), 5)], 3.2);
       else if (W.g === 'drag-up') await path(line2(c, 0, -H * 0.24), 1.0);
       else if (W.g === 'drag-down') await path(line2(c, 0, H * 0.36), 1.3);
       else if (W.g === 'drag-right') { const q = scr(a.clone().add(new V3(-0.03, -0.006, 0))), e = scr(a.clone().add(new V3(0.07, -0.006, 0))); await path([q, e], 0.9); }

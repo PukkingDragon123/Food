@@ -540,7 +540,7 @@ export async function phaseEat(s) {
       const reach = Math.min(rim, Math.max(Math.hypot(L.x - ctr.x, L.z - ctr.z), Rad * 0.55));
       const bc = new THREE.Vector3(ctr.x, biteY, ctr.z).addScaledVector(out, reach + r * (tall ? 0.1 : 0.42));
       await tween(0.11, (e) => { hold.pull = e * 0.045; }, ease.in);
-      const soft = s.recipe === 'seal' || s.recipe === 'puff' || s.recipe === 'dorayaki';   // bean paste, cream: a quiet bite, nothing to shatter
+      const soft = MORE[s.recipe]?.soft || s.recipe === 'seal' || s.recipe === 'puff' || s.recipe === 'dorayaki';   // bean paste, cream: a quiet bite, nothing to shatter
       if (c.cherry?.visible) { c.cherry.visible = false; s.audio.play('squeeze', { vol: 0.3, rate: 1.6 }); if (eaten === 0) setTimeout(() => s.say('Cherry first. Always.', 'さくらんぼから。いつも'), 300); }
       if (c.extra) for (const xv of c.extra) { const wp = v.mesh.localToWorld(bc.clone()); const xl = xv.mesh.worldToLocal(wp); const xd = new THREE.Vector3(-out.x, 0, -out.z).transformDirection(v.mesh.matrixWorld).transformDirection(xv.mesh.matrixWorld.clone().invert()); xv.ops([{ op: 'bite', c: [xl.x, xl.y, xl.z], dir: [xd.x, xd.y, xd.z], r: r * 1.1 }]); }
       if (s.recipe === 'puff') setTimeout(() => s.audio.play('cookie_bite', { vol: 0.35, rate: 1.3 }), 40);
@@ -571,7 +571,7 @@ export async function phaseEat(s) {
       tween(0.25, (e) => { hold.pull = 0.045 * (1 - e); }, ease.out);
       if (!soft) setTimeout(() => s.audio.play('crunch_eat', { vol: 0.55 }), 260);
       bites++;
-      if (bites === 1 && eaten === 0) setTimeout(() => (s.state.faults?.raw ? s.say('Doughy. We are calling it a style.', '生っぽい。こういうスタイルってことで') : s.state.faults?.burnt ? s.say('Smoky. Mostly smoke.', 'スモーキー。ほぼ煙') : s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
+      if (bites === 1 && eaten === 0) setTimeout(() => (s.state.faults?.raw ? s.say('Doughy. We are calling it a style.', '生っぽい。こういうスタイルってことで') : s.state.faults?.burnt ? s.say('Smoky. Mostly smoke.', 'スモーキー。ほぼ煙') : s.recipe === 'puff' ? s.say('Crackly top, all that cream. Worth the oven.', 'サクサクの帽子、クリームたっぷり') : MORE[s.recipe]?.bite ? s.say(MORE[s.recipe].bite, '') : soft ? s.say('Smooth. Barely sweet. Correct.', 'なめらか。甘さひかえめ') : s.say('Crunchy edge, soft middle. Correct.', 'ふちはサクッ、中はほろっ')), 900);
       h?.remove();
       const inf = await v.info();
       if (inf.volume < info0.volume * (tall ? 0.24 : 0.16) || bites >= 16) {
