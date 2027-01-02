@@ -19,7 +19,7 @@ export interface Profile {
 }
 export interface Conv {
   id: string; projectId: string; role: Role; title: string; sdk: string | null; model: string; effort: Effort | 'auto'; mode: Mode | ''; status: ConvStatus; draft: string;
-  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean; account: string; lastAccount: string; wakeAt: number; handover: string; /** Goes on by itself until its list is done. */ solo: boolean;
+  created: number; updated: number; cost: number; tokens: Tokens; ctx: number; ctxMax: number; pinned: boolean; origin: string; lastModel: string; interrupted: boolean; account: string; lastAccount: string; wakeAt: number; handover: string; /** Goes on by itself until its list is done. */ solo: boolean; /** The next request is divided among several builders. */ swarm: boolean;
 }
 export type ConvStatus = 'idle' | 'starting' | 'running' | 'waiting' | 'paused' | 'error';
 export interface Tokens { input: number; output: number; read: number; write: number }
@@ -38,7 +38,7 @@ export interface Live {
   why: string; stalled: boolean; mcp: { name: string; status: string }[]; todos: { text: string; status: string }[]; retry?: { attempt: number; max: number; at: number; error: string }; loops: string[]; queuedInput: number; changed: number; crew: Shift[]; /** The last lines of what he is writing right now, before the file is saved. */ typing?: string[];
 }
 export interface Ask {
-  id: string; convId: string; projectId: string; kind: 'permission' | 'question' | 'visual'; tool: string; input: any; title: string; detail: string; suggestions?: any[]; ts: number; reason?: string; autoUnchecked?: boolean; by?: string;
+  id: string; convId: string; projectId: string; kind: 'permission' | 'question' | 'visual' | 'swarm'; tool: string; input: any; title: string; detail: string; suggestions?: any[]; ts: number; reason?: string; autoUnchecked?: boolean; by?: string;
 }
 export interface Memory {
   id: string; projectId: string | null; category: MemCat; text: string; detail: string; status: 'confirmed' | 'inferred' | 'disabled'; confidence: number; sourceKind: string; sourceRef: string; sourceLabel: string; created: number; updated: number; uses: number; usedAt: number; quote: string;
@@ -47,7 +47,7 @@ export type MemCat = 'personal' | 'project' | 'technical' | 'artistic' | 'refere
 export interface Idea { id: string; projectId: string; title: string; body: string; status: 'inbox' | 'saved' | 'queued' | 'applied' | 'dropped'; convId: string | null; taskId: string | null; refs: string[]; by: 'you' | 'claude'; created: number; updated: number }
 export interface Task { id: string; projectId: string; ideaId: string | null; title: string; body: string; status: 'queued' | 'checkpoint' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'; pos: number; convId: string | null; result: string; cost: number; created: number; started: number; finished: number; tier: Tier | 'auto'; job?: string }
 /** A long list of steps under one budget of its own. */
-export interface Job { id: string; projectId: string; name: string; purse: number; most: number; status: 'running' | 'waiting' | 'paused' | 'done' | 'stopped'; why: string; account: string; mode: Mode; best: boolean; wait: boolean; wakeAt: number; tries: number; created: number; started: number; finished: number }
+export interface Job { id: string; projectId: string; name: string; purse: number; most: number; status: 'running' | 'waiting' | 'paused' | 'done' | 'stopped'; why: string; account: string; mode: Mode; best: boolean; wait: boolean; wakeAt: number; tries: number; created: number; started: number; finished: number; swarm?: import('./swarm').SwarmDoc }
 export interface JobView extends Job { spent: number; steps: { id: string; title: string; status: Task['status']; cost: number; convId: string | null; result: string; started: number; finished: number }[] }
 export interface Ref { id: string; projectId: string | null; kind: 'image' | 'video' | 'web' | 'doc' | 'model' | 'blend' | 'audio'; title: string; source: string; file: string; thumb: string; hash: string; w: number; h: number; palette: string[]; tags: string[]; license: string; notes: string; collection: string; studies: Record<string, any>; created: number }
 export interface BoardItem { id: string; type: 'ref' | 'note' | 'swatch'; ref?: string; text?: string; color?: string; x: number; y: number; w: number; h: number; r: number; z: number }

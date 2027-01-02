@@ -1,6 +1,6 @@
 import { hand } from './duet'; import { Checked, handIn } from '../ui/submit'; import type { Stamp as Mark } from '../../shared/floor'; import { offerQuest } from './maker'; import { useMemo, useState, type DragEvent } from 'react';
 import { S, call, go, openConv, project, set, toast, use, useLoad } from '../store';
-import { Repeated } from '../desk/repeated'; import { JobStrip, bigJob } from './job';
+import { Repeated } from '../desk/repeated'; import { JobStrip, bigJob, useJobs } from './job';
 import type { Conv, Idea, Task, Tier } from '../../shared/types';
 import { Slip, NoProject } from './bench';
 import { Md } from '../ui/md';
@@ -56,7 +56,7 @@ function Card({ t, first, mark }: { t: Task; first: boolean; mark?: Mark }) {
 export function BoardRoom() {
   const [side, setSide] = useState<'tasks' | 'repeated'>('tasks'), sides = <Seg value={side} onChange={setSide} options={[{ id: 'tasks', label: 'Tasks' }, { id: 'repeated', label: 'Repeated' }]} />;
   const p = use((s) => project(s)), box = use((s) => s.tasks[s.pid]), ideas = (use((s) => s.ideas[s.pid]) || none) as Idea[], [see, setSee] = useState<'open' | 'later' | 'gone'>('open'), [t, setT] = useState(''), [over, setOver] = useState(''), [marks] = useLoad<Record<string, Mark>>(() => call('submit.latest', { projectId: S.pid }), [p?.id], ['submits', 'jobs']);
-  const tasks = box?.tasks || none, on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => !x.job && st.includes(x.status)).length;
+  const [jobs] = useJobs(S.pid), held = useMemo(() => new Set((jobs || []).filter((j) => j.swarm && ['running', 'waiting', 'paused'].includes(j.status)).map((j) => j.id)), [jobs]), tasks = (box?.tasks || none).filter((x: Task) => !x.job || !held.has(x.job)), /* the parts of a swarm are shown where it works */ on = !!box?.on, count = (st: string[]) => tasks.filter((x: Task) => !x.job && st.includes(x.status)).length;
   const shown = ideas.filter((i) => (see === 'open' ? i.status === 'inbox' : see === 'later' ? i.status === 'saved' : ['queued', 'applied', 'dropped'].includes(i.status)));
   if (!p) return <NoProject />;
   const jot = async () => { if (!t.trim()) return; const [title, ...b] = t.trim().split('\n'); if (await go(() => call('idea.add', { projectId: p.id, title, body: b.join('\n').trim() }))) { setT(''); setSee('open'); sound('tape'); } };

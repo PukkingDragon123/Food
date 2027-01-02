@@ -2,7 +2,7 @@ import { DB, day, now } from './db';
 import type { Limits, Settings, Tokens } from '../shared/types';
 
 export const DEFAULTS: Settings = {
-  setup: false, account: 'env', limits: { message: 2, session: 10, project: 60, daily: 15, warnAt: 0.8, confirmOver: 1 }, credit: { amount: 0, resetDay: 1, setAt: 0, baseline: 0, label: '', account: 'env' },
+  setup: false, account: 'env', limits: { message: 5, session: 10, project: 60, daily: 15, warnAt: 0.8, confirmOver: 1 }, credit: { amount: 0, resetDay: 1, setAt: 0, baseline: 0, label: '', account: 'env' },
   background: false, sounds: 0.5, reduced: false, roam: true, quality: 'auto', scale: 1, wear: {}, learn: 'local', idleMinutes: 10, router: 'full', bypassUnlocked: false, web: 'open', notify: true, utility: 'claude-haiku-5-5', roots: [], light: 'auto', room: [], proof: true, opening: 'stay', openProjects: false, atOnce: 3, handin: { auto: true, read: false, again: 0 }, tour: { asked: false, done: [], at: '' },
 };
 export class BudgetError extends Error { constructor(public scope: string, public spent: number, public limit: number) { super(scope === 'big job' ? `This big job has used up its $${limit.toFixed(2)} ($${spent.toFixed(2)} spent). Give it more on the Board to go on.` : `The ${scope} limit of $${limit.toFixed(2)} is reached ($${spent.toFixed(2)} used). Raise it in Spending to go on.`); this.name = 'BudgetError'; } }
@@ -27,7 +27,7 @@ export class Budget {
   }
   /** While a turn runs: which line has been crossed, and which is close. `mine` is what this turn has cost so far and is already in the ledger. */
   crossed(convId: string, projectId: string, mine: number) {
-    const j = this.jobs(convId); if (j) { const all = j.spent + mine, here = j.mine + mine; return all >= j.purse ? { stop: 'big job', limit: j.purse, spent: all } : here >= j.most ? { stop: 'one step', limit: j.most, spent: here } : all >= j.purse * .9 ? { near: 'big job', limit: j.purse, spent: all } : null; }
+    const j = this.jobs(convId); if (j) { const all = j.spent, here = j.mine; /* what this turn has cost so far is in the ledger already, so it is not added again */ return all >= j.purse ? { stop: 'big job', limit: j.purse, spent: all } : here >= j.most ? { stop: 'one step', limit: j.most, spent: here } : all >= j.purse * .9 ? { near: 'big job', limit: j.purse, spent: all } : null; }
     const l = this.limits(projectId), s = this.spent(convId, projectId); let near = '';
     const cap = this.caps.get(convId); if (cap && mine >= cap) return { stop: 'repeated task', limit: cap, spent: mine };
     if (l.message > 0 && mine >= l.message) return { stop: 'message', limit: l.message, spent: mine };

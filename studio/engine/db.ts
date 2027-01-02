@@ -71,10 +71,12 @@ create table stacks(id text primary key, projectId text, doc text, created integ
 alter table videos add column print text;
 `, /* going back to an earlier message; work that goes on by itself */ `
 alter table convs add column tip text default ''; alter table convs add column solo integer default 0;
+`, /* several builders at once */ `
+alter table convs add column swarm integer default 0;
 `];
 
 const JSONS = new Set(['limits', 'mcpOff', 'rules', 'checklist', 'profile', 'tokens', 'data', 'refs', 'palette', 'tags', 'studies', 'items', 'config', 'last', 'injected', 'halt', 'plan', 'touched', 'docs', 'used', 'credit', 'info', 'assets', 'doc', 'sold', 'lessons', 'files']);
-const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled', 'awake', 'solo']);
+const BOOLS = new Set(['archived', 'pinned', 'interrupted', 'builtin', 'enabled', 'awake', 'solo', 'swarm']);
 export const id = () => randomUUID();
 export const now = () => Date.now();
 export const day = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
