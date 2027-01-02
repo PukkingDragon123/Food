@@ -5,7 +5,7 @@ export const MORE = {
   mochi: {
     code: paste, name: 'Moon Bunny Mochi', by: 'usu', flow: ['pound', 'pull', 'round', 'ears', 'face'], note: { pound: 1, pull: 2, round: 2, ears: 3, face: 4 }, skill: 'wagashi', soft: true, pin: [0, 4],
     needs: { fridge: ['Anko'], pantry: ['Rice'], line: 'The box of hot rice. Mind, it sticks to everything.', fline: 'Only the dark bean paste.' }, props: ['Usu', 'Kine'],
-    card: { title: 'moon bunny mochi', foot: 'if it sticks, you were too slow. - Usu', items: [['sticky rice', '1 box'], ['bean paste', '3 balls'], ['red beans', '2 per face']], steps: ['hot rice into the mortar', 'pound it. keep the rhythm. do not apologise', 'pull off three, roll them round', 'pull up the ears. both. not one', 'two beans. now it can see you'] },
+    card: { title: 'moon bunny mochi', foot: 'if it sticks, you were too slow. - Usu', items: [['sticky rice', '1 box'], ['bean paste', '3 balls'], ['red beans', '2 per face']], steps: ['hot rice in the mortar. pound it. do not apologise', 'pull off three, roll them round', 'pull up the ears. both. not one', 'two beans. now it can see you'] },
     bite: 'It pulls. It keeps pulling. It is still pulling.',
     first: ['Hm.', 'You hit it properly. It shows.'],
   },
@@ -58,9 +58,9 @@ export const MORE = {
     first: ['It saw me coming.', 'Like eating weather.'],
   },
   pyramid: {
-    code: paste, name: 'Pyramid Date Cakes', by: 'anubis', flow: ['dates', 'press', 'sand'], note: { dates: 1, press: 3, sand: 4 }, skill: 'wagashi', soft: true, pin: [2, 6],
+    code: paste, name: 'Pyramid Date Cakes', by: 'anubis', flow: ['dates', 'press', 'sand'], note: { dates: 1, press: 2, sand: 3 }, skill: 'wagashi', soft: true, pin: [2, 6],
     needs: { fridge: [], pantry: ['Dates', 'GoldTin'], line: 'The dates, and his small gold tin.' }, props: ['Usu', 'Kine', 'PyrMold', 'Sieve'],
-    card: { title: 'pyramid date cakes', foot: 'four thousand years old. still good.', items: [['dates', '9'], ['walnuts', '2'], ['gold sand', 'not too much. no. too much']], steps: ['dates and nuts in the mortar. pound', 'a ball of it in the mould', 'press it flat. turn it over. lift', 'gold sand from above, like noon'] },
+    card: { title: 'pyramid date cakes', foot: 'four thousand years old. still good.', items: [['dates', '9'], ['walnuts', '2'], ['gold sand', 'not too much. no. too much']], steps: ['dates and nuts in the mortar. pound', 'a ball of it in the mould. press it, turn it over, lift', 'gold sand from above, like noon'] },
     bite: 'Sticky, dark, four thousand years old. Two weeks at most.',
     first: ['Sweet, all the way to the middle.', 'It was heavier than it looked. Good.'],
   },

@@ -185,7 +185,7 @@ export class CookieSession {
       this.note(['plate', 'photo', 'eat'].includes(ph) && this.lastStep ? this.lastStep : NOTES[this.recipe][ph]);
       window.__phase = ph;
       this.ov.keepClear([]);
-      const own = (await MORE[this.recipe]?.code())?.phases?.[ph]; await (own ? own(this) : this['phase_' + ph]());       // a recipe from elsewhere brings its own steps
+      const own = (await MORE[this.recipe]?.code())?.phases?.[ph]; if (own) this.game.hands?.use?.('off'); await (own ? own(this) : this['phase_' + ph]());       // a recipe from elsewhere brings its own steps
       if (!['recipe', 'gather', 'photo'].includes(ph)) this.game.hedgehog?.react('happy');   // a little hop for every finished step
     }
   }

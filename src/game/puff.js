@@ -75,7 +75,7 @@ export class PanSim {
     const geo = new THREE.CircleGeometry(1, 64, 0, Math.PI * 2);
     geo.rotateX(-Math.PI / 2);
     this.liqMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 1, thickness: 0.004, ior: 1.33, transparent: true, opacity: 1 });
-    const u = this.u = { uT: { value: 0 }, uBoil: { value: 0 } };
+    const u = this.u = { uT: { value: 0 }, uBoil: { value: 0 }, uCalm: { value: 0 } };      // uCalm: 0 water .. 1 syrup, chocolate
     this.liqMat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uBoil;\nvarying vec2 vLq;')
@@ -83,11 +83,12 @@ export class PanSim {
           vLq = position.xz;
           float rr = length(position.xz);
           transformed.y += (sin(rr * 40.0 - uT * 9.0) * 0.00035 + sin(position.x * 23.0 + uT * 13.0) * sin(position.z * 19.0 - uT * 11.0) * 0.0006) * uBoil * (1.0 - rr);`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT, uBoil;\nvarying vec2 vLq;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uT, uBoil, uCalm;\nvarying vec2 vLq;')
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           vec2 q = vLq * 34.0;
-          vec2 rp = vec2(sin(q.x * 1.7 + uT * 6.0) + sin(q.y * 2.3 - uT * 7.3), cos(q.y * 1.9 + uT * 5.1) + sin(q.x * 2.1 + q.y - uT * 8.0));
-          normal = normalize(normal + vec3(rp.x, 0.0, rp.y) * 0.06 * (0.25 + uBoil));`);
+          q += 1.1 * vec2(sin(q.y * 0.37 + uT * 1.3), cos(q.x * 0.29 - uT * 1.1)); vec2 rp = vec2(0.0);      // small waves from every side, never a weave
+          for (int i = 0; i < 6; i++) { float fi = float(i), an = fi * 2.399; vec2 d = vec2(cos(an), sin(an)); rp += d * cos(dot(q, d) * (0.55 + 0.27 * fi) + uT * (3.6 + fi * 0.9) + fi * 1.7); }
+          normal = normalize(normal + vec3(rp.x, 0.0, rp.y) * 0.06 * (0.25 + uBoil) * (1.0 - 0.8 * uCalm));`);
     };
     this.liq = new THREE.Mesh(geo, this.liqMat);
     this.liq.visible = false; this.liq.renderOrder = 2;

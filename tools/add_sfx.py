@@ -14,7 +14,9 @@ BANK = {  # key: longest, gap that still belongs together, how many, loudest fir
   # and what comes out of an old terminal: a line being printed, a tone, a key; and somebody round coming loose from a door
   'printer': (1.5, 0.30, 4, None), 'blip': (0.6, 0.08, 5, None), 'pop': (0.6, 0.10, 3, None),
   # and six wings, and the noise that comes with the light
-  'wing': (0.42, 0.05, 6, None), 'choir': (3.6, 0.9, 2, None)}
+  'wing': (0.42, 0.05, 6, None), 'choir': (3.6, 0.9, 2, None),
+  # and eleven opinions, and a sneeze that cost a fig its life
+  'hiss': (1.3, 0.20, 5, ['553374', '678971']), 'sneeze': (1.2, 0.30, 2, ['221518', '873790'])}
 TAKE = {'armor': ['523745', '514851', '887408'], 'armor_step': ['384901', '384890', '384890'], 'clang': ['337874','371353','653750','696507','505669','581596','616492','733887'], 'mumble': ['389644', '711358', '361071', '361070', '361073']}
 def bucket(x):                                                                # what a helmet does to a voice: no top, and one note of its own
     y = ss.sosfilt(ss.butter(3, 950, 'lp', fs=SR, output='sos'), x); b, a = ss.iirpeak(410, 5, fs=SR); r = ss.lfilter(b, a, x); d = int(.0042 * SR); e = np.zeros(len(x) + d * 6); z = y + 1.3 * r

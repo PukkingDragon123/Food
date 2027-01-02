@@ -94,3 +94,8 @@ The landlord is Daifuku, the old tanuki as he is (decided by the player).
 - Props: `tools/blender/build_more.py` → more.glb (labels from `tools/make_more.py`). Loaded only when such a recipe is cooked or owned.
 - Who brings what: `FOLK[].brings` (guest book) + `L.brings` in the guest's own file; the shopkeepers hand theirs over in market/treat.js. Mapping: shield Osric, tide Nagi, moss Iwao, claude Claude, cloud Ophi, pyramid Anubis, marble Medusa, mochi Usu, toffee Kuma, banana Saru.
 
+## Anubis (`?play=anubis`)
+- `story/jackal.js` the body (Knight with ears, jaw, tail, painted eyes; food lies in both hands, `elbow()` keeps the elbows out of each other), `story/balance.js` balance + feather + scarab + sand, `story/anubis.js` the visit. Hook in visits.js: `_first(s)` runs after the plate is down and before the first bite; he weighs there. `verdict(s)` decides which way the beam goes.
+- The balance hangs on springs: set `scales.to` (+ = the dish rises), `push(k)` to knock it. It stands on the floor at DOWN while he waits, at HERE on the table while he weighs.
+- Models: `build_anubis.py` (head + body) → `build_anubis2.py -- fur | gear | join` → `make_anubis.py` (bakes) → `node tools/pack_glb.mjs public/assets/models/anubis.glb`; `build_anubis3.py` → anubis_kit.glb (`--float`). In the join the skin under the cloth is pushed in and its faces removed.
+- Desert: `build_desert.py` → `make_desert.py` (sky, dust, real stars over Giza as points, the sand under the camera folded back from the sand in front). Papers and feather: `make_anubis_paper.py`.

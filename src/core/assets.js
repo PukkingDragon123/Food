@@ -20,6 +20,7 @@ export function loadGLTF(url) {
     // which lifts them off the table. Both sides cast, as before.
     g.scene.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) o.geometry.userData.still = true; });       // pointing at it may use an index (core/pointing.js)
     g.scene.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) if (m.side === THREE.FrontSide) m.shadowSide = THREE.DoubleSide; });
+    g.parser = null;      // it holds on to the whole file and every decoded buffer, and nobody asks it anything again
     return g;
   }));
   return cache.get(url);

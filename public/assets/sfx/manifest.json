@@ -522,5 +522,15 @@
  "choir": [
   "choir_0.mp3",
   "choir_1.mp3"
+ ],
+ "hiss": [
+  "hiss_0.mp3",
+  "hiss_1.mp3",
+  "hiss_2.mp3",
+  "hiss_3.mp3"
+ ],
+ "sneeze": [
+  "sneeze_0.mp3",
+  "sneeze_1.mp3"
  ]
 }
