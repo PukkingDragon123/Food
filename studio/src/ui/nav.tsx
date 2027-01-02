@@ -1,4 +1,4 @@
-import { Tabs } from './tabs'; import { useEffect, useRef, useState } from 'react'; import { S, call, enter, go, heard, openProject, project, set, use, type Room } from '../store'; import { Ink, Menu, cx, pic, plural, usd } from './kit'; import { sound } from './sound'; import { Wallet } from './purse';
+import { Moon } from './night'; import { Tabs } from './tabs'; import { useEffect, useRef, useState } from 'react'; import { S, call, enter, go, heard, openProject, project, set, use, type Room } from '../store'; import { Ink, Menu, cx, pic, plural, usd } from './kit'; import { sound } from './sound'; import { Wallet } from './purse';
 export interface RoomInfo { id: Room; label: string; icon: string; about: string; group?: string; needs?: boolean }
 /** Every place in the studio. The first ones hang on the rail; Ctrl and a number goes there. */
 export const ROOMS: RoomInfo[] = [
@@ -18,7 +18,7 @@ export function Bar() {
   const logo = use((s) => s.logo), p = use((s) => project(s)), ps = use((s) => s.projects), room = use((s) => s.room), mac = use((s) => s.platform) === 'darwin', setup = use((s) => s.settings.setup);
   return <header className={cx('bar', mac && 'mac')}><button type="button" className="logo" title="Home" onClick={() => visit('shop')}><img src={logo || '/assets/logo.webp'} alt="Home" draggable={false} /></button>
     {setup && <Tabs />}
-    {setup && <><button type="button" className="finder" title="Find anything (Ctrl+K)" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button><Purse /><Wallet /></>}</header>;
+    {setup && <><button type="button" className="finder" title="Find anything (Ctrl+K)" onClick={() => { sound('tap'); set({ palette: true }); }}><Ink n="search" s={14} /><span>Find anything</span><kbd>Ctrl K</kbd></button><Moon /><Purse /><Wallet /></>}</header>;
 }
 /** The rail: every place hangs on the brass rod as a small wooden tile with the thing itself on it. */
 export function Rail() {
